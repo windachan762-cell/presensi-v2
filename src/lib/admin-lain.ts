@@ -1,0 +1,278 @@
+// Data & helper Modul E Admin Presensi V2: Kelola Jadwal (PDF), Pengajuan
+// Masuk, Libur Sekolah, dan Pengaturan Admin (tahap frontend: data contoh +
+// localStorage perangkat ini).
+
+import {
+  bacaDaftarIzin,
+  simpanDaftarIzin,
+  type PengajuanIzin,
+} from "./izin";
+import { hariIniWIB } from "./periode";
+import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
+
+/* ---------- Helper umum ---------- */
+
+function bacaJson<T>(kunci: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const mentah = window.localStorage.getItem(kunci);
+    if (!mentah) return null;
+    return JSON.parse(mentah) as T;
+  } catch {
+    return null;
+  }
+}
+
+function simpanJson(kunci: string, nilai: unknown) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(kunci, JSON.stringify(nilai));
+  } catch {
+    /* penyimpanan tidak tersedia — abaikan */
+  }
+}
+
+const BULAN_SINGKAT = [
+  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+  "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+];
+
+function dua(n: number): string {
+  return n.toString().padStart(2, "0");
+}
+
+/* "12 Jan 2025, 08:15 WIB" */
+export function formatTanggalWaktu(d: Date): string {
+  return `${d.getDate()} ${BULAN_SINGKAT[d.getMonth()]} ${d.getFullYear()}, ${dua(d.getHours())}:${dua(d.getMinutes())} WIB`;
+}
+
+/* "2026-12-22" -> "22 Des 2026" */
+export function formatTanggalInput(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return iso;
+  return `${Number(m[3])} ${BULAN_SINGKAT[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+/* Ukuran berkas gaya Indonesia: "980 KB", "2,4 MB". */
+export function formatUkuran(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(1).replace(".", ",")} MB`;
+}
+
+/* ---------- Kelola Jadwal (PDF) ---------- */
+
+export interface JadwalPdf {
+  nama: string;
+  ukuran: string;
+  jenjang: string;
+  tanggal: string;
+}
+
+export const KUNCI_JADWAL_PDF = "presensi-v2:jadwal-pdf";
+export const KUNCI_JADWAL_RIWAYAT = "presensi-v2:jadwal-riwayat";
+
+export const JADWAL_AKTIF_BAWAAN: JadwalPdf = {
+  nama: "Jadwal_Mengajar_Genap_2025.pdf",
+  ukuran: "2,4 MB",
+  jenjang: "SMP & SMA",
+  tanggal: "12 Jan 2025, 08:15 WIB",
+};
+
+export const RIWAYAT_JADWAL_BAWAAN: JadwalPdf[] = [
+  { nama: "Jadwal_Mengajar_Ganjil_2024.pdf", ukuran: "2,1 MB", jenjang: "SMP & SMA", tanggal: "15 Jul 2024" },
+  { nama: "Jadwal_Ujian_Akhir_SMA_2024.pdf", ukuran: "1,4 MB", jenjang: "Khusus SMA", tanggal: "28 Mei 2024" },
+  { nama: "Jadwal_Ramadhan_SMP_2024.pdf", ukuran: "980 KB", jenjang: "Khusus SMP", tanggal: "10 Mar 2024" },
+];
+
+export const PILIHAN_JENJANG = ["SMP & SMA", "Khusus SMP", "Khusus SMA"];
+
+export function bacaJadwalAktif(): JadwalPdf {
+  const data = bacaJson<Partial<JadwalPdf>>(KUNCI_JADWAL_PDF);
+  if (data && typeof data.nama === "string") {
+    return { ...JADWAL_AKTIF_BAWAAN, ...data } as JadwalPdf;
+  }
+  return JADWAL_AKTIF_BAWAAN;
+}
+
+export function simpanJadwalAktif(j: JadwalPdf) {
+  simpanJson(KUNCI_JADWAL_PDF, j);
+}
+
+export function bacaRiwayatJadwal(): JadwalPdf[] {
+  const data = bacaJson<JadwalPdf[]>(KUNCI_JADWAL_RIWAYAT);
+  if (Array.isArray(data)) return data;
+  return RIWAYAT_JADWAL_BAWAAN;
+}
+
+export function simpanRiwayatJadwal(daftar: JadwalPdf[]) {
+  simpanJson(KUNCI_JADWAL_RIWAYAT, daftar);
+}
+
+/* ----- Model daftar berkas jadwal (penyelarasan repo #80/#53) -----
+   Admin mengelola BANYAK berkas PDF jadwal; entri teratas daftar adalah
+   yang paling baru diterbitkan dan tayang ke guru. Model lama (satu
+   berkas aktif + riwayat) di atas hanya dipertahankan sebagai sumber
+   migrasi awal. */
+
+export interface EntriJadwal {
+  id: string;
+  judul: string;
+  namaBerkas: string;
+  ukuran: string;
+  jenjang: string;
+  diterbitkan: string;
+}
+
+export const KUNCI_JADWAL_DAFTAR = "presensi-v2:jadwal-daftar";
+
+/* Judul awal dari nama berkas lama: "Jadwal_Mengajar_Genap_2025.pdf"
+   -> "Jadwal Mengajar Genap 2025". */
+function judulDariNamaBerkas(nama: string): string {
+  return nama.replace(/\.pdf$/i, "").replace(/_/g, " ").trim();
+}
+
+function keEntriJadwal(j: JadwalPdf, id: string): EntriJadwal {
+  return {
+    id,
+    judul: judulDariNamaBerkas(j.nama),
+    namaBerkas: j.nama,
+    ukuran: j.ukuran,
+    jenjang: j.jenjang,
+    diterbitkan: j.tanggal,
+  };
+}
+
+/* Daftar benih/migrasi: berkas aktif lama menjadi entri teratas,
+   disusul riwayat lama. */
+export function daftarJadwalAwal(): EntriJadwal[] {
+  return [
+    keEntriJadwal(bacaJadwalAktif(), "jadwal-lama-aktif"),
+    ...bacaRiwayatJadwal().map((r, i) => keEntriJadwal(r, `jadwal-lama-${i}`)),
+  ];
+}
+
+export function bacaDaftarJadwal(): EntriJadwal[] {
+  const data = bacaJson<EntriJadwal[]>(KUNCI_JADWAL_DAFTAR);
+  if (Array.isArray(data)) {
+    return data.filter(
+      (e) => e && typeof e.namaBerkas === "string" && typeof e.judul === "string",
+    );
+  }
+  return daftarJadwalAwal();
+}
+
+export function simpanDaftarJadwal(daftar: EntriJadwal[]) {
+  simpanJson(KUNCI_JADWAL_DAFTAR, daftar);
+}
+
+/* Benih tunggal sisi guru bila daftar berkas kosong: berkas aktif lama. */
+export function entriJadwalBenih(): EntriJadwal {
+  return keEntriJadwal(JADWAL_AKTIF_BAWAAN, "jadwal-benih-guru");
+}
+
+/* ---------- Pengajuan Masuk ---------- */
+
+export type StatusPengajuan = "Menunggu" | "Di-ACC" | "Ditolak";
+
+export type IzinAdmin = PengajuanIzin;
+
+/** Pengajuan yang ditinjau admin = pengajuan terakhir pada daftar. */
+export function bacaIzinAdmin(): IzinAdmin | null {
+  const daftar = bacaDaftarIzin();
+  return daftar.length > 0 ? daftar[daftar.length - 1] : null;
+}
+
+/** Tulis keputusan ke pengajuan terakhir; entri lain tidak berubah. */
+export function putuskanIzin(status: StatusPengajuan) {
+  const daftar = bacaDaftarIzin();
+  if (daftar.length === 0) return;
+  daftar[daftar.length - 1] = { ...daftar[daftar.length - 1], status };
+  simpanDaftarIzin(daftar);
+}
+
+/* Keputusan untuk item contoh statis (izin & perubahan data). */
+export const KUNCI_PENGAJUAN_CONTOH = "presensi-v2:admin-pengajuan-contoh";
+
+export function bacaKeputusanContoh(): Record<string, StatusPengajuan> {
+  return bacaJson<Record<string, StatusPengajuan>>(KUNCI_PENGAJUAN_CONTOH) ?? {};
+}
+
+export function simpanKeputusanContoh(id: string, status: StatusPengajuan) {
+  const semua = bacaKeputusanContoh();
+  semua[id] = status;
+  simpanJson(KUNCI_PENGAJUAN_CONTOH, semua);
+}
+
+/* Pengajuan ubah kata sandi dari sisi guru (Pengaturan Guru). */
+export interface PengajuanSandi {
+  diajukanPada?: string;
+  status?: string;
+}
+
+export function bacaPengajuanSandi(): PengajuanSandi | null {
+  return bacaJson<PengajuanSandi>(KUNCI_PENGAJUAN_SANDI);
+}
+
+export function accPengajuanSandi() {
+  const data = bacaPengajuanSandi();
+  if (!data) return;
+  simpanJson(KUNCI_PENGAJUAN_SANDI, { ...data, status: "Di-ACC" });
+}
+
+/* ---------- Libur Sekolah ---------- */
+
+export interface PeriodeLibur {
+  id: string;
+  mulai: string; // "YYYY-MM-DD"
+  selesai: string; // "YYYY-MM-DD"
+  keterangan: string;
+}
+
+export const KUNCI_LIBUR = "presensi-v2:admin-libur";
+
+export const LIBUR_BENIH: PeriodeLibur[] = [
+  {
+    id: "libur-benih-1",
+    mulai: "2026-12-22",
+    selesai: "2027-01-03",
+    keterangan: "Libur semester ganjil",
+  },
+];
+
+export function bacaLibur(): PeriodeLibur[] {
+  if (typeof window === "undefined") return LIBUR_BENIH;
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_LIBUR);
+    if (mentah === null) return LIBUR_BENIH;
+    const data = JSON.parse(mentah) as unknown;
+    return Array.isArray(data) ? (data as PeriodeLibur[]) : LIBUR_BENIH;
+  } catch {
+    return LIBUR_BENIH;
+  }
+}
+
+export function simpanLibur(daftar: PeriodeLibur[]) {
+  simpanJson(KUNCI_LIBUR, daftar);
+}
+
+/* Periode libur yang sedang berjalan pada tanggal WIB hari ini
+   (inklusif), atau null bila tidak ada. Dipakai form guru untuk
+   menahan pengiriman presensi selama libur. Tanggal selalu WIB —
+   bukan tanggal lokal perangkat — agar konsisten dengan seluruh
+   logika presensi. */
+export function liburBerjalanHariIni(): PeriodeLibur | null {
+  const iso = hariIniWIB();
+  return bacaLibur().find((p) => p.mulai <= iso && iso <= p.selesai) ?? null;
+}
+
+export type StatusLibur = "akan" | "berjalan" | "selesai";
+
+export function statusLibur(p: PeriodeLibur): StatusLibur {
+  const iso = hariIniWIB();
+  if (iso < p.mulai) return "akan";
+  if (iso > p.selesai) return "selesai";
+  return "berjalan";
+}

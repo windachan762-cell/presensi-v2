@@ -1,0 +1,227 @@
+/* Data contoh terstruktur untuk Pengajuan Izin / Absen (tahap frontend).
+   Pengajuan yang dikirim disimpan di localStorage perangkat ini, lalu
+   dibaca halaman lain yang terkait:
+   - /piket: sesi izin Ahmad Fauzi masuk daftar pilihan jadwal piket
+     (tunduk pada aturan anti-double klaim yang sama).
+   - /riwayat: kartu izin tampil paling atas selama statusnya menunggu.
+   Nanti diganti data + alur persetujuan dari backend asli. */
+
+export interface SesiIzin {
+  id: string;
+  mapel: string;
+  kelas: string;
+  jp: string;
+  jam: string;
+}
+
+/* Jadwal mengajar Ahmad Fauzi, S.Pd. pada tanggal contoh (sama dengan
+   desain halaman Informasi Pribadi & Mapel). Id stabil dipakai sebagai
+   kunci klaim piket. */
+export const SESI_IZIN: SesiIzin[] = [
+  {
+    id: "izin-xipa1",
+    mapel: "Matematika Wajib",
+    kelas: "X IPA 1",
+    jp: "JP 1–2",
+    jam: "07:30 – 09:00",
+  },
+  {
+    id: "izin-xiipa2",
+    mapel: "Matematika Wajib",
+    kelas: "XI IPA 2",
+    jp: "JP 3–4",
+    jam: "09:15 – 10:45",
+  },
+  {
+    id: "izin-viiia",
+    mapel: "Matematika",
+    kelas: "VIII A",
+    jp: "JP 5–6",
+    jam: "11:00 – 12:30",
+  },
+];
+
+export const TANGGAL_IZIN: string[] = [
+  "Senin, 12 Mei 2025",
+  "Selasa, 13 Mei 2025",
+  "Rabu, 14 Mei 2025",
+  "Kamis, 15 Mei 2025",
+  "Jumat, 16 Mei 2025",
+  "Sabtu, 17 Mei 2025",
+];
+
+export const KATEGORI_IZIN: string[] = [
+  "Sakit",
+  "Keperluan Keluarga",
+  "Tugas Luar / Dinas",
+  "Lainnya",
+];
+
+export const GURU_IZIN = "Ahmad Fauzi, S.Pd.";
+export const GURU_IZIN_ID = "ahmad-fauzi";
+
+export type ModeIzin = "hari" | "jp";
+
+export type StatusIzin = "Menunggu" | "Di-ACC" | "Ditolak";
+
+export interface PengajuanIzin {
+  /** Id unik pengajuan (store kini DAFTAR pengajuan, bukan record tunggal). */
+  id: string;
+  mode: ModeIzin;
+  mulai: string;
+  selesai: string;
+  sesiIds: string[];
+  kategori: string;
+  alasan: string;
+  buktiNama: string | null;
+  guru: string;
+  /** Keputusan Admin Sekolah atas pengajuan ini. */
+  status: StatusIzin;
+}
+
+/** Id unik pengajuan izin baru. */
+export function buatIdIzin(): string {
+  return `izin-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
+
+export const IZIN_KEY = "presensi-v2:izin";
+
+/* ---------- Perhitungan hari kerja ---------- */
+
+const BULAN_ID: Record<string, number> = {
+  Januari: 0,
+  Februari: 1,
+  Maret: 2,
+  April: 3,
+  Mei: 4,
+  Juni: 5,
+  Juli: 6,
+  Agustus: 7,
+  September: 8,
+  Oktober: 9,
+  November: 10,
+  Desember: 11,
+};
+
+/* "Senin, 12 Mei 2025" -> Date lokal; null bila format tak dikenal. */
+export function parseTanggalId(label: string): Date | null {
+  const m = label.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+  if (!m) return null;
+  const bulan = BULAN_ID[m[2]];
+  if (bulan === undefined) return null;
+  return new Date(Number(m[3]), bulan, Number(m[1]));
+}
+
+/* Hari kerja = Senin s.d. Sabtu (Minggu tidak dihitung), inklusif.
+   Negatif bila tanggal selesai sebelum tanggal mulai. */
+export function hitungHariKerja(mulai: string, selesai: string): number {
+  const a = parseTanggalId(mulai);
+  const b = parseTanggalId(selesai);
+  if (!a || !b) return 0;
+  if (b.getTime() < a.getTime()) return -1;
+  let total = 0;
+  const d = new Date(a);
+  while (d.getTime() <= b.getTime()) {
+    if (d.getDay() !== 0) total += 1;
+    d.setDate(d.getDate() + 1);
+  }
+  return total;
+}
+
+/* ---------- Teks bantu ---------- */
+
+export function sesiById(id: string): SesiIzin | undefined {
+  return SESI_IZIN.find((s) => s.id === id);
+}
+
+export function teksSesiIzin(sesi: SesiIzin): string {
+  return `${sesi.mapel} · ${sesi.kelas}`;
+}
+
+export function teksJadwalIzin(sesi: SesiIzin): string {
+  return `${sesi.jam} · ${sesi.jp} · Kelas ${sesi.kelas}`;
+}
+
+/* Kunci klaim piket untuk sesi yang berasal dari pengajuan izin.
+   Stabil per sesi + tanggal mulai izin. */
+export function kunciKlaimIzin(sesiId: string, tanggalMulai: string): string {
+  return `izin:${sesiId}:${tanggalMulai}`;
+}
+
+/* ---------- localStorage: DAFTAR pengajuan ----------
+   Store kini berupa daftar pengajuan ber-id dengan status masing-
+   masing. Record tunggal lama (objek polos) dimigrasikan saat dibaca
+   menjadi daftar berisi satu entri, jadi riwayat lama tidak hilang.
+   Pembaca lama memakai pengajuan TERAKHIR (paling baru) sebagai
+   pengajuan aktif — perilaku pengguna akhir tidak berubah. */
+
+function sahPengajuan(data: unknown): data is PengajuanIzin {
+  return Boolean(
+    data &&
+      typeof data === "object" &&
+      typeof (data as PengajuanIzin).guru === "string" &&
+      Array.isArray((data as PengajuanIzin).sesiIds)
+  );
+}
+
+function normalisasiPengajuan(data: PengajuanIzin): PengajuanIzin {
+  return {
+    ...data,
+    id: typeof data.id === "string" && data.id ? data.id : buatIdIzin(),
+    status:
+      data.status === "Di-ACC" || data.status === "Ditolak"
+        ? data.status
+        : "Menunggu",
+  };
+}
+
+export function bacaDaftarIzin(): PengajuanIzin[] {
+  try {
+    const mentah = window.localStorage.getItem(IZIN_KEY);
+    if (!mentah) return [];
+    const data: unknown = JSON.parse(mentah);
+    if (Array.isArray(data)) {
+      return data.filter(sahPengajuan).map(normalisasiPengajuan);
+    }
+    /* Migrasi record tunggal lama -> daftar satu entri. */
+    if (sahPengajuan(data)) return [normalisasiPengajuan(data)];
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function simpanDaftarIzin(daftar: PengajuanIzin[]) {
+  try {
+    if (daftar.length === 0) {
+      window.localStorage.removeItem(IZIN_KEY);
+    } else {
+      window.localStorage.setItem(IZIN_KEY, JSON.stringify(daftar));
+    }
+  } catch {
+    /* penyimpanan tidak tersedia — abaikan */
+  }
+}
+
+/** Pengajuan aktif = entri terakhir daftar (paling baru diajukan). */
+export function bacaIzin(): PengajuanIzin | null {
+  const daftar = bacaDaftarIzin();
+  return daftar.length > 0 ? daftar[daftar.length - 1] : null;
+}
+
+/** Tambahkan pengajuan baru ke daftar (pengajuan lama tetap tersimpan). */
+export function simpanIzin(data: PengajuanIzin) {
+  const daftar = bacaDaftarIzin();
+  daftar.push(normalisasiPengajuan(data));
+  simpanDaftarIzin(daftar);
+}
+
+/** Batalkan pengajuan aktif: hanya entri terakhir yang dibuang dari
+    daftar; riwayat pengajuan sebelumnya tetap tersimpan. */
+export function hapusIzin() {
+  const daftar = bacaDaftarIzin();
+  daftar.pop();
+  simpanDaftarIzin(daftar);
+}

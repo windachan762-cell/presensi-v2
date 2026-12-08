@@ -1,0 +1,366 @@
+/* ---------- Penampil PDF sungguhan (pdf.js) — dipakai bersama ---------- */
+.pv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: #20262a;
+  animation: pv-masuk 0.22s ease-out;
+}
+
+@keyframes pv-masuk {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pv-kepala {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: #171b1e;
+  color: #f2f5f3;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+
+.pv-kepala-ikon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(217, 119, 6, 0.18);
+  color: #f0a13c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pv-kepala-ikon svg {
+  width: 23px;
+  height: 23px;
+}
+
+.pv-kepala-teks {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pv-kepala-judul {
+  font-size: clamp(14px, 4vw, 16px);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pv-kepala-sub {
+  font-size: clamp(11.5px, 3.2vw, 13px);
+  color: #9fb0a8;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pv-kepala-aksi {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 10px;
+}
+
+.pv-btn-ikon {
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #f2f5f3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.18s ease-out, transform 0.18s ease-out;
+}
+
+.pv-btn-ikon:active {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(0.96);
+}
+
+.pv-btn-ikon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pv-badan {
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.pv-halaman-daftar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  /* Ruang bawah 96px: halaman terakhir tidak tertutup toolbar melayang. */
+  padding: 14px 14px 96px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.pv-halaman {
+  display: block;
+  background: #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  max-width: none;
+}
+
+.pv-tengah {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.pv-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #35b183;
+  animation: pv-putar 0.8s linear infinite;
+}
+
+@keyframes pv-putar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pv-ikon-besar {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  background: rgba(217, 119, 6, 0.16);
+  color: #f0a13c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pv-ikon-besar svg {
+  width: 40px;
+  height: 40px;
+}
+
+.pv-teks-status {
+  margin: 0;
+  color: #c9d4cf;
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  line-height: 1.55;
+  max-width: 420px;
+}
+
+.pv-teks-judul {
+  color: #f2f5f3;
+  font-weight: 700;
+  font-size: clamp(15px, 4.3vw, 17px);
+}
+
+.pv-btn-unduh {
+  margin-top: 4px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #0d7354 0%, #0a5f45 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 12px 20px;
+  transition: transform 0.18s ease-out, opacity 0.18s ease-out;
+}
+
+.pv-btn-unduh:active {
+  transform: scale(0.97);
+}
+
+.pv-btn-unduh svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Tombol "Coba Lagi" pada keadaan gagal memuat */
+.pv-btn-coba {
+  margin-top: 4px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 12px;
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  color: #f2f5f3;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 12px 20px;
+  transition: transform 0.18s ease-out, background 0.18s ease-out;
+}
+
+.pv-btn-coba:active {
+  transform: scale(0.97);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pv-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(20, 24, 27, 0.92);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+  max-width: calc(100vw - 20px);
+  box-sizing: border-box;
+}
+
+.pv-tool-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.18s ease-out, opacity 0.18s ease-out;
+}
+
+.pv-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pv-tool-btn:not(:disabled):active {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.pv-tool-persen {
+  flex: none;
+  min-width: 52px;
+  text-align: center;
+  color: #f2f5f3;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-tool-divider {
+  flex: none;
+  width: 1px;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.18);
+  margin: 0 2px;
+}
+
+.pv-tool-reset {
+  flex: none;
+  min-height: 48px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #f2f5f3;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 0 12px;
+  transition: background 0.18s ease-out;
+}
+
+.pv-tool-reset:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pv-tool-halaman {
+  flex: none;
+  color: #9fb0a8;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px 0 2px;
+  white-space: nowrap;
+}
+
+/* Tombol pratinjau slip (di samping tombol unduh di halaman honor) */
+.h-preview-btn {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: clamp(13px, 3.6vw, 16px);
+  background: #ffffff;
+  border: 1.5px solid #0a5f45;
+  color: #0a5f45;
+  font-size: clamp(15px, 4.3vw, 18px);
+  font-weight: 700;
+  padding: clamp(13px, 3.8vw, 17px) clamp(16px, 4.6vw, 22px);
+  transition: background 0.18s ease-out, transform 0.18s ease-out;
+}
+
+.h-preview-btn:active {
+  background: #e7f4ee;
+}
+
+.h-preview-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.h-preview-btn svg {
+  width: clamp(20px, 5.6vw, 24px);
+  height: clamp(20px, 5.6vw, 24px);
+  flex: 0 0 auto;
+}

@@ -1,0 +1,60 @@
+/* ===== Kelola Admin: daftar akun admin panel ===== */
+
+.ka-pill-emas {
+  background: #fbeecd;
+  color: #8a5a00;
+}
+
+.ka-tambah {
+  margin-top: 14px;
+}
+
+.ka-daftar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ka-baris {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ka-teks {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ka-nama {
+  font-weight: 700;
+  font-size: clamp(15px, 4.3vw, 17px);
+  color: #14201c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ka-email {
+  color: #5b6b66;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.ka-kanan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: none;
+}
+
+.ka-cabut {
+  min-height: 48px;
+  padding: 8px 14px;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+}

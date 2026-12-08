@@ -1,0 +1,254 @@
+// Helper Modul Keamanan Presensi V2: antrean pengajuan kata sandi terpadu
+// (reset dari Data Guru, ubah sandi dari akun guru, lupa sandi publik),
+// riwayat keputusan, dan pengajuan lupa sandi dari halaman masuk.
+// Tahap frontend: semua data di localStorage perangkat.
+
+import {
+  GURU_AWAL,
+  RESET_AWAL,
+  bacaResetTersisa,
+  simpanResetTersisa,
+} from "./admin-data";
+import { bacaPengajuanSandi, formatTanggalWaktu } from "./admin-lain";
+import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
+import {
+  AKUN_ADMIN,
+  AKUN_ADMIN_BIASA,
+  AKUN_DUMMY,
+  cariAkun,
+  simpanKredensialUbah,
+} from "./dummy";
+
+/* ---------- Kunci localStorage ---------- */
+
+export const KUNCI_LUPA_SANDI = "presensi-v2:lupa-sandi";
+export const KUNCI_RIWAYAT_KEAMANAN = "presensi-v2:keamanan-riwayat";
+export const KUNCI_SANDI_ADMIN_DIUBAH = "presensi-v2:sandi-admin-diubah";
+
+/* ---------- Helper umum ---------- */
+
+function bacaJson<T>(kunci: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const mentah = window.localStorage.getItem(kunci);
+    if (!mentah) return null;
+    return JSON.parse(mentah) as T;
+  } catch {
+    return null;
+  }
+}
+
+function simpanJson(kunci: string, nilai: unknown) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(kunci, JSON.stringify(nilai));
+  } catch {
+    /* penyimpanan tidak tersedia — abaikan */
+  }
+}
+
+function formatIso(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : formatTanggalWaktu(d);
+}
+
+/* ---------- Pengajuan lupa sandi (publik, dari halaman masuk) ---------- */
+
+export interface PengajuanLupa {
+  email: string;
+  pada: string; // ISO
+  status: string; // "menunggu" | "Di-ACC" | "Ditolak"
+}
+
+export function bacaLupaSandi(): PengajuanLupa[] {
+  const data = bacaJson<PengajuanLupa[]>(KUNCI_LUPA_SANDI);
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Buat pengajuan lupa sandi baru. Satu pengajuan menunggu per email:
+ * mengembalikan false bila email itu sudah punya pengajuan menunggu.
+ */
+export function tambahLupaSandi(email: string): boolean {
+  const bersih = email.trim().toLowerCase();
+  const semua = bacaLupaSandi();
+  const sudahAda = semua.some(
+    (p) => p.email.toLowerCase() === bersih && p.status === "menunggu",
+  );
+  if (sudahAda) return false;
+  semua.push({ email: bersih, pada: new Date().toISOString(), status: "menunggu" });
+  simpanJson(KUNCI_LUPA_SANDI, semua);
+  return true;
+}
+
+function namaDariEmail(email: string): string {
+  const target = email.toLowerCase();
+  const akun = [AKUN_DUMMY, AKUN_ADMIN, AKUN_ADMIN_BIASA].find(
+    (a) => a.email.toLowerCase() === target,
+  );
+  if (akun) return akun.nama;
+  const guru = GURU_AWAL.find((g) => g.email.toLowerCase() === target);
+  if (guru) return guru.nama;
+  return "—";
+}
+
+/* ---------- Antrean pengajuan kata sandi terpadu ---------- */
+
+export type JenisPengajuan = "Reset" | "Ubah" | "Lupa";
+export type KeputusanSandi = "Di-ACC" | "Ditolak";
+
+export interface ItemAntrean {
+  /** Kunci unik item di antrean gabungan. */
+  kunci: string;
+  jenis: JenisPengajuan;
+  nama: string;
+  email: string;
+  /** Teks waktu siap tampil. */
+  waktu: string;
+  sumber: "reset" | "ubah" | "lupa";
+  /** Id permintaan reset (sumber "reset"). */
+  idReset?: string;
+}
+
+export function bangunAntrean(): ItemAntrean[] {
+  const item: ItemAntrean[] = [];
+
+  // 1) Permintaan reset dari halaman Data Guru & Mapel.
+  const tersisa = bacaResetTersisa();
+  for (const r of RESET_AWAL) {
+    if (!tersisa.includes(r.id)) continue;
+    item.push({
+      kunci: `reset:${r.id}`,
+      jenis: "Reset",
+      nama: r.nama,
+      email: r.email,
+      waktu: r.waktu,
+      sumber: "reset",
+      idReset: r.id,
+    });
+  }
+
+  // 2) Pengajuan ubah kata sandi dari akun guru (Pengaturan Guru).
+  const ubah = bacaPengajuanSandi();
+  if (ubah && ubah.status !== "Di-ACC" && ubah.status !== "Ditolak") {
+    item.push({
+      kunci: "ubah:guru",
+      jenis: "Ubah",
+      nama: AKUN_DUMMY.nama,
+      email: AKUN_DUMMY.email,
+      waktu: formatIso(ubah.diajukanPada),
+      sumber: "ubah",
+    });
+  }
+
+  // 3) Pengajuan lupa kata sandi dari halaman masuk (publik).
+  for (const p of bacaLupaSandi()) {
+    if (p.status !== "menunggu") continue;
+    item.push({
+      kunci: `lupa:${p.email.toLowerCase()}:${p.pada}`,
+      jenis: "Lupa",
+      nama: namaDariEmail(p.email),
+      email: p.email,
+      waktu: formatIso(p.pada),
+      sumber: "lupa",
+    });
+  }
+
+  return item;
+}
+
+/* ---------- Riwayat keputusan ---------- */
+
+export interface EntriRiwayat {
+  item: string;
+  keputusan: KeputusanSandi;
+  pada: string; // ISO
+}
+
+export function bacaRiwayatKeamanan(): EntriRiwayat[] {
+  const data = bacaJson<EntriRiwayat[]>(KUNCI_RIWAYAT_KEAMANAN);
+  return Array.isArray(data) ? data : [];
+}
+
+function catatRiwayat(item: ItemAntrean, keputusan: KeputusanSandi) {
+  const semua = bacaRiwayatKeamanan();
+  semua.unshift({
+    item: `${item.jenis} — ${item.nama} (${item.email})`,
+    keputusan,
+    pada: new Date().toISOString(),
+  });
+  simpanJson(KUNCI_RIWAYAT_KEAMANAN, semua);
+}
+
+/* ---------- Keputusan admin ---------- */
+
+function tulisBalik(item: ItemAntrean, keputusan: KeputusanSandi) {
+  if (item.sumber === "reset" && item.idReset) {
+    // Hapus id dari daftar permintaan reset yang masih tersisa.
+    simpanResetTersisa(bacaResetTersisa().filter((id) => id !== item.idReset));
+  } else if (item.sumber === "ubah") {
+    const data = bacaPengajuanSandi();
+    if (data) simpanJson(KUNCI_PENGAJUAN_SANDI, { ...data, status: keputusan });
+  } else if (item.sumber === "lupa") {
+    const semua = bacaLupaSandi().map((p) =>
+      p.email.toLowerCase() === item.email.toLowerCase() && p.status === "menunggu"
+        ? { ...p, status: keputusan }
+        : p,
+    );
+    simpanJson(KUNCI_LUPA_SANDI, semua);
+  }
+}
+
+/** Sandi sementara acak 8 karakter (huruf/angka yang tidak ambigu). */
+function buatSandiSementara(): string {
+  const abjad = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  let hasil = "";
+  try {
+    const buf = new Uint32Array(8);
+    window.crypto.getRandomValues(buf);
+    for (let i = 0; i < 8; i++) hasil += abjad[buf[i] % abjad.length];
+  } catch {
+    for (let i = 0; i < 8; i++) {
+      hasil += abjad[Math.floor(Math.random() * abjad.length)];
+    }
+  }
+  return hasil;
+}
+
+export interface HasilKeputusan {
+  /** Sandi sementara yang diterbitkan (hanya pada ACC lupa/reset). */
+  sandiSementara?: string;
+}
+
+/**
+ * Putuskan satu item antrean: tulis balik ke kunci asalnya + catat riwayat.
+ * Pada ACC pengajuan "lupa sandi"/"reset": terbitkan sandi sementara acak
+ * 8 karakter dan simpan sebagai sandi efektif akun itu lewat
+ * simpanKredensialUbah — sandi dikembalikan SEKALI lewat hasil ini agar
+ * admin bisa menyampaikannya ke guru; tidak disimpan di tempat lain.
+ * Keputusan "Ditolak" tidak mengubah kredensial apa pun.
+ */
+export function putuskanPengajuan(
+  item: ItemAntrean,
+  keputusan: KeputusanSandi,
+): HasilKeputusan {
+  tulisBalik(item, keputusan);
+  catatRiwayat(item, keputusan);
+  if (
+    keputusan === "Di-ACC" &&
+    (item.sumber === "lupa" || item.sumber === "reset")
+  ) {
+    const sandiSementara = buatSandiSementara();
+    const akun = cariAkun(item.email);
+    simpanKredensialUbah(akun?.emailAsli ?? item.email, {
+      sandiBaru: sandiSementara,
+    });
+    return { sandiSementara };
+  }
+  return {};
+}
+
+export function formatWaktuIso(iso: string): string {
+  return formatIso(iso);
+}

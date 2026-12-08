@@ -1,0 +1,88 @@
+/* Kartu Lokasi Presensi — dipakai form /presensi & /piket.
+   Kerangka luar memakai .p-card dari globals.css; berkas ini hanya
+   mengatur isi kartu lokasi. */
+
+.kl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kl-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(15.5px, 4.4vw, 17.5px);
+  font-weight: 800;
+  color: #101215;
+  margin: 0;
+}
+
+.kl-title svg {
+  width: clamp(20px, 5.4vw, 23px);
+  height: clamp(20px, 5.4vw, 23px);
+  color: #0a6a4b;
+  flex: 0 0 auto;
+}
+
+.kl-status {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eef4f1;
+  color: #55645e;
+}
+
+.kl-status-ok {
+  background: #d7f2e2;
+  color: #0a5f45;
+}
+
+.kl-status-gagal {
+  background: #fde3e3;
+  color: #a13d3d;
+}
+
+.kl-peta-bungkus {
+  margin-top: 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #eef4f1;
+}
+
+.kl-peta {
+  display: block;
+  width: 100%;
+  height: 180px;
+  border: 0;
+  /* Pratinjau saja: sentuhan diteruskan ke halaman agar gulir tidak
+     terjebak di peta. */
+  pointer-events: none;
+}
+
+.kl-alamat {
+  margin: 12px 0 0;
+  font-size: clamp(14px, 4vw, 15.5px);
+  font-weight: 700;
+  color: #1d2126;
+  line-height: 1.45;
+}
+
+.kl-koordinat {
+  margin: 4px 0 0;
+  font-size: clamp(12.5px, 3.6vw, 13.5px);
+  color: #55645e;
+  line-height: 1.5;
+}
+
+.kl-catatan {
+  margin: 10px 0 0;
+  font-size: clamp(12.5px, 3.6vw, 13.5px);
+  color: #55645e;
+  line-height: 1.5;
+}

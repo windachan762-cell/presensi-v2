@@ -1,0 +1,53 @@
+/* ===== Honor & Penyesuaian — gaya khusus halaman ===== */
+.h-catatan {
+  color: #5b6b66;
+  font-size: clamp(12.5px, 3.5vw, 14px);
+  line-height: 1.55;
+  margin: 12px 0 14px;
+}
+.h-subjudul {
+  font-size: clamp(14.5px, 4.1vw, 16.5px);
+  font-weight: 700;
+  color: #14201c;
+  margin: 22px 0 10px;
+}
+.h-daftar { display: flex; flex-direction: column; gap: 10px; }
+.h-baris-item {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  border: 1.5px solid #e2e8f0; border-radius: 12px;
+  padding: 10px 12px; background: #fbfcfb;
+}
+.h-item-teks { flex: 1 1 150px; min-width: 0; }
+.h-item-nama {
+  display: block; font-weight: 700; color: #14201c;
+  font-size: clamp(14px, 4vw, 15.5px);
+  overflow-wrap: anywhere;
+}
+.h-item-sub {
+  display: block; color: #5b6b66; margin-top: 2px;
+  font-size: clamp(12px, 3.4vw, 13.5px);
+}
+.h-nominal { font-weight: 800; font-size: clamp(14.5px, 4.1vw, 16.5px); }
+.h-nominal.tambah { color: #0b6e4f; }
+.h-nominal.kurang { color: #c81e1e; }
+.h-btn-hapus {
+  width: 48px; height: 48px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 12px; cursor: pointer;
+  border: 1.5px solid #e3a1a1; background: #fff; color: #c81e1e;
+  transition: background 0.15s ease-out, transform 0.15s ease-out;
+}
+.h-btn-hapus:active { transform: scale(0.96); }
+.h-btn-hapus svg { width: 21px; height: 21px; }
+.h-tumpuk-baris { display: flex; flex-direction: column; gap: 14px; }
+.h-baris-form {
+  border: 1.5px solid #d5dcd9; border-radius: 14px;
+  padding: 6px 14px 16px; background: #fbfcfb;
+}
+.h-baris-form-kepala {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-weight: 700; color: #0b5345;
+  font-size: clamp(13.5px, 3.8vw, 15px);
+  padding-top: 8px;
+}
+.h-baris-form-kepala .h-btn-hapus { width: 48px; height: 48px; }

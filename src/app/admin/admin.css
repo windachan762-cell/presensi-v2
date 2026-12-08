@@ -1,0 +1,229 @@
+/* ===== Admin Presensi V2 — gaya bersama (token dari DESIGN.md Stitch) ===== */
+.a-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  /* Ruang bawah = tinggi nav tetap dasar (±70px + safe-area) + jarak aman,
+     agar isi selalu bisa digulir melewati nav. */
+  padding: clamp(14px, 4vw, 24px) clamp(14px, 4vw, 24px) calc(120px + env(safe-area-inset-bottom, 0px));
+  font-variant-numeric: tabular-nums;
+}
+.a-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(248, 250, 249, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 10px 0 12px;
+}
+.a-header .a-logo {
+  width: clamp(40px, 11vw, 48px);
+  height: clamp(40px, 11vw, 48px);
+  border-radius: 12px;
+  background: #d9f5e9;
+  color: #0d6e5c;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.a-header .a-logo svg { width: 60%; height: 60%; }
+/* Blok judul boleh menyusut; kelompok kanan (saklar + lonceng) tidak. */
+.a-header > div:not(.ms-wadah):not(.a-logo) { min-width: 0; flex: 1 1 auto; }
+.a-header h1 {
+  font-size: clamp(19px, 5.4vw, 24px);
+  font-weight: 700;
+  color: #0b5345;
+  line-height: 1.15;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Subjudul boleh membungkus sampai 2 baris (judul tetap ellipsis 1 baris). */
+.a-header .a-sub { font-size: clamp(12px, 3.4vw, 13.5px); color: #5b6b66; margin-top: 2px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.a-header .a-bell { margin-left: auto; position: relative; flex: none; color: #33413c; }
+.a-header .a-bell svg { width: clamp(24px, 6.5vw, 28px); height: auto; display: block; }
+.a-header .a-bell .a-dot {
+  position: absolute; top: -2px; right: -2px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #fe932c; border: 2px solid #f8faf9;
+}
+.a-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 999px;
+  font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; line-height: 1.5;
+  width: fit-content;
+}
+.a-pill-mint { background: #d9f5e9; color: #0b6e4f; }
+.a-pill-peach { background: #ffe3c2; color: #8a4b08; }
+.a-pill-pink { background: #ffd9d2; color: #9c2b1b; }
+.a-pill-abu { background: #e8ecea; color: #55645e; }
+.a-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px -1px rgba(13, 110, 92, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+  padding: clamp(14px, 4vw, 20px);
+}
+.a-judul-seksi {
+  font-size: clamp(16px, 4.6vw, 19px); font-weight: 700; color: #14201c;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 22px 0 12px;
+}
+.a-judul-seksi .a-kanan { font-size: clamp(12px, 3.4vw, 13.5px); font-weight: 600; color: #0d6e5c; }
+.a-btn {
+  min-height: 48px; border-radius: 12px; border: none; cursor: pointer;
+  font: inherit; font-weight: 700; font-size: clamp(14px, 4vw, 15.5px);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 18px; transition: transform 0.15s ease-out, opacity 0.15s ease-out, background 0.15s ease-out;
+}
+.a-btn:active { transform: scale(0.98); }
+.a-btn-hijau { background: #0d6e5c; color: #fff; }
+.a-btn-oranye { background: #f08c1a; color: #fff; }
+.a-btn-cokelat { background: #9a5b12; color: #fff; }
+.a-btn-merah { background: #c81e1e; color: #fff; }
+.a-btn-outline { background: #fff; border: 1.5px solid #0d6e5c; color: #0d6e5c; }
+.a-btn-outline-merah { background: #fff; border: 1.5px solid #e3a1a1; color: #c81e1e; }
+.a-btn-abu { background: #eceeed; color: #55645e; }
+.a-btn-penuh { width: 100%; }
+.a-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.a-btn svg { width: 20px; height: 20px; flex: none; }
+.a-filter-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 4px; }
+/* Label kecil di atas baris saringan (mis. "Jenjang", "Status Akun") */
+.a-filter-label {
+  font-size: clamp(11.5px, 3.2vw, 12.5px); font-weight: 700;
+  letter-spacing: 0.05em; text-transform: uppercase; color: #5b6b66;
+  margin: 16px 0 0;
+}
+.a-filter-label + .a-filter-row { margin-top: 8px; }
+.a-filter {
+  min-height: 48px; padding: 8px 18px; border-radius: 12px; cursor: pointer;
+  border: 1.5px solid #d5dcd9; background: #fff; color: #22312c;
+  font: inherit; font-weight: 600; font-size: clamp(13.5px, 3.8vw, 15px);
+  transition: background 0.15s ease-out, color 0.15s ease-out, border-color 0.15s ease-out;
+}
+.a-filter.aktif { background: #0d6e5c; border-color: #0d6e5c; color: #fff; }
+.a-cari {
+  display: flex; align-items: center; gap: 10px;
+  background: #fff; border: 1.5px solid #d5dcd9; border-radius: 12px;
+  padding: 0 14px; min-height: 52px; margin-top: 12px;
+}
+.a-cari svg { width: 20px; height: 20px; color: #7a8781; flex: none; }
+.a-cari input { border: none; outline: none; font: inherit; font-size: 16px; width: 100%; background: transparent; color: #14201c; }
+.a-avatar {
+  border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-weight: 700; color: #0b5345; background: #bfe9d8;
+  width: clamp(48px, 13vw, 56px); height: clamp(48px, 13vw, 56px);
+  font-size: clamp(15px, 4.2vw, 18px);
+}
+.a-avatar-peach { background: #ffe3c2; color: #8a4b08; }
+.a-avatar-pink { background: #ffd9d2; color: #9c2b1b; }
+.a-avatar-abu { background: #e8ecea; color: #55645e; }
+.a-kotak-info {
+  background: #f2f4f3; border-radius: 10px; padding: 10px 12px;
+  font-size: clamp(13px, 3.7vw, 14.5px); color: #33413c;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.a-kotak-info .a-baris { display: flex; align-items: center; gap: 8px; }
+.a-kotak-info svg { width: 17px; height: 17px; flex: none; color: #0d6e5c; }
+.a-error {
+  background: #fdecec; border: 1px solid #f3b8b8; color: #a11f16;
+  border-radius: 10px; padding: 10px 12px; font-size: clamp(13px, 3.7vw, 14.5px); font-weight: 600;
+}
+.a-sukses {
+  background: #e5f6ee; border: 1px solid #a9dec6; color: #0b6e4f;
+  border-radius: 10px; padding: 10px 12px; font-size: clamp(13px, 3.7vw, 14.5px); font-weight: 600;
+}
+.a-kosong {
+  text-align: center; color: #5b6b66; padding: 26px 16px;
+  font-size: clamp(13.5px, 3.8vw, 15px);
+}
+.a-label { display: block; font-weight: 700; font-size: clamp(13.5px, 3.8vw, 15px); color: #14201c; margin: 14px 0 8px; }
+.a-input, .a-select, .a-textarea {
+  width: 100%; min-height: 52px; border: 1.5px solid #cbd5e1; border-radius: 12px;
+  padding: 10px 14px; font: inherit; font-size: 16px; color: #14201c; background: #fff;
+  box-sizing: border-box;
+}
+.a-textarea { min-height: 96px; resize: vertical; }
+.a-input:focus, .a-select:focus, .a-textarea:focus { outline: none; border-color: #0d6e5c; border-width: 2px; }
+/* Nav bawah admin (tetap di dasar layar) */
+.a-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: #fff; border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.05);
+}
+.a-nav-inner {
+  max-width: 640px; margin: 0 auto;
+  display: flex; align-items: stretch; gap: 4px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.a-nav-item {
+  flex: 1; min-height: 52px; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: #44534d; text-decoration: none;
+  font-size: clamp(11px, 3vw, 12.5px); font-weight: 600; line-height: 1.2;
+  padding: 7px 4px; box-sizing: border-box;
+  transition: background 0.15s ease-out, color 0.15s ease-out;
+}
+.a-nav-item .a-nav-label { line-height: 1.2; display: block; }
+.a-nav-item .a-nav-ikon svg { width: 24px; height: 24px; display: block; }
+.a-nav-item.a-nav-aktif { background: #0d6e5c; color: #fff; }
+/* Modal admin */
+.a-modal-latar {
+  position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, 0.5);
+  display: flex; align-items: flex-end; justify-content: center; padding: 16px;
+}
+@media (min-width: 560px) { .a-modal-latar { align-items: center; } }
+.a-modal {
+  position: relative;
+  background: #fff; border-radius: 20px; width: 100%; max-width: 560px;
+  max-height: calc(100dvh - 32px); overflow-y: auto; padding: clamp(18px, 5vw, 26px);
+}
+.a-modal h2 { margin: 0 0 8px; font-size: clamp(18px, 5vw, 21px); color: #14201c; padding-right: 40px; }
+/* Tombol X penutup modal (48px, pojok kanan atas) — memanggil penutup yang sama dengan Batal/Tutup */
+.a-modal-x {
+  position: absolute; top: 10px; right: 10px;
+  width: 48px; height: 48px; border: none; border-radius: 12px;
+  background: transparent; color: #44534d; cursor: pointer;
+  display: grid; place-items: center;
+  transition: background 0.15s ease-out, transform 0.15s ease-out;
+}
+.a-modal-x:hover { background: #f0f3f1; }
+.a-modal-x:active { transform: scale(0.96); }
+.a-modal-x svg { width: 22px; height: 22px; }
+.a-modal .a-modal-sub { color: #5b6b66; font-size: clamp(13.5px, 3.8vw, 15px); margin: 0 0 6px; }
+.a-modal-aksi {
+  display: flex; flex-direction: column; gap: 12px; margin-top: 18px;
+  position: sticky; bottom: 0; background: #fff; padding: 12px 0 2px;
+}
+
+/* ===== Sapuan responsif layar besar (≥820px) =====
+   Di bawah 820px tampilan sama seperti sebelumnya (kerangka mengikuti
+   lebar perangkat). Di layar besar: kerangka melebar sampai 1180px,
+   kartu statistik Beranda tetap 3 kolom (dari beranda.css) dan ubin
+   Menu Akses Cepat menjadi 3 kolom; kartu daftar halaman lain tetap
+   satu kolom di dalam batas 1180px. Tabel rekap DH menggulung-x di
+   dalam pembungkusnya sendiri (.r-dh-bungkus), bukan di halaman. */
+@media (min-width: 820px) {
+  .a-shell .ab-menu-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Judul item "Perlu Tindakan" di Beranda Admin: membungkus sampai 2 baris,
+   bukan ellipsis 1 baris (menimpa aturan di beranda.css). */
+.a-shell .ab-baris-judul {
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* URL cron di kartu Cron Eksternal (kelas .l-kode-url dari lain.css):
+   patah rapi di batas kata dengan overflow-wrap:anywhere, bukan
+   word-break:break-all yang memotong di tengah kata. */
+.a-shell .l-kode-url {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}

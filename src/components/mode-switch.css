@@ -1,0 +1,90 @@
+/* ===== ModeSwitch — saklar Mode Guru <-> Mode Admin di kepala halaman ===== */
+/* Wadah bersama saklar + lonceng notifikasi (pojok kanan atas) */
+.ms-wadah {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-shrink: 0;
+}
+.ms-wadah .nb-root { margin-left: 0; }
+
+/* Area ketuk >= 48px di sekeliling rel */
+.ms-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 5px 4px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  -webkit-tap-highlight-color: transparent;
+}
+.ms-btn:focus-visible {
+  outline: 2px solid #0d6e5c;
+  outline-offset: 2px;
+}
+
+/* Rel saklar */
+.ms-rel {
+  position: relative;
+  display: block;
+  width: 68px;
+  height: 38px;
+  border-radius: 999px;
+  flex: none;
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: background 0.25s ease-out;
+}
+.ms-rel-guru { background: #0d6e5c; }
+.ms-rel-admin { background: #c0392b; }
+
+/* Label mode aktif di dalam rel: selalu di zona bebas sisi berlawanan kenop,
+   dibatasi selebar zona itu dan dipusatkan di dalamnya agar terbaca PENUH.
+   Kenop 32px di tepi 3px: zona bebas ±31px, jadi huruf 8.5px agar
+   "ADMIN" (5 huruf) muat tanpa tertutup kenop. */
+.ms-label {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ms-label-kiri { left: 2px; right: 35px; }
+.ms-label-kanan { left: 35px; right: 2px; }
+
+/* Kenop lingkaran berisi ikon mode aktif */
+.ms-kenop {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+  transition: transform 0.25s ease-out;
+}
+.ms-kenop svg { width: 19px; height: 19px; display: block; }
+.ms-rel-guru .ms-kenop { color: #0d6e5c; transform: translateX(30px); }
+.ms-rel-admin .ms-kenop { color: #c0392b; transform: translateX(0); }
+
+/* ===== Varian ringkas di layar HP (<=430px) =====
+   Rel menyusut dan label teks disembunyikan (ikon kenop + warna tetap
+   menunjukkan mode) agar saklar + lonceng selalu muat di kepala halaman;
+   area ketuk tetap >=48px lewat padding tombol. */
+@media (max-width: 430px) {
+  .ms-rel { width: 54px; }
+  .ms-label { display: none; }
+  .ms-rel-guru .ms-kenop { transform: translateX(16px); }
+}

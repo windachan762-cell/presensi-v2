@@ -1,0 +1,195 @@
+/* ===== Admin — Kelola Gaji & Honor (khusus halaman /admin/gaji) ===== */
+
+/* --- Kartu periode --- */
+.g-periode-atas {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.g-label-periode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #0d6e5c;
+  font-weight: 600;
+  font-size: clamp(12px, 3.4vw, 13.5px);
+}
+.g-label-periode svg { width: 17px; height: 17px; flex: none; }
+.g-judul-periode {
+  margin: 4px 0 0;
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 700;
+  color: #14201c;
+  line-height: 1.25;
+}
+.g-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+/* --- Kotak total anggaran --- */
+.g-kotak-total {
+  background: #f2f4f3;
+  border-radius: 12px;
+  padding: clamp(12px, 3.6vw, 16px);
+  margin-top: 14px;
+}
+.g-kotak-total .g-total-label {
+  font-size: clamp(12px, 3.4vw, 13.5px);
+  font-weight: 600;
+  color: #5b6b66;
+  margin: 0 0 2px;
+}
+.g-total-baris {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.g-total-angka {
+  font-size: clamp(24px, 7vw, 30px);
+  font-weight: 700;
+  color: #0b5345;
+  line-height: 1.2;
+}
+.g-total-guru {
+  font-size: clamp(12.5px, 3.5vw, 14px);
+  color: #5b6b66;
+}
+.g-rincian-cair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  border-top: 1px solid #dde3e0;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.g-rincian-cair .g-rincian-label {
+  font-size: clamp(11.5px, 3.2vw, 12.5px);
+  font-weight: 600;
+  color: #5b6b66;
+  margin: 0 0 2px;
+}
+.g-rincian-cair .g-rincian-nilai {
+  font-size: clamp(15px, 4.3vw, 17px);
+  font-weight: 700;
+  margin: 0;
+}
+.g-nilai-hijau { color: #0d6e5c; }
+.g-nilai-merah { color: #c81e1e; }
+.g-btn-proses { margin-top: 14px; }
+
+/* --- Filter pil --- */
+.g-filter-row .a-filter { border-radius: 999px; }
+
+/* --- Judul seksi daftar --- */
+.g-judul .a-kanan { color: #5b6b66; font-weight: 500; }
+
+/* --- Daftar & kartu guru --- */
+.g-daftar { display: flex; flex-direction: column; gap: 12px; }
+.g-kartu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: pointer;
+}
+.g-kartu-atas {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.g-identitas {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.g-identitas h3 {
+  margin: 0;
+  font-size: clamp(15.5px, 4.4vw, 17.5px);
+  font-weight: 700;
+  color: #14201c;
+  line-height: 1.25;
+}
+.g-identitas p {
+  margin: 2px 0 0;
+  font-size: clamp(12.5px, 3.5vw, 14px);
+  color: #5b6b66;
+}
+.g-cek { width: 14px; height: 14px; flex: none; }
+.g-bilah {
+  background: #f2f4f3;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+  color: #33413c;
+}
+.g-potongan { color: #c81e1e; font-weight: 600; white-space: nowrap; }
+.g-kartu-bawah {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #eef1f0;
+  padding-top: 12px;
+}
+.g-label-bersih {
+  margin: 0;
+  font-size: clamp(11.5px, 3.2vw, 12.5px);
+  font-weight: 600;
+  color: #5b6b66;
+}
+.g-bersih {
+  margin: 2px 0 0;
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 700;
+  color: #14201c;
+  line-height: 1.2;
+}
+.g-terkirim { cursor: default; }
+.g-terkirim svg { width: 18px; height: 18px; }
+
+/* --- Isi modal --- */
+.g-modal-nominal {
+  font-size: clamp(22px, 6.4vw, 27px);
+  font-weight: 700;
+  color: #0b5345;
+  margin: 2px 0 0;
+  line-height: 1.2;
+}
+.g-slip-baris {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.g-slip-baris .g-slip-label { color: #5b6b66; }
+.g-slip-baris .g-slip-nilai { font-weight: 700; color: #14201c; text-align: right; }
+.g-slip-baris .g-slip-nilai.merah { color: #c81e1e; }
+.g-slip-bersih { text-align: center; margin-top: 16px; }
+.g-slip-bersih .g-label-bersih { margin: 0; }
+.g-slip-bersih .g-modal-nominal { margin-top: 2px; }
+
+/* Tautan ke Honor & Penyesuaian + baris penyesuaian pada kartu */
+.g-tautan-honor {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 8px 4px;
+  font-weight: 700; color: #0d6e5c; text-decoration: none;
+  font-size: clamp(14px, 4vw, 15.5px);
+}
+.g-penyesuaian {
+  margin: 4px 0 0; color: #5b6b66;
+  font-size: clamp(12px, 3.4vw, 13.5px); font-weight: 600;
+}

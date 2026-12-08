@@ -1,0 +1,999 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  GURU_PIKET,
+  PENGGANTI,
+  bacaKlaim,
+  daftarGuruPiket,
+  kunciSesi,
+  simpanKlaim,
+  simpanTerakhir,
+  type GuruPiket,
+} from "../../lib/piket";
+import {
+  bacaJadwalGuru,
+  jamSelesaiDari,
+  slugGuru,
+  urutkanJadwal,
+  type EntriJadwalGuru,
+} from "../../lib/jadwal-guru";
+import { sekarangWIB } from "../../lib/sesi";
+import { NAMA_BULAN } from "../../lib/periode";
+import {
+  GURU_IZIN_ID,
+  bacaIzin,
+  kunciKlaimIzin,
+  parseTanggalId,
+  sesiById,
+  teksJadwalIzin,
+  type PengajuanIzin,
+  type SesiIzin,
+} from "../../lib/izin";
+import {
+  bacaSesi,
+  tambahSesi,
+  type LokasiPresensi,
+  type SesiPresensi,
+} from "../../lib/sesi";
+import KartuLokasi from "../../components/KartuLokasi";
+import { kirimNotif } from "../../lib/notifikasi";
+import {
+  bacaPengaturanHonor,
+  hitungJpEfektif,
+} from "../../lib/pengaturan-honor";
+import {
+  formatTanggalInput,
+  liburBerjalanHariIni,
+  type PeriodeLibur,
+} from "../../lib/admin-lain";
+
+/* ---------- Ikon ---------- */
+
+function ArrowLeftIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 12H4.5" />
+      <path d="m10.5 6-6 6 6 6" />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M12 11v5" />
+      <circle cx="12" cy="7.8" r="0.4" fill="currentColor" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+function BulbIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9.5 18.5h5" />
+      <path d="M10.5 21h3" />
+      <path d="M12 3.5a6 6 0 0 1 3.5 10.9c-.7.5-1 1-1 1.9h-5c0-.9-.3-1.4-1-1.9A6 6 0 0 1 12 3.5Z" />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3.6" y="5" width="16.8" height="15.4" rx="2" />
+      <path d="M3.6 9.8h16.8" />
+      <path d="M8 2.8V6M16 2.8V6" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9.5 6 6 6-6" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+      <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m5 12.6 4.4 4.4L19 7.4" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 3 10.2 13.8" />
+      <path d="M21 3 14.4 21l-4.2-7.2L3 9.6 21 3Z" />
+    </svg>
+  );
+}
+
+function MengajarIcon() {
+  return (
+    <svg
+      className="p-switch-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="13.5" height="10" rx="1.6" />
+      <path d="M6.5 8h6M6.5 11h4" />
+      <circle cx="19" cy="9.5" r="2.1" />
+      <path d="M15.9 20c.5-2 1.6-3 3.1-3s2.6 1 3.1 3" />
+      <path d="M9.7 14v3.2" />
+    </svg>
+  );
+}
+
+function IdCardIcon({ className = "p-switch-icon" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.6" y="4.6" width="18.8" height="14.8" rx="2" />
+      <circle cx="8.6" cy="10.4" r="2" />
+      <path d="M5.2 16.8c.6-1.9 1.8-2.8 3.4-2.8s2.8.9 3.4 2.8" />
+      <path d="M15.4 9.4h3.4M15.4 12.8h3.4" />
+    </svg>
+  );
+}
+
+/* ---------- Bantu bentuk record sesi ---------- */
+
+/* "Senin, 12 Mei 2026" -> "2026-05-12" ("" bila tak dikenal). */
+function labelKeYmd(label: string): string {
+  const d = parseTanggalId(label);
+  if (!d) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/* "07.15 – 08.45 WIB" / "07:30 – 09:00" -> { mulai, selesai } format titik. */
+function pisahJam(jam: string): { mulai: string; selesai: string } {
+  const bersih = jam.replace(/WIB/g, "").replace(/:/g, ".").trim();
+  const [a, b] = bersih.split("–").map((x) => x.trim());
+  return { mulai: a ?? "", selesai: b ?? "" };
+}
+
+/** "HH.MM" -> total menit sejak tengah malam. */
+function jamKeMenit(jam: string): number {
+  const [j = "0", m = "0"] = jam.split(".");
+  return Number(j) * 60 + Number(m);
+}
+
+/* "2 JP" -> 2; "JP 1–2" -> 2 (rentang inklusif). */
+function jumlahJp(teks: string): number {
+  const angka = (teks.match(/\d+/g) ?? []).map(Number);
+  if (angka.length === 0) return 0;
+  if (/^JP/i.test(teks.trim()) && angka.length >= 2) {
+    return Math.max(0, angka[1] - angka[0] + 1);
+  }
+  return angka[0];
+}
+
+/* ---------- Tanggal hari ini (WIB) — piket hanya untuk hari ini ---------- */
+
+const NAMA_HARI_DARI_GETDAY = [
+  "Minggu",
+  "Senin",
+  "Selasa",
+  "Rabu",
+  "Kamis",
+  "Jumat",
+  "Sabtu",
+] as const;
+
+/** Nama hari dari tanggal "yyyy-mm-dd" (komponen lokal, anti geser zona). */
+function namaHariDariYmd(ymd: string): string {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!cocok) return "";
+  const d = new Date(Number(cocok[1]), Number(cocok[2]) - 1, Number(cocok[3]));
+  if (Number.isNaN(d.getTime())) return "";
+  return NAMA_HARI_DARI_GETDAY[d.getDay()] ?? "";
+}
+
+/** "2026-12-08" -> "Selasa, 8 Desember 2026". */
+function labelTanggalDariYmd(ymd: string): string {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!cocok) return ymd;
+  return `${namaHariDariYmd(ymd)}, ${Number(cocok[3])} ${
+    NAMA_BULAN[Number(cocok[2]) - 1]
+  } ${cocok[1]}`;
+}
+
+/* ---------- Halaman ---------- */
+
+export default function PiketPage() {
+  const router = useRouter();
+  /* Tanggal piket TERKUNCI hari ini (WIB berjalan), sama seperti form
+     presensi mengajar — tidak bisa melompat ke tanggal lain. */
+  const [tanggalYmd, setTanggalYmd] = useState("");
+  /* Seluruh entri Setting Jadwal Guru (sumber sesi yang digantikan). */
+  const [entriSemua, setEntriSemua] = useState<EntriJadwalGuru[]>([]);
+  /* Daftar guru yang bisa digantikan — dibangun dari dataset Data
+     Guru admin + nama unik Setting Jadwal Guru (bukan nama statis). */
+  const [daftarGuru, setDaftarGuru] = useState<GuruPiket[]>(GURU_PIKET);
+  const [guruId, setGuruId] = useState(GURU_PIKET[0].id);
+  /* Menit WIB sekarang — pengaman jam lewat sesi piket. */
+  const [menitSekarang, setMenitSekarang] = useState<number | null>(null);
+  /* Sesi nyata hari ini — untuk menyembunyikan sesi yang guru aslinya
+     sudah presensi sendiri. */
+  const [sesiHariIni, setSesiHariIni] = useState<SesiPresensi[]>([]);
+  /* Modal penjelasan piket (tombol Info). */
+  const [infoTerbuka, setInfoTerbuka] = useState(false);
+  const [guruTerbuka, setGuruTerbuka] = useState(false);
+  const [cariGuru, setCariGuru] = useState("");
+  const [pilihanJadwalId, setPilihanJadwalId] = useState<string | null>(null);
+  const [alasan, setAlasan] = useState("");
+  const [error, setError] = useState("");
+  const [klaimSaya, setKlaimSaya] = useState<string[]>([]);
+  const [izin, setIzin] = useState<PengajuanIzin | null>(null);
+  const [pilihanIzinId, setPilihanIzinId] = useState<string | null>(null);
+  const [liburAktif, setLiburAktif] = useState<PeriodeLibur | null>(null);
+  /* Titik lokasi realtime terbaru dari KartuLokasi; null bila izin
+     ditolak / perangkat tidak mendukung (piket tetap terkirim). */
+  const lokasiRef = useRef<LokasiPresensi | null>(null);
+
+  /* Klaim + pengajuan izin tersimpan di perangkat ini dibaca setelah
+     halaman tampil, bersama tanggal hari ini (WIB) dan Setting Jadwal
+     Guru. Selama periode libur yang diatur Admin Sekolah, presensi
+     piket baru tidak dapat dikirim. */
+  useEffect(() => {
+    setKlaimSaya(bacaKlaim());
+    setIzin(bacaIzin());
+    setLiburAktif(liburBerjalanHariIni());
+    setTanggalYmd(sekarangWIB().tanggal);
+    setEntriSemua(bacaJadwalGuru());
+    setDaftarGuru(daftarGuruPiket());
+    setSesiHariIni(bacaSesi());
+    /* Jam WIB berjalan: nilai awal + evaluasi ulang tiap 30 detik
+       agar sesi yang baru lewat jam selesainya langsung terkunci. */
+    const segarkan = () => setMenitSekarang(sekarangWIB().menit);
+    segarkan();
+    const id = window.setInterval(segarkan, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const namaHariIni = namaHariDariYmd(tanggalYmd);
+  const labelTanggal = labelTanggalDariYmd(tanggalYmd);
+
+  const guru = useMemo(
+    () => daftarGuru.find((g) => g.id === guruId) ?? daftarGuru[0],
+    [daftarGuru, guruId]
+  );
+
+  /* Kotak cari guru yang digantikan (ala repo: ketik nama/mapel). */
+  const guruTampil = useMemo(() => {
+    const q = cariGuru.trim().toLowerCase();
+    if (!q) return daftarGuru;
+    return daftarGuru.filter(
+      (g) =>
+        g.nama.toLowerCase().includes(q) || g.mapel.toLowerCase().includes(q)
+    );
+  }, [daftarGuru, cariGuru]);
+
+  /* Sesi yang bisa digantikan = entri Setting Jadwal Guru MILIK guru
+     terpilih untuk HARI INI (hari WIB berjalan), terurut jam mulai.
+     Jadwal-guru adalah satu-satunya sumber — katalog contoh statis
+     piket tidak dipakai lagi. Guru tanpa entri hari ini menghasilkan
+     daftar kosong (keadaan kosong yang jelas di bawah). */
+  const sesiJadwal = useMemo<EntriJadwalGuru[]>(
+    () =>
+      urutkanJadwal(
+        entriSemua.filter(
+          (e) => e.guruSlug === slugGuru(guru.nama) && e.hari === namaHariIni
+        )
+      ),
+    [entriSemua, guru, namaHariIni]
+  );
+
+  type StatusPiket = "bebas" | "saya" | "sendiri" | "lewat";
+
+  /* Anti-ganda berlapis:
+     - "saya": entri sudah pernah SAYA klaim sebagai piket hari ini.
+     - "sendiri": guru aslinya sudah presensi mengajar sendiri untuk
+       sesi ini hari ini (cek store sesi terpusat) — tidak bebas lagi.
+     - "lewat": jam selesai sesi sudah lewat menurut jam WIB berjalan
+       (pengaman yang sama dengan form presensi) — ditandai Tidak Masuk. */
+  function statusJadwal(e: EntriJadwalGuru): StatusPiket {
+    if (klaimSaya.includes(kunciSesi(guruId, tanggalYmd, e.id))) {
+      return "saya";
+    }
+    const sudahSendiri = sesiHariIni.some(
+      (s) =>
+        s.jenis === "mengajar" &&
+        s.tanggal === tanggalYmd &&
+        s.jamMulai === e.jamMulai &&
+        s.mapel === e.mapel &&
+        slugGuru(s.guruNama) === e.guruSlug
+    );
+    if (sudahSendiri) return "sendiri";
+    if (
+      menitSekarang !== null &&
+      menitSekarang >= jamKeMenit(jamSelesaiDari(e))
+    ) {
+      return "lewat";
+    }
+    return "bebas";
+  }
+
+  const jadwalBebas = sesiJadwal.filter((e) => statusJadwal(e) === "bebas");
+  const jadwalTerpilih =
+    jadwalBebas.find((e) => e.id === pilihanJadwalId) ??
+    jadwalBebas[0] ??
+    null;
+
+  /* Sesi dari pengajuan izin: hanya tampil bila pengajuan guru itu
+     sudah Di-ACC Admin Sekolah DAN hari ini berada dalam rentang
+     izinnya — logika yang sama dengan izinMencakup di form presensi.
+     Muncul di bawah sesi reguler dan tunduk pada anti-double yang sama. */
+  const izinBerlakuHariIni = (() => {
+    if (!izin || izin.status !== "Di-ACC" || !tanggalYmd) return false;
+    const mulai = parseTanggalId(izin.mulai);
+    const selesai = parseTanggalId(izin.selesai);
+    if (!mulai || !selesai) return false;
+    const [ty, tm, td] = tanggalYmd.split("-").map(Number);
+    const tgl = new Date(ty, (tm ?? 1) - 1, td ?? 1);
+    return tgl.getTime() >= mulai.getTime() && tgl.getTime() <= selesai.getTime();
+  })();
+  const tampilIzin = izinBerlakuHariIni && guruId === GURU_IZIN_ID;
+  const sesiIzin: SesiIzin[] =
+    tampilIzin && izin
+      ? izin.sesiIds
+          .map((id) => sesiById(id))
+          .filter((s): s is SesiIzin => Boolean(s))
+      : [];
+
+  function statusIzin(sesi: SesiIzin): StatusPiket {
+    if (izin && klaimSaya.includes(kunciKlaimIzin(sesi.id, izin.mulai))) {
+      return "saya";
+    }
+    const selesai = pisahJam(sesi.jam).selesai;
+    if (
+      menitSekarang !== null &&
+      selesai &&
+      menitSekarang >= jamKeMenit(selesai)
+    ) {
+      return "lewat";
+    }
+    return "bebas";
+  }
+
+  const izinTerpilih =
+    sesiIzin.find(
+      (s) => s.id === pilihanIzinId && statusIzin(s) === "bebas"
+    ) ?? null;
+  /* Radio tunggal lintas daftar: memilih sesi izin membatalkan pilihan
+     sesi jadwal, dan sebaliknya. */
+  const regulerTerpilih = izinTerpilih ? null : jadwalTerpilih;
+  const jumlahTerpilih = regulerTerpilih || izinTerpilih ? 1 : 0;
+  const kosong = sesiJadwal.length === 0 && sesiIzin.length === 0;
+
+  function gantiKonteks(g: string) {
+    setGuruId(g);
+    setPilihanJadwalId(null);
+    setPilihanIzinId(null);
+    setError("");
+  }
+
+  /* Kirim piket juga menulis record sesi ke store terpusat
+     (presensi-v2:sesi): jenis piket, sesi langsung selesai dengan
+     hasil beku terhitung penuh, menunggu verifikasi Admin Sekolah. */
+  function buatRecordPiket(data: {
+    mapel: string;
+    jenjang: string;
+    kelas: string;
+    ruang: string;
+    tanggalYmd: string;
+    jamMulai: string;
+    jamSelesai: string;
+    jp: number;
+  }): SesiPresensi {
+    const pengaturan = bacaPengaturanHonor();
+    const hasilBeku = hitungJpEfektif(
+      {
+        jpRencana: data.jp,
+        menitAktual: data.jp * pengaturan.menitPerJp,
+        selesaiNormal: true,
+      },
+      pengaturan
+    );
+    const record = tambahSesi({
+      guruNama: PENGGANTI.nama,
+      jenis: "piket",
+      mapel: data.mapel,
+      jenjang: data.jenjang,
+      kelas: data.kelas,
+      ruang: data.ruang,
+      tanggal: data.tanggalYmd,
+      jamMulai: data.jamMulai,
+      jamSelesai: data.jamSelesai,
+      jpRencana: data.jp,
+      lokasi: lokasiRef.current ?? null,
+      statusVerifikasi: "menunggu",
+      hasilBeku,
+      menggantikan: guru.nama,
+      alasanPiket: alasan.trim(),
+      diajukanPada: new Date().toISOString(),
+    });
+    kirimNotif(
+      { tipe: "peran", peran: "admin" },
+      "presensi",
+      `Presensi piket masuk — ${PENGGANTI.nama}`,
+      `Menggantikan ${guru.nama} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`
+    );
+    return record;
+  }
+
+  function kirim() {
+    if (!regulerTerpilih && !izinTerpilih) {
+      setError("Pilih jadwal yang digantikan terlebih dahulu.");
+      return;
+    }
+    if (!alasan.trim()) {
+      setError("Alasan penggantian wajib diisi.");
+      return;
+    }
+    if (izinTerpilih && izin) {
+      const kunci = kunciKlaimIzin(izinTerpilih.id, izin.mulai);
+      const klaimBaru = klaimSaya.includes(kunci)
+        ? klaimSaya
+        : [...klaimSaya, kunci];
+      simpanKlaim(klaimBaru);
+      simpanTerakhir({
+        guruDigantikan: guru.nama,
+        mapel: guru.mapel,
+        jadwalTeks: teksJadwalIzin(izinTerpilih),
+        tanggal: labelTanggal,
+        alasan: alasan.trim(),
+        pengganti: PENGGANTI.nama,
+      });
+      const jamIzin = pisahJam(izinTerpilih.jam);
+      const recordIzin = buatRecordPiket({
+        mapel: izinTerpilih.mapel,
+        jenjang: /^(X|XI|XII)\b/.test(izinTerpilih.kelas) ? "SMA" : "SMP",
+        kelas: izinTerpilih.kelas,
+        ruang: "",
+        /* Record piket selalu bertanggal HARI INI (tanggal piket
+           terkunci), bukan tanggal mulai izin. */
+        tanggalYmd,
+        jamMulai: jamIzin.mulai,
+        jamSelesai: jamIzin.selesai,
+        jp: jumlahJp(izinTerpilih.jp),
+      });
+      router.push(`/detail-piket?id=${recordIzin.id}`);
+      return;
+    }
+    const entri = regulerTerpilih;
+    if (!entri) return;
+    /* Periksa ulang pengaman tepat saat kirim: sesi yang jam selesainya
+       baru saja lewat tidak boleh terkirim sebagai piket. */
+    if (sekarangWIB().menit >= jamKeMenit(jamSelesaiDari(entri))) {
+      setError(
+        "Sesi ini sudah lewat jam selesainya dan ditandai Tidak Masuk."
+      );
+      return;
+    }
+    const kunci = kunciSesi(guruId, tanggalYmd, entri.id);
+    const klaimBaru = klaimSaya.includes(kunci)
+      ? klaimSaya
+      : [...klaimSaya, kunci];
+    simpanKlaim(klaimBaru);
+    const selesaiEntri = jamSelesaiDari(entri);
+    simpanTerakhir({
+      guruDigantikan: guru.nama,
+      mapel: `${entri.mapel} · ${entri.jenjang}`,
+      jadwalTeks: `${entri.jamMulai} – ${selesaiEntri} WIB · ${entri.jp} JP · Kelas ${entri.kelas}`,
+      tanggal: labelTanggal,
+      alasan: alasan.trim(),
+      pengganti: PENGGANTI.nama,
+    });
+    const recordReguler = buatRecordPiket({
+      mapel: entri.mapel,
+      jenjang: entri.jenjang,
+      kelas: entri.kelas,
+      ruang: entri.ruang,
+      tanggalYmd,
+      jamMulai: entri.jamMulai,
+      jamSelesai: selesaiEntri,
+      jp: entri.jp,
+    });
+    router.push(`/detail-piket?id=${recordReguler.id}`);
+  }
+
+  return (
+    <main className="b-page">
+      <div className="k-content">
+        <div className="k-topbar">
+          <button
+            type="button"
+            className="k-icon-btn"
+            aria-label="Kembali"
+            onClick={() => router.back()}
+          >
+            <ArrowLeftIcon />
+          </button>
+          <h1 className="k-topbar-title">Presensi Piket</h1>
+          <button
+            type="button"
+            className="k-icon-btn"
+            aria-label="Info piket"
+            aria-haspopup="dialog"
+            onClick={() => setInfoTerbuka(true)}
+          >
+            <InfoIcon />
+          </button>
+        </div>
+
+        {infoTerbuka && (
+          <div
+            className="s-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tentang presensi piket"
+            onClick={() => setInfoTerbuka(false)}
+          >
+            <div
+              className="s-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="s-modal-x"
+                aria-label="Tutup penjelasan piket"
+                onClick={() => setInfoTerbuka(false)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+              <h2 className="s-modal-title" style={{ marginTop: 0 }}>
+                Tentang Presensi Piket
+              </h2>
+              <p className="k-info-teks">
+                Presensi piket mencatat Anda menggantikan jam mengajar guru
+                yang berhalangan hadir hari ini. Pilih guru yang
+                digantikan, pilih sesi dari jadwal resminya, lalu isi
+                alasan penggantian.
+              </p>
+              <p className="k-info-teks">
+                Sesi yang jam selesainya sudah lewat ditandai Tidak Masuk
+                dan tidak bisa diklaim. Honor piket dihitung dari JP sesi
+                yang Anda isi dan masuk rekap setelah diverifikasi Admin
+                Sekolah.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div
+          className="p-switch"
+          role="tablist"
+          aria-label="Mode presensi"
+          style={{ marginTop: "clamp(10px, 3vw, 14px)" }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="p-switch-btn"
+            onClick={() => router.push("/presensi")}
+          >
+            <MengajarIcon />
+            Mengajar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            className="p-switch-btn active"
+          >
+            <IdCardIcon />
+            Piket
+          </button>
+        </div>
+
+        <div className="k-banner">
+          <span className="k-banner-icon">
+            <BulbIcon />
+          </span>
+          <p className="k-banner-text">
+            Catat penggantian jam mengajar untuk guru yang berhalangan hadir
+            agar terhitung dalam rekap honor piket.
+          </p>
+        </div>
+
+        <section className="p-card k-card-first">
+          <span className="p-label" id="k-tanggal-label">
+            Tanggal Piket
+          </span>
+          <div className="k-date-wrap">
+            <span className="k-date-icon">
+              <CalendarIcon />
+            </span>
+            <div
+              className="k-date-terkunci"
+              role="note"
+              aria-labelledby="k-tanggal-label"
+            >
+              {labelTanggal || "Memuat tanggal…"}
+            </div>
+            <span className="k-chevron">
+              <LockIcon />
+            </span>
+          </div>
+          <p className="k-note">
+            Tanggal terkunci — presensi piket hanya untuk hari ini. Sesi yang
+            bisa digantikan diambil dari Setting Jadwal Guru Admin Sekolah.
+          </p>
+        </section>
+
+        <section className="p-card">
+          <span className="p-label" id="k-guru-label">
+            Pilih Guru yang Digantikan
+          </span>
+          <button
+            type="button"
+            className="k-person-field"
+            aria-labelledby="k-guru-label"
+            aria-expanded={guruTerbuka}
+            onClick={() => setGuruTerbuka((v) => !v)}
+          >
+            <span className="k-avatar k-avatar-green">{guru.inisial}</span>
+            <span className="k-person-text">
+              <strong>{guru.nama}</strong>
+              <span>{guru.mapel}</span>
+            </span>
+            <span className="k-chevron">
+              <ChevronDownIcon />
+            </span>
+          </button>
+
+          {guruTerbuka && (
+            <>
+              <input
+                type="search"
+                className="p-input"
+                style={{ marginTop: 10 }}
+                placeholder="Cari nama atau mapel guru..."
+                aria-label="Cari guru yang digantikan"
+                value={cariGuru}
+                onChange={(e) => setCariGuru(e.target.value)}
+              />
+              <div className="k-guru-list" role="listbox" aria-label="Daftar guru">
+              {guruTampil.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="option"
+                  aria-selected={g.id === guruId}
+                  className={`k-guru-option${g.id === guruId ? " active" : ""}`}
+                  onClick={() => {
+                    gantiKonteks(g.id);
+                    setGuruTerbuka(false);
+                    setCariGuru("");
+                  }}
+                >
+                  <span className="k-avatar k-avatar-green k-avatar-sm">
+                    {g.inisial}
+                  </span>
+                  <span className="k-person-text">
+                    <strong>{g.nama}</strong>
+                    <span>{g.mapel}</span>
+                  </span>
+                  {g.id === guruId && (
+                    <span className="k-option-check">
+                      <CheckIcon />
+                    </span>
+                  )}
+                </button>
+              ))}
+              {guruTampil.length === 0 && (
+                <p className="k-note" style={{ marginTop: 0, padding: "12px 14px" }}>
+                  Tidak ada guru yang cocok dengan pencarian.
+                </p>
+              )}
+              </div>
+            </>
+          )}
+        </section>
+
+        {liburAktif && (
+          <div className="libur-banner" role="alert">
+            Sekolah sedang libur: {liburAktif.keterangan} (
+            {formatTanggalInput(liburAktif.mulai)} –{" "}
+            {formatTanggalInput(liburAktif.selesai)}). Presensi baru tidak
+            dapat dikirim.
+          </div>
+        )}
+
+        <section className="p-card">
+          <div className="k-schedule-head">
+            <span className="p-label">Pilih Jadwal yang Digantikan</span>
+            <span className="k-count-pill">{jumlahTerpilih} Terpilih</span>
+          </div>
+
+          {tampilIzin && (
+            <p className="k-izin-banner">
+              Pengajuan izin guru ini sudah Di-ACC Admin Sekolah — sesi
+              izinnya masuk daftar piket.
+            </p>
+          )}
+
+          {sesiJadwal.length === 0 ? (
+            <p className="k-empty">
+              Guru ini tidak memiliki jadwal mengajar hari ini
+              {namaHariIni ? ` (${namaHariIni})` : ""} menurut Setting Jadwal
+              Guru Admin Sekolah, jadi tidak ada sesi yang bisa digantikan.
+            </p>
+          ) : (
+            <div className="k-schedule-list" role="radiogroup" aria-label="Jadwal yang digantikan">
+              {sesiJadwal.map((entri) => {
+                const status = statusJadwal(entri);
+                const aktif = regulerTerpilih?.id === entri.id;
+                return (
+                  <button
+                    key={entri.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={aktif}
+                    disabled={status !== "bebas"}
+                    className={`k-schedule-option${aktif ? " active" : ""}${
+                      status !== "bebas" ? " claimed" : ""
+                    }`}
+                    onClick={() => {
+                      setPilihanJadwalId(entri.id);
+                      setPilihanIzinId(null);
+                      if (error) setError("");
+                    }}
+                  >
+                    <span
+                      className={`k-radio${aktif ? " checked" : ""}`}
+                      aria-hidden="true"
+                    >
+                      {aktif && <CheckIcon />}
+                    </span>
+                    <span className="k-schedule-text">
+                      <strong>
+                        {entri.jamMulai} – {jamSelesaiDari(entri)} WIB ·{" "}
+                        {entri.jp} JP
+                      </strong>
+                      <span>
+                        {entri.mapel} · Kelas {entri.kelas} · {entri.ruang}
+                      </span>
+                      {status === "saya" && (
+                        <span className="k-claimed-tag">
+                          Sudah Anda isi sebagai piket
+                        </span>
+                      )}
+                      {status === "sendiri" && (
+                        <span className="k-claimed-tag">
+                          Sudah diisi guru yang bersangkutan
+                        </span>
+                      )}
+                      {status === "lewat" && (
+                        <span className="k-claimed-tag">Tidak Masuk</span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {sesiIzin.length > 0 && (
+                <div
+                  className="k-schedule-list k-izin-list"
+                  role="radiogroup"
+                  aria-label="Jadwal dari pengajuan izin"
+                >
+                  {sesiIzin.map((sesi) => {
+                    const status = statusIzin(sesi);
+                    const aktif = izinTerpilih?.id === sesi.id;
+                    return (
+                      <button
+                        key={sesi.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={aktif}
+                        disabled={status !== "bebas"}
+                        className={`k-schedule-option${aktif ? " active" : ""}${
+                          status !== "bebas" ? " claimed" : ""
+                        }`}
+                        onClick={() => {
+                          setPilihanIzinId(sesi.id);
+                          if (error) setError("");
+                        }}
+                      >
+                        <span
+                          className={`k-radio${aktif ? " checked" : ""}`}
+                          aria-hidden="true"
+                        >
+                          {aktif && <CheckIcon />}
+                        </span>
+                        <span className="k-schedule-text">
+                          <strong>
+                            {sesi.jam} · {sesi.jp}
+                          </strong>
+                          <span>
+                            {sesi.mapel} · Kelas {sesi.kelas}
+                          </span>
+                          <span className="k-izin-tag">Dari Pengajuan Izin</span>
+                          {status === "saya" && (
+                            <span className="k-claimed-tag">
+                              Sudah Anda isi sebagai piket
+                            </span>
+                          )}
+                          {status === "lewat" && (
+                            <span className="k-claimed-tag">
+                              Tidak Masuk
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+        </section>
+
+        <section className="p-card">
+          <label className="p-label" htmlFor="k-alasan">
+            Alasan Penggantian
+          </label>
+          <label className="k-sub-label" htmlFor="k-alasan">
+            Keterangan Tambahan
+          </label>
+          <textarea
+            id="k-alasan"
+            className="p-textarea k-textarea"
+            placeholder="Tuliskan alasan atau catatan materi yang dititipkan..."
+            value={alasan}
+            maxLength={500}
+            onChange={(e) => {
+              setAlasan(e.target.value);
+              if (error) setError("");
+            }}
+          />
+          <p
+            className="k-note"
+            style={{ marginTop: 6, textAlign: "right" }}
+            aria-live="polite"
+          >
+            {alasan.length}/500 karakter
+          </p>
+        </section>
+
+        <section className="p-card">
+          <span className="p-label">Guru Pengganti (Akun Anda)</span>
+          <div className="k-person-field k-person-static">
+            <span className="k-avatar k-avatar-peach">{PENGGANTI.inisial}</span>
+            <span className="k-person-text">
+              <strong>{PENGGANTI.nama}</strong>
+              <span>Otomatis tercatat sebagai guru pengganti</span>
+            </span>
+          </div>
+        </section>
+
+        <KartuLokasi
+          onBerubah={(lok) => {
+            lokasiRef.current = lok;
+          }}
+        />
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="button"
+          className="p-submit"
+          onClick={kirim}
+          disabled={kosong || Boolean(liburAktif)}
+        >
+          <SendIcon />
+          Kirim Presensi Piket
+        </button>
+      </div>
+    </main>
+  );
+}

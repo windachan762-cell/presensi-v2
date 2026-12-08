@@ -1,0 +1,274 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  EyeIcon,
+  SubHeader,
+} from "../../../components/PengaturanBersama";
+import { AKUN_DUMMY } from "../../../lib/dummy";
+import { KUNCI_PENGAJUAN_SANDI } from "../../../lib/pengaturan";
+
+function ShieldCheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3.2 5 5.8v5.4c0 4.5 3 7.6 7 9.3 4-1.7 7-4.8 7-9.3V5.8L12 3.2Z" />
+      <path d="m9.2 11.8 2 2 3.6-3.8" />
+    </svg>
+  );
+}
+
+function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 3.5h11.5L20.5 7.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19.5v-14A1.5 1.5 0 0 1 5 3.5Z" />
+      <path d="M7.5 3.5V9h8.5V3.5" />
+      <rect x="7.5" y="13.5" width="9" height="7.5" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function FieldSandi({
+  id,
+  label,
+  nilai,
+  onUbah,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  nilai: string;
+  onUbah: (v: string) => void;
+  placeholder: string;
+}) {
+  const [tampil, setTampil] = useState(false);
+  return (
+    <>
+      <label className="s-field-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="s-field">
+        <input
+          id={id}
+          type={tampil ? "text" : "password"}
+          value={nilai}
+          onChange={(e) => onUbah(e.target.value)}
+          placeholder={placeholder}
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          className="s-eye-btn"
+          aria-label={tampil ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+          onClick={() => setTampil((v) => !v)}
+        >
+          <EyeIcon terbuka={tampil} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+const LABEL_KEKUATAN = ["Belum diisi", "Lemah", "Sedang", "Kuat", "Sangat Kuat"];
+
+export default function UbahSandiPage() {
+  const router = useRouter();
+  const [sandiLama, setSandiLama] = useState("");
+  const [sandiBaru, setSandiBaru] = useState("");
+  const [konfirmasi, setKonfirmasi] = useState("");
+  const [error, setError] = useState("");
+  const [terkirim, setTerkirim] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(KUNCI_PENGAJUAN_SANDI)) {
+        setTerkirim(true);
+      }
+    } catch {
+      /* abaikan */
+    }
+  }, []);
+
+  const syaratPanjang = sandiBaru.length >= 8;
+  const syaratKombinasi = /[A-Za-z]/.test(sandiBaru) && /\d/.test(sandiBaru);
+
+  const skor = useMemo(() => {
+    if (!sandiBaru) return 0;
+    let s = 0;
+    if (sandiBaru.length >= 8) s += 1;
+    if (/[A-Za-z]/.test(sandiBaru) && /\d/.test(sandiBaru)) s += 1;
+    if (/[a-z]/.test(sandiBaru) && /[A-Z]/.test(sandiBaru)) s += 1;
+    if (/[^A-Za-z0-9]/.test(sandiBaru)) s += 1;
+    return Math.max(1, s);
+  }, [sandiBaru]);
+
+  const ajukan = () => {
+    if (sandiLama !== AKUN_DUMMY.kataSandi) {
+      setError("Kata sandi saat ini salah.");
+      return;
+    }
+    if (!syaratPanjang || !syaratKombinasi) {
+      setError("Kata sandi baru belum memenuhi syarat.");
+      return;
+    }
+    if (konfirmasi !== sandiBaru) {
+      setError("Konfirmasi kata sandi baru tidak sama.");
+      return;
+    }
+    setError("");
+    try {
+      window.localStorage.setItem(
+        KUNCI_PENGAJUAN_SANDI,
+        JSON.stringify({ diajukanPada: new Date().toISOString() })
+      );
+    } catch {
+      /* abaikan */
+    }
+    setTerkirim(true);
+  };
+
+  return (
+    <main className="s-page s-page-sub">
+      <SubHeader
+        judul="Ubah Kata Sandi"
+        onKembali={() => router.back()}
+        kanan={
+          <span className="s-header-shield">
+            <ShieldCheckIcon />
+          </span>
+        }
+      />
+
+      <div className="s-content">
+        <section className="s-card s-info-card">
+          <span className="s-menu-box s-menu-box-besar" aria-hidden="true">
+            <ShieldCheckIcon />
+          </span>
+          <div className="s-data-text">
+            <h2 className="s-info-title">Keamanan Akun Guru</h2>
+            <p className="s-info-text">
+              Perbarui kata sandi Anda secara berkala untuk melindungi data
+              presensi dan slip gaji YPP Iqomatur Risalah.
+            </p>
+            <p className="s-info-note">
+              Catatan: Pengajuan kata sandi baru harus di-ACC oleh Admin
+              Sekolah sebelum aktif.
+            </p>
+          </div>
+        </section>
+
+        {terkirim ? (
+          <section className="s-card s-status-card" role="status">
+            <span className="s-status-pill-besar">
+              Pengajuan Terkirim · Menunggu ACC Admin
+            </span>
+            <p className="s-info-text">
+              Pengajuan kata sandi baru Anda sudah terkirim. Kata sandi baru
+              akan aktif setelah di-ACC oleh Admin Sekolah; sampai saat itu
+              gunakan kata sandi lama Anda untuk masuk.
+            </p>
+          </section>
+        ) : (
+          <>
+            <section className="s-form-card">
+              <FieldSandi
+                id="s-sandi-lama"
+                label="Kata Sandi Saat Ini"
+                nilai={sandiLama}
+                onUbah={(v) => {
+                  setSandiLama(v);
+                  setError("");
+                }}
+                placeholder="Masukkan kata sandi saat ini"
+              />
+
+              <div className="s-field-group">
+                <FieldSandi
+                  id="s-sandi-baru"
+                  label="Kata Sandi Baru"
+                  nilai={sandiBaru}
+                  onUbah={(v) => {
+                    setSandiBaru(v);
+                    setError("");
+                  }}
+                  placeholder="Masukkan kata sandi baru"
+                />
+              </div>
+
+              <div className="s-kekuatan-head">
+                <span>Kekuatan Kata Sandi</span>
+                <span className="s-kekuatan-label">
+                  {LABEL_KEKUATAN[skor]}
+                </span>
+              </div>
+              <div className="s-kekuatan-bar" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <span
+                    key={i}
+                    className={`s-kekuatan-seg${i < skor ? " s-kekuatan-isi" : ""}`}
+                  />
+                ))}
+              </div>
+
+              <div className="s-syarat-box">
+                <p className={`s-syarat${syaratPanjang ? " s-syarat-ok" : ""}`}>
+                  <span className="s-syarat-ikon">
+                    {syaratPanjang ? <CheckIcon /> : null}
+                  </span>
+                  Minimal 8 karakter
+                </p>
+                <p className={`s-syarat${syaratKombinasi ? " s-syarat-ok" : ""}`}>
+                  <span className="s-syarat-ikon">
+                    {syaratKombinasi ? <CheckIcon /> : null}
+                  </span>
+                  Kombinasi huruf &amp; angka
+                </p>
+              </div>
+
+              <div className="s-field-group">
+                <FieldSandi
+                  id="s-sandi-konfirmasi"
+                  label="Konfirmasi Kata Sandi Baru"
+                  nilai={konfirmasi}
+                  onUbah={(v) => {
+                    setKonfirmasi(v);
+                    setError("");
+                  }}
+                  placeholder="Ulangi kata sandi baru"
+                />
+              </div>
+
+              {error ? (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </section>
+
+            <div className="s-aksi-bawah">
+              <button type="button" className="s-btn-green" onClick={ajukan}>
+                <SaveIcon />
+                Ajukan Perubahan Kata Sandi
+              </button>
+              <button
+                type="button"
+                className="s-btn-outline"
+                onClick={() => router.back()}
+              >
+                Batal
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

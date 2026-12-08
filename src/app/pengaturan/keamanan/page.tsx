@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ModalNonaktif2FA,
+  Saklar,
+  SubHeader,
+  useStatus2FA,
+} from "../../../components/PengaturanBersama";
+import RiwayatLogin from "../../../components/RiwayatLogin";
+import { AKUN_DUMMY } from "../../../lib/dummy";
+import {
+  bacaRiwayatLogin,
+  type EntriRiwayatLogin,
+} from "../../../lib/riwayat-login";
+
+function ShieldCheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3.2 5 5.8v5.4c0 4.5 3 7.6 7 9.3 4-1.7 7-4.8 7-9.3V5.8L12 3.2Z" />
+      <path d="m9.2 11.8 2 2 3.6-3.8" />
+    </svg>
+  );
+}
+
+function PhoneLockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6.5" y="2.8" width="11" height="18.4" rx="2" />
+      <rect x="9.6" y="10" width="4.8" height="4.2" rx="1" />
+      <path d="M10.8 10V8.6a1.2 1.2 0 0 1 2.4 0V10" />
+      <path d="M12 12.2v.8" strokeWidth="2" />
+      <path d="M10.5 18.6h3" />
+    </svg>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="14.5" r="4.5" />
+      <path d="m11.2 11.3 8.3-8.3" />
+      <path d="M16.5 6.5l3 3M13.8 9.2l2.4 2.4" />
+    </svg>
+  );
+}
+
+function PasswordIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M14.8 9.2a3.4 3.4 0 1 0 .8 3.2" />
+      <path d="M12 12.6v2.4" strokeWidth="2.1" />
+      <path d="M15.6 12.4l2-2" />
+    </svg>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M12 11v5" strokeWidth="2.1" />
+      <path d="M12 7.6h.01" strokeWidth="2.6" />
+    </svg>
+  );
+}
+
+export default function KeamananPage() {
+  const router = useRouter();
+  const { aktif, modalTerbuka, setModalTerbuka, alihkan, konfirmasiNonaktif } =
+    useStatus2FA();
+  const [riwayatSaya, setRiwayatSaya] = useState<EntriRiwayatLogin[]>([]);
+
+  useEffect(() => {
+    // Riwayat milik akun sesi aktif (bawaan contoh: akun guru).
+    let email: string = AKUN_DUMMY.email;
+    try {
+      const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
+      if (mentah) {
+        const sesi = JSON.parse(mentah) as { email?: string };
+        if (sesi.email?.trim()) email = sesi.email;
+      }
+    } catch {
+      /* abaikan */
+    }
+    setRiwayatSaya(bacaRiwayatLogin(email));
+  }, []);
+
+  return (
+    <main className="s-page s-page-sub">
+      <SubHeader
+        judul="Keamanan Akun & 2FA"
+        onKembali={() => router.back()}
+        kanan={
+          <span className="s-header-shield">
+            <ShieldCheckIcon />
+          </span>
+        }
+      />
+
+      <div className="s-content">
+        <section className="s-card">
+          <div className="s-2fa-head">
+            <span className="s-menu-box s-menu-box-besar" aria-hidden="true">
+              <ShieldCheckIcon />
+            </span>
+            <div className="s-2fa-text">
+              <h2 className="s-2fa-title">Autentikasi Dua Faktor (2FA)</h2>
+              <span className={`s-status-pill${aktif ? "" : " s-status-pill-off"}`}>
+                {aktif ? "Aktif" : "Nonaktif"}
+              </span>
+            </div>
+            <Saklar aktif={aktif} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
+          </div>
+          <p className="s-2fa-desc">
+            Lindungi akun dan data slip gaji Anda dengan kode verifikasi
+            tambahan saat masuk.
+          </p>
+        </section>
+
+        <h2 className="s-label-seksi">METODE VERIFIKASI</h2>
+        <section className="s-card s-card-terpilih">
+          <span className="s-menu-box">
+            <PhoneLockIcon />
+          </span>
+          <div className="s-data-text">
+            <p className="s-metode-title">Aplikasi Autentikator</p>
+            <span className="s-pill-peach s-pill-kecil">Direkomendasikan</span>
+            <p className="s-data-note">
+              Kode OTP 6 digit dari Google Authenticator atau Authy
+            </p>
+          </div>
+          <span className="s-radio-on" aria-hidden="true">
+            <span className="s-radio-dot" />
+          </span>
+        </section>
+
+        <h2 className="s-label-seksi">PEMULIHAN &amp; KEAMANAN</h2>
+        <section className="s-menu-card">
+          <Link href="/pengaturan/kode-cadangan" className="s-menu-row">
+            <span className="s-menu-box">
+              <KeyIcon />
+            </span>
+            <span className="s-menu-label">
+              Kode Cadangan (Backup Codes)
+              <span className="s-menu-sub-netral">
+                8 kode darurat tersisa untuk akses darurat
+              </span>
+            </span>
+            <span className="s-menu-kanan">
+              <ChevronIcon />
+            </span>
+          </Link>
+          <Link href="/pengaturan/ubah-sandi" className="s-menu-row">
+            <span className="s-menu-box s-menu-box-abu">
+              <PasswordIcon />
+            </span>
+            <span className="s-menu-label">
+              Ubah Kata Sandi
+              <span className="s-menu-sub-netral">
+                Terakhir diubah 3 bulan lalu
+              </span>
+            </span>
+            <span className="s-menu-kanan">
+              <ChevronIcon />
+            </span>
+          </Link>
+        </section>
+
+        <h2 className="s-label-seksi">RIWAYAT LOGIN SAYA</h2>
+        <section className="s-card">
+          <RiwayatLogin
+            entri={riwayatSaya}
+            teksKosong="Belum ada riwayat login tercatat pada perangkat ini. Riwayat akan muncul setelah Anda masuk berikutnya."
+          />
+        </section>
+        <p className="s-data-note" style={{ marginTop: 10 }}>
+          Menampilkan maksimal 5 catatan terakhir, disimpan selama 60 hari.
+          Akun hanya dapat masuk pada satu perangkat dalam waktu bersamaan —
+          masuk di perangkat lain akan mengakhiri sesi di perangkat ini.
+        </p>
+
+        <div className="s-info-abu">
+          <InfoIcon />
+          <p>
+            Untuk keamanan data presensi dan slip honor, menonaktifkan 2FA
+            akan memerlukan konfirmasi kata sandi Anda.
+          </p>
+        </div>
+      </div>
+
+      <ModalNonaktif2FA
+        terbuka={modalTerbuka}
+        onBatal={() => setModalTerbuka(false)}
+        onKonfirmasi={konfirmasiNonaktif}
+      />
+    </main>
+  );
+}

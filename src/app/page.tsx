@@ -1,0 +1,696 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AKUN_DUMMY,
+  akunEfektif,
+  cariAkun,
+  cocokkanLogin,
+} from "../lib/dummy";
+import { tambahLupaSandi } from "../lib/keamanan";
+import { kirimNotif } from "../lib/notifikasi";
+import {
+  akhiriSesiLogin,
+  ambilCatatanLogin,
+  bersihkanSesiLogin,
+  mulaiSesiLogin,
+  periksaSesiTersimpan,
+} from "../lib/sesi-login";
+import LoadingScreen from "../components/LoadingScreen";
+import { bacaStatus2FA } from "../lib/pengaturan";
+
+function GraduationCapIcon() {
+  return (
+    <svg
+      width="46"
+      height="46"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3.5 22 8.5 12 13.5 2 8.5 12 3.5Z" />
+      <path d="M6.2 10.8v4.4c0 1.4 2.6 2.8 5.8 2.8s5.8-1.4 5.8-2.8v-4.4" />
+      <path d="M22 8.5v5" />
+    </svg>
+  );
+}
+
+function IdBadgeIcon() {
+  return (
+    <svg
+      width="27"
+      height="27"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <circle cx="8.2" cy="10.6" r="1.9" />
+      <path d="M5.4 16.6c.5-1.5 1.5-2.2 2.8-2.2s2.3.7 2.8 2.2" />
+      <path d="M14.5 9.5h4" />
+      <path d="M14.5 13h4" />
+      <path d="M10 5V3.6A1.6 1.6 0 0 1 11.6 2h.8A1.6 1.6 0 0 1 14 3.6V5" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="4.5" y="10.5" width="15" height="9.5" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+      <circle cx="12" cy="15.2" r="1.3" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg
+      width="27"
+      height="27"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 12S6 5.2 12 5.2 21.5 12 21.5 12 18 18.8 12 18.8 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      {off && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+function LoginArrowIcon() {
+  return (
+    <svg
+      width="25"
+      height="25"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8" />
+      <path d="M3.5 12h11" />
+      <path d="M11 6.5 16.5 12 11 17.5" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3 5 5.6v5.2c0 4.5 3 7.7 7 9.2 4-1.5 7-4.7 7-9.2V5.6L12 3Z" />
+      <path d="m9.2 11.8 2 2 3.6-3.8" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="3.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m4.5 12.5 5 5 10-11" />
+    </svg>
+  );
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const [step, setStep] = useState<"login" | "otp">("login");
+  const [memeriksa, setMemeriksa] = useState(true);
+  const [catatan, setCatatan] = useState("");
+  const [ingatSaya, setIngatSaya] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [identitas, setIdentitas] = useState("");
+  const [kataSandi, setKataSandi] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [otpError, setOtpError] = useState("");
+  const [modalLupa, setModalLupa] = useState(false);
+  const [emailLupa, setEmailLupa] = useState("");
+  const [errorLupa, setErrorLupa] = useState("");
+  const [lupaTerkirim, setLupaTerkirim] = useState(false);
+  const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+  /* Kirim ulang kode (simulasi): sisa hitung mundur detik sebelum
+     tombol aktif lagi + catatan bahwa kode baru sudah dikirim. */
+  const [sisaKirimUlang, setSisaKirimUlang] = useState(0);
+  const [pesanKirimUlang, setPesanKirimUlang] = useState("");
+
+  useEffect(() => {
+    if (sisaKirimUlang <= 0) return;
+    const id = window.setTimeout(
+      () => setSisaKirimUlang((s) => Math.max(0, s - 1)),
+      1000
+    );
+    return () => window.clearTimeout(id);
+  }, [sisaKirimUlang]);
+
+  function kirimUlangKode() {
+    if (sisaKirimUlang > 0) return;
+    setOtp(["", "", "", "", "", ""]);
+    setOtpError("");
+    setPesanKirimUlang("Kode baru telah dikirim (simulasi).");
+    setSisaKirimUlang(30);
+    otpRefs.current[0]?.focus();
+  }
+  // Akun yang sedang masuk (guru/admin) — menentukan email di layar 2FA,
+  // kode yang diterima, dan tujuan setelah verifikasi berhasil.
+  const [akunAktif, setAkunAktif] = useState<{
+    email: string;
+    kodeOtp: string;
+    tujuan: string;
+    peran: string;
+    nama: string;
+  }>({
+    email: AKUN_DUMMY.email,
+    kodeOtp: AKUN_DUMMY.kodeOtp,
+    tujuan: "/beranda",
+    peran: AKUN_DUMMY.peran,
+    nama: AKUN_DUMMY.nama,
+  });
+
+  // Saat halaman dibuka: sesi yang masih sah langsung masuk tanpa
+  // mengisi kata sandi lagi; sesi berakhir dibersihkan + diberi catatan.
+  useEffect(() => {
+    const catatanPenjaga = ambilCatatanLogin();
+    if (catatanPenjaga) setCatatan(catatanPenjaga);
+    const hasil = periksaSesiTersimpan();
+    if (hasil.status === "sah") {
+      router.replace(hasil.akun.peran === "guru" ? "/beranda" : "/admin");
+      return;
+    }
+    if (hasil.status === "berakhir") {
+      bersihkanSesiLogin();
+      setCatatan((lama) => lama || "Sesi berakhir. Silakan masuk kembali.");
+    } else if (hasil.status === "perangkat-lain") {
+      akhiriSesiLogin("keluar-perangkat-lain");
+      setCatatan(
+        "Akun Anda masuk di perangkat lain, sesi ini diakhiri.",
+      );
+    }
+    setMemeriksa(false);
+  }, [router]);
+
+  const handleOtpChange = (index: number, value: string) => {
+    const digit = value.replace(/\D/g, "").slice(-1);
+    const next = [...otp];
+    next[index] = digit;
+    setOtp(next);
+    setOtpError("");
+    if (digit && index < 5) {
+      otpRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      const next = [...otp];
+      if (next[index]) {
+        next[index] = "";
+        setOtp(next);
+      } else if (index > 0) {
+        next[index - 1] = "";
+        setOtp(next);
+        otpRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < 5) {
+      otpRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text").replace(/\D/g, "");
+    if (!text) return;
+    e.preventDefault();
+    const next = ["", "", "", "", "", ""];
+    for (let i = 0; i < Math.min(6, text.length); i++) {
+      next[i] = text[i];
+    }
+    setOtp(next);
+    otpRefs.current[Math.min(5, text.length)]?.focus();
+  };
+
+  if (memeriksa) {
+    return (
+      <main>
+        <LoadingScreen />
+      </main>
+    );
+  }
+
+  if (step === "otp") {
+    return (
+      <main className="otp-page">
+        <div className="otp-wrap">
+          <div className="otp-card">
+            <h1 className="otp-title">Verifikasi Dua Langkah</h1>
+            <p className="otp-desc">
+              Masukkan 6 digit kode dari aplikasi autentikator atau email Anda
+              ({akunAktif.email})
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (otp.join("") === akunAktif.kodeOtp) {
+                  setOtpError("");
+                  // Buat sesi resmi: menulis kunci akun-aktif (persis
+                  // seperti sebelumnya) + pendamping sesi, registri
+                  // satu perangkat, penanda tab, dan riwayat masuk.
+                  mulaiSesiLogin(
+                    {
+                      email: akunAktif.email,
+                      peran: akunAktif.peran,
+                      nama: akunAktif.nama,
+                    },
+                    ingatSaya,
+                  );
+                  router.push(akunAktif.tujuan);
+                } else {
+                  setOtpError("Kode salah, coba lagi.");
+                }
+              }}
+            >
+              <div className="otp-row">
+                {otp.map((digit, i) => (
+                  <input
+                    key={i}
+                    ref={(el) => {
+                      otpRefs.current[i] = el;
+                    }}
+                    className="otp-box"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={i === 0 ? "one-time-code" : "off"}
+                    maxLength={1}
+                    value={digit}
+                    autoFocus={i === 0}
+                    onChange={(e) => handleOtpChange(i, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                    onPaste={handleOtpPaste}
+                    aria-label={`Digit kode ${i + 1}`}
+                  />
+                ))}
+              </div>
+              {otpError && (
+                <p className="form-error" role="alert">
+                  {otpError}
+                </p>
+              )}
+              <div className="otp-help-row">
+                <span className="otp-help-text">Tidak menerima kode?</span>
+                <button
+                  type="button"
+                  className="resend-link"
+                  onClick={kirimUlangKode}
+                  disabled={sisaKirimUlang > 0}
+                >
+                  {sisaKirimUlang > 0
+                    ? `Kirim Ulang (${sisaKirimUlang})`
+                    : "Kirim Ulang Kode"}
+                </button>
+              </div>
+              {pesanKirimUlang && !otpError && (
+                <p className="otp-help-text" role="status">
+                  {pesanKirimUlang}
+                </p>
+              )}
+              <button type="submit" className="verify-btn">
+                Verifikasi &amp; Masuk →
+              </button>
+            </form>
+          </div>
+          <button
+            type="button"
+            className="back-link"
+            onClick={() => {
+              setOtpError("");
+              setPesanKirimUlang("");
+              setSisaKirimUlang(0);
+              setStep("login");
+            }}
+          >
+            <span aria-hidden="true">←</span> Kembali ke Masuk Akun
+          </button>
+        </div>
+        <footer className="otp-footer">
+          <ShieldIcon />
+          <span>Sesi terenkripsi · Zona waktu WIB (Asia/Jakarta)</span>
+        </footer>
+      </main>
+    );
+  }
+
+  return (
+    <main className="login-wrap">
+      <div className="logo-box">
+        <GraduationCapIcon />
+      </div>
+      <h1 className="login-title">Masuk Akun Guru</h1>
+      <p className="login-subtitle">YPP Iqomatur Risalah · SMP &amp; SMA</p>
+
+      {catatan && (
+        <p className="login-note" role="status">
+          {catatan}
+        </p>
+      )}
+
+      <form
+        className="login-card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const id = identitas.trim();
+          // Kredensial efektif: ganti email/sandi yang disimpan panel
+          // langsung berlaku di sini. NIP hanya milik akun guru.
+          const viaNip = akunEfektif().find((a) => a.nip && a.nip === id);
+          const calon = viaNip ?? cariAkun(id);
+          const cocok = calon
+            ? cocokkanLogin(calon.email, kataSandi)
+            : undefined;
+          if (cocok) {
+            const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
+            /* 2FA nonaktif untuk akun ini (diatur di Pengaturan):
+               sandi benar = langsung masuk, langkah OTP dilewati. */
+            if (!bacaStatus2FA()) {
+              mulaiSesiLogin(
+                {
+                  email: cocok.email,
+                  peran: cocok.peran,
+                  nama: cocok.nama,
+                },
+                ingatSaya,
+              );
+              router.push(tujuan);
+              return;
+            }
+            setAkunAktif({
+              email: cocok.email,
+              kodeOtp: cocok.kodeOtp,
+              tujuan,
+              peran: cocok.peran,
+              nama: cocok.nama,
+            });
+            setLoginError("");
+            setOtp(["", "", "", "", "", ""]);
+            setOtpError("");
+            setStep("otp");
+          } else {
+            setLoginError("NIP/Email atau kata sandi salah.");
+          }
+        }}
+      >
+        <div>
+          <label className="field-label" htmlFor="identitas">
+            NIP atau Email
+          </label>
+          <div className="field">
+            <IdBadgeIcon />
+            <input
+              id="identitas"
+              type="text"
+              placeholder="Contoh: 198504122010011002"
+              autoComplete="username"
+              value={identitas}
+              onChange={(e) => {
+                setIdentitas(e.target.value);
+                setLoginError("");
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="field-group-spaced">
+          <label className="field-label" htmlFor="kata-sandi">
+            Kata Sandi
+          </label>
+          <div className="field">
+            <LockIcon />
+            <input
+              id="kata-sandi"
+              type={showPassword ? "text" : "password"}
+              placeholder="Masukkan kata sandi"
+              autoComplete="current-password"
+              value={kataSandi}
+              onChange={(e) => {
+                setKataSandi(e.target.value);
+                setLoginError("");
+              }}
+            />
+            <button
+              type="button"
+              className="eye-btn"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+            >
+              <EyeIcon off={showPassword} />
+            </button>
+          </div>
+        </div>
+
+        <div className="ingat-row">
+          <label className="ingat-label" htmlFor="ingat-saya">
+            <input
+              id="ingat-saya"
+              type="checkbox"
+              className="ingat-input"
+              checked={ingatSaya}
+              onChange={(e) => setIngatSaya(e.target.checked)}
+            />
+            <span
+              className={`ingat-box${ingatSaya ? " ingat-box-aktif" : ""}`}
+              aria-hidden="true"
+            >
+              {ingatSaya && <CheckIcon />}
+            </span>
+            <span className="ingat-teks">
+              Ingat saya di perangkat ini selama 60 hari
+            </span>
+          </label>
+        </div>
+
+        <div className="forgot-row">
+          <button
+            type="button"
+            className="forgot-link"
+            style={{ background: "none", border: "none", cursor: "pointer", font: "inherit", padding: 0 }}
+            onClick={() => {
+              setEmailLupa("");
+              setErrorLupa("");
+              setLupaTerkirim(false);
+              setModalLupa(true);
+            }}
+          >
+            Lupa Kata Sandi?
+          </button>
+        </div>
+
+        {loginError && (
+          <p className="form-error" role="alert">
+            {loginError}
+          </p>
+        )}
+
+        <button type="submit" className="submit-btn">
+          Masuk <LoginArrowIcon />
+        </button>
+      </form>
+
+      <div className="login-footer">
+        <p className="line1">Sistem Informasi Presensi &amp; Gaji Guru</p>
+        <p className="line2">© 2025 YPP Iqomatur Risalah</p>
+      </div>
+
+      {modalLupa && (
+        <div
+          className="s-modal-backdrop"
+          onClick={() => setModalLupa(false)}
+          role="presentation"
+        >
+          <div
+            className="s-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lupa-judul"
+            style={{ position: "relative" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Tutup"
+              onClick={() => setModalLupa(false)}
+              style={{
+                position: "absolute",
+                top: 10,
+                right: 10,
+                width: 48,
+                height: 48,
+                border: "none",
+                borderRadius: "50%",
+                background: "#eef4f0",
+                color: "#44534d",
+                display: "grid",
+                placeItems: "center",
+                cursor: "pointer",
+              }}
+            >
+              <CloseIcon />
+            </button>
+            <h2 className="s-modal-title" id="lupa-judul" style={{ marginTop: 0 }}>
+              Lupa Kata Sandi
+            </h2>
+            {lupaTerkirim ? (
+              <>
+                <p className="s-modal-text" role="status">
+                  Pengajuan terkirim. Admin Sekolah akan meninjau dan
+                  mengatur ulang kata sandi Anda.
+                </p>
+                <button
+                  type="button"
+                  className="s-btn-green"
+                  onClick={() => setModalLupa(false)}
+                >
+                  Selesai
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="s-modal-text">
+                  Masukkan email akun Anda. Pengajuan akan diteruskan ke
+                  Admin Sekolah untuk ditinjau; kata sandi lama tetap berlaku
+                  sampai pengajuan di-ACC.
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const email = emailLupa.trim().toLowerCase();
+                    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                      setErrorLupa("Masukkan alamat email yang valid.");
+                      return;
+                    }
+                    // Satu pengajuan menunggu per email; bila sudah ada,
+                    // pesan sukses yang sama tetap ditampilkan.
+                    if (tambahLupaSandi(email)) {
+                      kirimNotif(
+                        { tipe: "peran", peran: "admin" },
+                        "sandi",
+                        "Pengajuan lupa kata sandi",
+                        `Email: ${email}`
+                      );
+                    }
+                    setErrorLupa("");
+                    setLupaTerkirim(true);
+                  }}
+                >
+                  <label className="field-label" htmlFor="email-lupa">
+                    Email Akun
+                  </label>
+                  <div className="field">
+                    <IdBadgeIcon />
+                    <input
+                      id="email-lupa"
+                      type="email"
+                      placeholder="Contoh: nama@ypp.sch.id"
+                      autoComplete="email"
+                      value={emailLupa}
+                      onChange={(e) => {
+                        setEmailLupa(e.target.value);
+                        setErrorLupa("");
+                      }}
+                    />
+                  </div>
+                  {errorLupa && (
+                    <p className="form-error" role="alert">
+                      {errorLupa}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="s-btn-green"
+                    style={{ width: "100%", marginTop: 18 }}
+                  >
+                    Kirim Pengajuan
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  className="s-btn-ghost"
+                  onClick={() => setModalLupa(false)}
+                >
+                  Batal
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

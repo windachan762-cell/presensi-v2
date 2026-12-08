@@ -1,0 +1,1409 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { AKUN_DUMMY } from "../../lib/dummy";
+import {
+  NAMA_BULAN,
+  NAMA_BULAN_SINGKAT,
+  bacaJangkar,
+  bacaModeGajian,
+  daftarPeriode,
+  hariIniWIB,
+  periodeBerjalan,
+  periodeDariKunci,
+  statusPeriode,
+  tambahHari,
+  type ModeGajian,
+  type PeriodeGajian,
+  type StatusPeriode,
+} from "../../lib/periode";
+import {
+  bacaPengaturanHonor,
+  bacaPenyesuaianPeriode,
+  formatRp,
+  hitungJpEfektif,
+  labelPenyesuaian,
+  type PenyesuaianGuru,
+} from "../../lib/pengaturan-honor";
+import {
+  bacaSesi,
+  jpEfektifSesi,
+  type SesiPresensi,
+} from "../../lib/sesi";
+import { slugGuru } from "../../lib/jadwal-guru";
+import {
+  gabungGuru,
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+} from "../../lib/admin-data";
+import {
+  bacaJabatan,
+  bacaPenugasanJabatan,
+  jabatanDariSlug,
+  slugDariNama,
+} from "../../lib/jabatan";
+import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
+import PdfViewer from "../../components/PdfViewer";
+import NotifBell from "../../components/NotifBell";
+
+/**
+ * Id guru yang sedang masuk = slug namanya — HARUS sama dengan guruId
+ * yang ditulis Admin Sekolah pada penyesuaian (pola Honor & Penyesuaian
+ * admin memakai slugGuru(nama)), agar penyesuaian guru ini terbaca.
+ */
+const GURU_ID = slugGuru(AKUN_DUMMY.nama);
+
+/* ---------- Ikon ---------- */
+
+function CapIcon({ size = 30 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
+      <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
+      <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
+    </svg>
+  );
+}
+
+function BellIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 9.5a6 6 0 1 0-12 0c0 5-2.2 6.2-2.2 6.2h16.4S18 14.5 18 9.5" />
+      <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3.6" y="5" width="16.8" height="15.4" rx="2" />
+      <path d="M3.6 9.8h16.8" />
+      <path d="M8 2.8V6M16 2.8V6" />
+      <path d="M7.2 13h.01M12 13h.01M16.8 13h.01M7.2 16.6h.01M12 16.6h.01" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+function ChevronLeftIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m14.5 5.5-6.5 6.5 6.5 6.5" />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />
+    </svg>
+  );
+}
+
+function BankIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.5 9 12 4l8.5 5" />
+      <path d="M4.5 9v9M9.5 9v9M14.5 9v9M19.5 9v9" />
+      <path d="M3 20.5h18" />
+    </svg>
+  );
+}
+
+function PlusCircleIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+
+function MinusCircleIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M8 12h8" />
+    </svg>
+  );
+}
+
+function NotebookIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 3.5h12.5V20a.5.5 0 0 1-.5.5H6z" />
+      <path d="M6 3.5V20.5" />
+      <path d="M3.8 7h2.2M3.8 11h2.2M3.8 15h2.2" />
+      <path d="M9.8 8h5.4M9.8 11.6h5.4" />
+    </svg>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3.5v10.5" />
+      <path d="m6.8 9.6 5.2 5.2 5.2-5.2" />
+      <path d="M4 19.5h16" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 12S6 5.2 12 5.2 21.5 12 21.5 12 18 18.8 12 18.8 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function ChecklistIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="4" y="3.4" width="16" height="17.2" rx="2" />
+      <path d="m8.2 12.4 2.4 2.4 4.6-5" />
+      <path d="M8.4 6.8h7.2" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function HistoryIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.6 12a8.4 8.4 0 1 1 2.5 6" />
+      <path d="M3.4 12.2 3.2 7.6M3.4 12.2l4.4.4" />
+      <path d="M12 8v4.2l3 1.8" />
+    </svg>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 3.2 2.8 11.4h2.7v8.4a1 1 0 0 0 1 1h4v-6h3v6h4a1 1 0 0 0 1-1v-8.4h2.7L12 3.2Z" />
+    </svg>
+  );
+}
+
+function ReceiptIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5.5 3.2h13V21l-2.2-1.5L14.1 21l-2.1-1.5L9.9 21l-2.2-1.5L5.5 21V3.2Z" />
+      <path d="M8.8 8h6.4M8.8 11.6h6.4" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3.1" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.23.6.86 1 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09c-.65 0-1.28.4-1.51 1Z" />
+    </svg>
+  );
+}
+
+/* ---------- Format tanggal (kalender, tanpa konversi zona) ---------- */
+
+const NAMA_HARI = [
+  "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu",
+];
+const NAMA_HARI_SINGKAT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+function bagian(ymd: string): { y: number; m: number; d: number } {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return { y, m, d };
+}
+
+function indeksHari(ymd: string): number {
+  const { y, m, d } = bagian(ymd);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** "Senin, 14 Desember 2026" */
+function tanggalPanjang(ymd: string): string {
+  const { y, m, d } = bagian(ymd);
+  return `${NAMA_HARI[indeksHari(ymd)]}, ${d} ${NAMA_BULAN[m - 1]} ${y}`;
+}
+
+/** "Sen, 14 Des 2026" */
+function tanggalSingkat(ymd: string): string {
+  const { y, m, d } = bagian(ymd);
+  return `${NAMA_HARI_SINGKAT[indeksHari(ymd)]}, ${d} ${NAMA_BULAN_SINGKAT[m - 1]} ${y}`;
+}
+
+/** "14 Des 2026" */
+function tanggalTanpaHari(ymd: string): string {
+  const { y, m, d } = bagian(ymd);
+  return `${d} ${NAMA_BULAN_SINGKAT[m - 1]} ${y}`;
+}
+
+/** "14 Desember 2026" */
+function tanggalBulanPanjang(ymd: string): string {
+  const { y, m, d } = bagian(ymd);
+  return `${d} ${NAMA_BULAN[m - 1]} ${y}`;
+}
+
+/* ---------- Data contoh (internal) ---------- */
+
+/**
+ * Sesi contoh bertanggal TETAP — HANYA dipakai bila belum ada sesi
+ * nyata sama sekali tersimpan, agar halaman tidak kosong selama tahap
+ * frontend. Tanggalnya tidak digeser mengikuti periode terpilih:
+ * periode di luar tanggal contoh tampil kosong secara wajar.
+ */
+function sesiContoh(): SesiPresensi[] {
+  const pengaturan = bacaPengaturanHonor();
+  const buat = (
+    id: string,
+    tanggal: string,
+    sebagian: Partial<SesiPresensi> & Pick<SesiPresensi, "jenis" | "mapel" | "jpRencana">
+  ): SesiPresensi => ({
+    id: `contoh-${id}`,
+    guruNama: AKUN_DUMMY.nama,
+    kelas: undefined,
+    jamMulai: "07.00",
+    jamSelesai: "08.30",
+    statusVerifikasi: "acc",
+    hasilBeku: hitungJpEfektif(
+      {
+        jpRencana: sebagian.jpRencana,
+        menitAktual: sebagian.jpRencana * pengaturan.menitPerJp,
+        selesaiNormal: true,
+      },
+      pengaturan
+    ),
+    ...sebagian,
+    tanggal,
+  });
+  return [
+    buat("c1", "2026-12-07", {
+      jenis: "mengajar",
+      mapel: "Matematika",
+      kelas: "Kelas 8A SMP",
+      jamMulai: "07.00",
+      jamSelesai: "08.30",
+      jpRencana: 2,
+    }),
+    buat("c2", "2026-12-09", {
+      jenis: "mengajar",
+      mapel: "Matematika",
+      kelas: "Kelas 9B SMP",
+      jamMulai: "09.00",
+      jamSelesai: "10.30",
+      jpRencana: 2,
+    }),
+    buat("c3", "2026-12-11", {
+      jenis: "piket",
+      mapel: "Bahasa Inggris",
+      kelas: "Kelas 9B SMP",
+      jamMulai: "07.00",
+      jamSelesai: "08.30",
+      jpRencana: 2,
+      menggantikan: "Ahmad Fauzi, S.Pd.",
+      alasanPiket: "Sakit",
+    }),
+    buat("c4", "2026-12-14", {
+      jenis: "mengajar",
+      mapel: "Matematika",
+      kelas: "Kelas 7A SMP",
+      jamMulai: "10.00",
+      jamSelesai: "11.30",
+      jpRencana: 2,
+    }),
+  ];
+}
+
+/**
+ * Sesi Di-ACC milik guru yang masuk dalam rentang [dari, sampai).
+ * Sesi guru LAIN tidak pernah ikut terhitung di sini. Bila belum ada
+ * sesi nyata sama sekali, dipakai data contoh bertanggal tetap yang
+ * kemudian disaring ke rentang yang sama.
+ */
+function sesiEfektif(
+  semua: SesiPresensi[],
+  dari: string,
+  sampai: string
+): SesiPresensi[] {
+  const sumber =
+    semua.length === 0
+      ? sesiContoh()
+      : semua.filter((s) => s.guruNama === AKUN_DUMMY.nama);
+  return sumber
+    .filter(
+      (s) =>
+        s.statusVerifikasi === "acc" && s.tanggal >= dari && s.tanggal < sampai
+    )
+    .sort((a, b) =>
+      a.tanggal !== b.tanggal
+        ? a.tanggal < b.tanggal
+          ? -1
+          : 1
+        : a.jamMulai < b.jamMulai
+          ? -1
+          : 1
+    );
+}
+
+/* ---------- Hitungan honor ---------- */
+
+interface BarisHonor {
+  sesi: SesiPresensi;
+  jp: number;
+  nominal: number;
+}
+
+interface HitunganHonor {
+  baris: BarisHonor[];
+  jpMengajar: number;
+  honorMengajar: number;
+  jpPiket: number;
+  honorPiket: number;
+  tunjanganJabatan: number;
+  bonus: PenyesuaianGuru[];
+  potongan: PenyesuaianGuru[];
+  totalBonus: number;
+  totalPotongan: number;
+  totalPenerimaan: number;
+  totalBersih: number;
+}
+
+/** Total SELALU dihitung dari komponen (sesi + penyesuaian), tidak hardcoded. */
+function hitungHonor(
+  sesi: SesiPresensi[],
+  penyesuaian: PenyesuaianGuru[],
+  tarif: number,
+  tunjanganJabatan = 0
+): HitunganHonor {
+  const baris = sesi.map((s) => {
+    const jp = jpEfektifSesi(s);
+    return { sesi: s, jp, nominal: jp * tarif };
+  });
+  let jpMengajar = 0;
+  let jpPiket = 0;
+  for (const b of baris) {
+    if (b.sesi.jenis === "piket") jpPiket += b.jp;
+    else jpMengajar += b.jp;
+  }
+  const honorMengajar = jpMengajar * tarif;
+  const honorPiket = jpPiket * tarif;
+  const bonus = penyesuaian.filter((p) => p.jenis === "bonus");
+  const potongan = penyesuaian.filter((p) => p.jenis === "potongan");
+  const totalBonus = bonus.reduce((s, p) => s + p.nominal, 0);
+  const totalPotongan = potongan.reduce((s, p) => s + p.nominal, 0);
+  const totalPenerimaan =
+    honorMengajar + honorPiket + tunjanganJabatan + totalBonus;
+  return {
+    baris,
+    jpMengajar,
+    honorMengajar,
+    jpPiket,
+    honorPiket,
+    tunjanganJabatan,
+    bonus,
+    potongan,
+    totalBonus,
+    totalPotongan,
+    totalPenerimaan,
+    totalBersih: totalPenerimaan - totalPotongan,
+  };
+}
+
+/* ---------- Chip status periode ---------- */
+
+function kelasChip(status: StatusPeriode): string {
+  if (status === "Sedang Berjalan") return "h-chip h-chip-run";
+  if (status === "Akan Datang") return "h-chip h-chip-datang";
+  return "h-chip h-chip-arsip";
+}
+
+/* ---------- Halaman ---------- */
+
+export default function HonorPage() {
+  const [siap, setSiap] = useState(false);
+  const [mode, setMode] = useState<ModeGajian>("2minggu");
+  const [jangkar, setJangkar] = useState("2026-12-07");
+  const [daftar, setDaftar] = useState<PeriodeGajian[]>([]);
+  const [kunciPeriode, setKunciPeriode] = useState("");
+  const [semuaSesi, setSemuaSesi] = useState<SesiPresensi[]>([]);
+  const [tunjangan, setTunjangan] = useState<{
+    nama: string | null;
+    nominal: number;
+  }>({ nama: null, nominal: 0 });
+  const [tarif, setTarif] = useState(100000);
+  const [sheetPeriode, setSheetPeriode] = useState(false);
+  const [sheetPenyesuaian, setSheetPenyesuaian] = useState<
+    "bonus" | "potongan" | null
+  >(null);
+  const [modeSlip, setModeSlip] = useState<ModeSlip>("periode");
+  const [tanggalHarian, setTanggalHarian] = useState("");
+  const [daftarBulanSlip, setDaftarBulanSlip] = useState<PeriodeGajian[]>([]);
+  const [kunciBulanSlip, setKunciBulanSlip] = useState("");
+  const [mengunduh, setMengunduh] = useState(false);
+  const [errorUnduh, setErrorUnduh] = useState("");
+  const [menyiapkanPratinjau, setMenyiapkanPratinjau] = useState(false);
+  const [pratinjauSlip, setPratinjauSlip] = useState<{
+    blob: Blob;
+    nama: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const m = bacaModeGajian();
+    const j = bacaJangkar();
+    const d = daftarPeriode(m, j);
+    const berjalan = periodeBerjalan(m, j) ?? d[0];
+    setMode(m);
+    setJangkar(j);
+    setDaftar(d);
+    setKunciPeriode(berjalan ? berjalan.kunci : "");
+    setSemuaSesi(bacaSesi());
+    /* Tunjangan jabatan — pola yang sama dengan Rekap DH admin:
+       kolom tunjanganJabatan pada dataset guru dulu, cadangan dari
+       penugasan jabatan (lib jabatan). */
+    const dataset = gabungGuru(
+      bacaGuruTambahan(),
+      bacaGuruEdit(),
+      bacaGuruTerhapus()
+    );
+    const ga = dataset.find(
+      (g) => slugGuru(g.nama) === slugGuru(AKUN_DUMMY.nama)
+    );
+    const jabatan = jabatanDariSlug(
+      bacaJabatan(),
+      bacaPenugasanJabatan(),
+      slugDariNama(ga?.nama ?? AKUN_DUMMY.nama)
+    );
+    setTunjangan({
+      nama: jabatan?.nama ?? null,
+      nominal: ga?.tunjanganJabatan ?? jabatan?.tunjangan ?? 0,
+    });
+    setTarif(bacaPengaturanHonor().tarifJp);
+    setTanggalHarian(hariIniWIB());
+    const db = daftarPeriode("bulan", j);
+    setDaftarBulanSlip(db);
+    const bulanBerjalan = periodeBerjalan("bulan", j) ?? db[db.length - 1];
+    setKunciBulanSlip(bulanBerjalan ? bulanBerjalan.kunci : "");
+    setSiap(true);
+  }, []);
+
+  /* Tutup sheet dengan Escape. */
+  useEffect(() => {
+    if (!sheetPeriode && !sheetPenyesuaian) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSheetPeriode(false);
+        setSheetPenyesuaian(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetPeriode, sheetPenyesuaian]);
+
+  const periode = useMemo<PeriodeGajian | null>(() => {
+    if (!siap) return null;
+    return (
+      periodeDariKunci(kunciPeriode, mode, jangkar) ??
+      periodeBerjalan(mode, jangkar) ??
+      daftar[0] ??
+      null
+    );
+  }, [siap, kunciPeriode, mode, jangkar, daftar]);
+
+  const penyesuaian = useMemo<PenyesuaianGuru[]>(() => {
+    if (!siap || !periode) return [];
+    return bacaPenyesuaianPeriode(GURU_ID, periode.dari, periode.sampai);
+  }, [siap, periode]);
+
+  const hitungan = useMemo<HitunganHonor | null>(() => {
+    if (!siap || !periode) return null;
+    return hitungHonor(
+      sesiEfektif(semuaSesi, periode.dari, periode.sampai),
+      penyesuaian,
+      tarif,
+      tunjangan.nominal
+    );
+  }, [siap, periode, semuaSesi, penyesuaian, tarif, tunjangan]);
+
+  /* Kelompok sheet pemilih periode 2 minggu: Tahun → Bulan mulai. */
+  const grupSheet = useMemo(() => {
+    const perTahun = new Map<
+      number,
+      Map<number, PeriodeGajian[]>
+    >();
+    for (const p of daftar) {
+      const { y, m } = bagian(p.dari);
+      if (!perTahun.has(y)) perTahun.set(y, new Map());
+      const perBulan = perTahun.get(y)!;
+      if (!perBulan.has(m)) perBulan.set(m, []);
+      perBulan.get(m)!.push(p);
+    }
+    return Array.from(perTahun.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([tahun, perBulan]) => ({
+        tahun,
+        bulan: Array.from(perBulan.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([bln, items]) => ({ nama: NAMA_BULAN[bln - 1], items })),
+      }));
+  }, [daftar]);
+
+  const indeksPeriode = periode
+    ? daftar.findIndex((p) => p.kunci === periode.kunci)
+    : -1;
+  const periodeSebelum = indeksPeriode > 0 ? daftar[indeksPeriode - 1] : null;
+  const periodeSesudah =
+    indeksPeriode >= 0 && indeksPeriode < daftar.length - 1
+      ? daftar[indeksPeriode + 1]
+      : null;
+
+  const status = periode ? statusPeriode(periode) : null;
+
+  /* Susun DataSlip sesuai mode slip & pilihan periode saat ini.
+     Dipakai bersama oleh tombol Unduh dan Pratinjau; melempar Error
+     berpesan jelas bila data tidak tersedia. */
+  function bangunDataSlip(): DataSlip {
+    if (!periode) {
+      throw new Error("Periode slip belum dipilih.");
+    }
+    {
+      let dari: string;
+      let sampai: string;
+      let modeLabel: string;
+      let periodeLabel: string;
+      let periodeBerkas: string;
+      let ambilPenyesuaian: boolean;
+      if (modeSlip === "harian") {
+        dari = tanggalHarian || hariIniWIB();
+        sampai = tambahHari(dari, 1);
+        modeLabel = "Harian";
+        periodeLabel = tanggalPanjang(dari);
+        periodeBerkas = tanggalTanpaHari(dari);
+        ambilPenyesuaian = false;
+      } else if (modeSlip === "bulanan") {
+        const pb =
+          periodeDariKunci(kunciBulanSlip, "bulan", jangkar) ??
+          periodeBerjalan("bulan", jangkar);
+        if (!pb) {
+          throw new Error("Periode bulanan untuk slip tidak tersedia.");
+        }
+        dari = pb.dari;
+        sampai = pb.sampai;
+        modeLabel = "Bulanan";
+        periodeLabel = pb.label;
+        periodeBerkas = pb.label;
+        ambilPenyesuaian = true;
+      } else {
+        dari = periode.dari;
+        sampai = periode.sampai;
+        modeLabel = periode.mode === "2minggu" ? "Per 2 Minggu" : "Bulanan";
+        periodeLabel = periode.label;
+        periodeBerkas = periode.label;
+        ambilPenyesuaian = true;
+      }
+
+      const sesiRange = sesiEfektif(semuaSesi, dari, sampai);
+      const adj = ambilPenyesuaian
+        ? bacaPenyesuaianPeriode(GURU_ID, dari, sampai)
+        : [];
+      const hit = hitungHonor(
+        sesiRange,
+        adj,
+        tarif,
+        ambilPenyesuaian ? tunjangan.nominal : 0
+      );
+
+      let ttdGuru: string | null = null;
+      let ttdAdmin: string | null = null;
+      let namaAdmin = "Admin Sekolah";
+      try {
+        const g = window.localStorage.getItem("presensi-v2:ttd-guru");
+        const a = window.localStorage.getItem("presensi-v2:ttd-admin");
+        const n = window.localStorage.getItem("presensi-v2:ttd-admin-nama");
+        if (g && g.startsWith("data:image/")) ttdGuru = g;
+        if (a && a.startsWith("data:image/")) ttdAdmin = a;
+        if (n && n.trim()) namaAdmin = n.trim();
+      } catch {
+        /* abaikan — kolom TTD dikosongkan */
+      }
+
+      const data: DataSlip = {
+        mode: modeSlip,
+        modeLabel,
+        periodeLabel,
+        periodeBerkas,
+        namaGuru: AKUN_DUMMY.nama,
+        nip: AKUN_DUMMY.nip,
+        tarif,
+        baris: hit.baris.map((b) => {
+          const bagianKet: string[] = [];
+          if (b.sesi.jenis === "piket" && b.sesi.menggantikan) {
+            bagianKet.push(`Menggantikan: ${b.sesi.menggantikan}.`);
+          }
+          const beku = b.sesi.hasilBeku;
+          if (beku && (beku.jpHangus > 0 || beku.bonusToleransi)) {
+            bagianKet.push(beku.keterangan);
+          }
+          return {
+            tanggalLabel: tanggalSingkat(b.sesi.tanggal),
+            jamLabel: `${b.sesi.jamMulai} – ${b.sesi.jamSelesai}`,
+            mapel: b.sesi.kelas
+              ? `${b.sesi.mapel} · ${b.sesi.kelas}`
+              : b.sesi.mapel,
+            keterangan: bagianKet.join(" "),
+            jenis: b.sesi.jenis,
+            jp: b.jp,
+            tarif,
+            jumlah: b.nominal,
+          };
+        }),
+        jpMengajar: hit.jpMengajar,
+        honorMengajar: hit.honorMengajar,
+        jpPiket: hit.jpPiket,
+        honorPiket: hit.honorPiket,
+        penyesuaian: [
+          ...(ambilPenyesuaian && hit.tunjanganJabatan > 0
+            ? [
+                {
+                  label: `Tunjangan Jabatan${
+                    tunjangan.nama ? ` — ${tunjangan.nama}` : ""
+                  }`,
+                  arah: "tambah" as const,
+                  nominal: hit.tunjanganJabatan,
+                },
+              ]
+            : []),
+          ...hit.bonus.map((p) => ({
+            label: labelPenyesuaian(p),
+            arah: "tambah" as const,
+            nominal: p.nominal,
+          })),
+          ...hit.potongan.map((p) => ({
+            label: labelPenyesuaian(p),
+            arah: "kurang" as const,
+            nominal: p.nominal,
+          })),
+        ],
+        totalDiterima: hit.totalBersih,
+        tanggalCetak: tanggalBulanPanjang(hariIniWIB()),
+        ttdGuru,
+        ttdAdmin,
+        namaAdmin,
+      };
+
+      return data;
+    }
+  }
+
+  async function unduhSlip() {
+    if (!periode || mengunduh) return;
+    setMengunduh(true);
+    setErrorUnduh("");
+    try {
+      const data = bangunDataSlip();
+      const { unduhSlipPdf } = await import("../../lib/slip-pdf");
+      await unduhSlipPdf(data);
+    } catch (e) {
+      // Kegagalan TIDAK boleh senyap: tampilkan sebab singkatnya di
+      // halaman (dulu handler ini hanya try/finally — error apa pun
+      // menjadi unhandled rejection dan klik terlihat tak merespons).
+      const sebab =
+        e instanceof Error && e.message
+          ? e.message
+          : "Terjadi kesalahan tak terduga.";
+      setErrorUnduh(`Slip PDF gagal dibuat — ${sebab} Coba lagi.`);
+    } finally {
+      setMengunduh(false);
+    }
+  }
+
+  /* Pratinjau slip: blob PDF yang sama dengan hasil unduh, dibuka di
+     penampil PDF (PdfViewer) — di dalamnya tetap ada tombol unduh. */
+  async function bukaPratinjauSlip() {
+    if (!periode || menyiapkanPratinjau) return;
+    setMenyiapkanPratinjau(true);
+    setErrorUnduh("");
+    try {
+      const data = bangunDataSlip();
+      const { buatBlobSlipPdf } = await import("../../lib/slip-pdf");
+      const blob = await buatBlobSlipPdf(data);
+      setPratinjauSlip({
+        blob,
+        nama: `Slip Gaji ${data.namaGuru} ${data.periodeBerkas}.pdf`.replace(
+          /[/\\?%*:|"<>]/g,
+          "-"
+        ),
+      });
+    } catch (e) {
+      const sebab =
+        e instanceof Error && e.message
+          ? e.message
+          : "Terjadi kesalahan tak terduga.";
+      setErrorUnduh(`Pratinjau slip gagal dibuat — ${sebab} Coba lagi.`);
+    } finally {
+      setMenyiapkanPratinjau(false);
+    }
+  }
+
+  const entriSheet =
+    sheetPenyesuaian === "bonus"
+      ? hitungan?.bonus ?? []
+      : sheetPenyesuaian === "potongan"
+        ? hitungan?.potongan ?? []
+        : [];
+
+  return (
+    <main className="b-page">
+      <header className="b-header">
+        <div className="b-header-inner">
+          <div className="b-brand">
+            <span className="b-brand-box">
+              <CapIcon />
+            </span>
+            <span className="b-brand-name">Slip Honor &amp; Gaji</span>
+          </div>
+          <NotifBell />
+        </div>
+      </header>
+
+      <div className="b-content">
+        {!siap || !periode || !hitungan || !status ? (
+          <section className="h-card h-card-first">
+            <p className="h-empty">Memuat honor…</p>
+          </section>
+        ) : (
+          <>
+            {/* Kartu periode */}
+            <section className="h-card h-card-first">
+              <div className="h-period-head">
+                <span className="h-cal-box">
+                  <CalendarIcon />
+                </span>
+                <span className="h-period-label">Periode Penggajian</span>
+                <span
+                  className={`h-status-pill${status === "Sedang Berjalan" ? "" : " h-status-peach"}`}
+                >
+                  <span className="h-status-dot" aria-hidden="true" />
+                  {status}
+                </span>
+              </div>
+
+              <div className="h-month-bar">
+                <button
+                  type="button"
+                  className="h-month-arrow"
+                  aria-label="Periode sebelumnya"
+                  disabled={!periodeSebelum}
+                  onClick={() =>
+                    periodeSebelum && setKunciPeriode(periodeSebelum.kunci)
+                  }
+                >
+                  <ChevronLeftIcon />
+                </button>
+                <span className="h-month-text">{periode.label}</span>
+                <button
+                  type="button"
+                  className="h-month-arrow"
+                  aria-label="Periode berikutnya"
+                  disabled={!periodeSesudah}
+                  onClick={() =>
+                    periodeSesudah && setKunciPeriode(periodeSesudah.kunci)
+                  }
+                >
+                  <ChevronRightIcon />
+                </button>
+              </div>
+
+              {mode === "bulan" ? (
+                <select
+                  className="h-select"
+                  aria-label="Pilih bulan periode"
+                  value={periode.kunci}
+                  onChange={(e) => setKunciPeriode(e.target.value)}
+                >
+                  {daftar.map((p) => (
+                    <option key={p.kunci} value={p.kunci}>
+                      {p.label} · {statusPeriode(p)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <button
+                  type="button"
+                  className="h-pick-btn"
+                  onClick={() => setSheetPeriode(true)}
+                >
+                  <span className="h-pick-btn-icon">
+                    <CalendarIcon />
+                  </span>
+                  Pilih Periode
+                  <span className="h-pick-btn-chevron">
+                    <ChevronRightIcon />
+                  </span>
+                </button>
+              )}
+            </section>
+
+            {/* Kartu guru */}
+            <section className="h-card h-teacher-card">
+              <span className="h-avatar">NW</span>
+              <div className="h-teacher-text">
+                <p className="h-teacher-name">{AKUN_DUMMY.nama}</p>
+                <span className="h-teacher-pill">Matematika · SMP/SMA</span>
+              </div>
+            </section>
+
+            {/* Kartu total */}
+            <section className="h-total-card">
+              <div className="h-total-top">
+                <span className="h-total-label">Total Gaji &amp; Honor Bersih</span>
+                <span className="h-bank-pill">
+                  <BankIcon />
+                  Transfer Bank
+                </span>
+              </div>
+              <p className="h-total-amount">{formatRp(hitungan.totalBersih)}</p>
+              <p className="h-total-sub">
+                Ditransfer ke rekening terdaftar • {hitungan.jpMengajar} JP
+                Mengajar + {hitungan.jpPiket} JP Piket terverifikasi
+              </p>
+            </section>
+
+            {/* Rincian Penerimaan */}
+            <section className="h-card">
+              <div className="h-detail-head">
+                <span className="h-detail-title">
+                  <span className="h-detail-icon h-detail-icon-plus">
+                    <PlusCircleIcon />
+                  </span>
+                  Rincian Penerimaan
+                </span>
+                <span className="h-detail-total h-detail-total-green">
+                  {formatRp(hitungan.totalPenerimaan)}
+                </span>
+              </div>
+              <div className="h-row">
+                <span className="h-row-label">
+                  Honor Mengajar ({hitungan.jpMengajar} JP × {formatRp(tarif)})
+                </span>
+                <span className="h-row-amount">
+                  {formatRp(hitungan.honorMengajar)}
+                </span>
+              </div>
+              <div className="h-row">
+                <span className="h-row-label">
+                  Honor Guru Piket ({hitungan.jpPiket} JP × {formatRp(tarif)})
+                </span>
+                <span className="h-row-amount">
+                  {formatRp(hitungan.honorPiket)}
+                </span>
+              </div>
+              {hitungan.tunjanganJabatan > 0 && (
+                <div className="h-row">
+                  <span className="h-row-label">
+                    Tunjangan Jabatan
+                    {tunjangan.nama ? ` (${tunjangan.nama})` : ""}
+                  </span>
+                  <span className="h-row-amount">
+                    {formatRp(hitungan.tunjanganJabatan)}
+                  </span>
+                </div>
+              )}
+              {hitungan.bonus.length > 0 && (
+                <button
+                  type="button"
+                  className="h-row h-row-btn"
+                  onClick={() => setSheetPenyesuaian("bonus")}
+                >
+                  <span className="h-row-label">
+                    Bonus ({hitungan.bonus.length} entri)
+                  </span>
+                  <span className="h-row-amount">
+                    + {formatRp(hitungan.totalBonus)}
+                    <span className="h-row-chevron">
+                      <ChevronRightIcon />
+                    </span>
+                  </span>
+                </button>
+              )}
+            </section>
+
+            {/* Rincian Potongan */}
+            <section className="h-card">
+              <div className="h-detail-head">
+                <span className="h-detail-title">
+                  <span className="h-detail-icon h-detail-icon-minus">
+                    <MinusCircleIcon />
+                  </span>
+                  Rincian Potongan
+                </span>
+                <span className="h-detail-total h-detail-total-red">
+                  - {formatRp(hitungan.totalPotongan)}
+                </span>
+              </div>
+              {hitungan.potongan.length > 0 ? (
+                <button
+                  type="button"
+                  className="h-row h-row-btn"
+                  onClick={() => setSheetPenyesuaian("potongan")}
+                >
+                  <span className="h-row-label">
+                    Pengurangan Gaji ({hitungan.potongan.length} entri)
+                  </span>
+                  <span className="h-row-amount h-row-amount-red">
+                    - {formatRp(hitungan.totalPotongan)}
+                    <span className="h-row-chevron">
+                      <ChevronRightIcon />
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <div className="h-row">
+                  <span className="h-row-label">Pengurangan Gaji</span>
+                  <span className="h-row-amount h-row-amount-red">
+                    - {formatRp(0)}
+                  </span>
+                </div>
+              )}
+            </section>
+
+            {/* Daftar sesi */}
+            <section className="h-card">
+              <div className="h-detail-head">
+                <span className="h-detail-title">
+                  <span className="h-detail-icon h-detail-icon-note">
+                    <NotebookIcon />
+                  </span>
+                  Daftar Sesi Honor Dihitung
+                </span>
+                <span className="h-session-count">
+                  {hitungan.baris.length} Sesi
+                </span>
+              </div>
+              {hitungan.baris.length === 0 ? (
+                <p className="h-empty">
+                  Belum ada sesi yang disetujui (Di-ACC) pada periode ini.
+                </p>
+              ) : (
+                hitungan.baris.map((b) => (
+                  <div className="h-session-row" key={b.sesi.id}>
+                    <div className="h-session-text">
+                      <p className="h-session-title">
+                        {b.sesi.jenis === "piket" ? "Piket " : ""}
+                        {b.sesi.mapel}
+                        {b.sesi.kelas ? ` • ${b.sesi.kelas}` : ""}
+                      </p>
+                      <p className="h-session-sub">
+                        {tanggalSingkat(b.sesi.tanggal)} • {b.jp} JP
+                        {b.sesi.jenis === "piket" && b.sesi.menggantikan
+                          ? ` • Menggantikan ${b.sesi.menggantikan}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="h-session-right">
+                      <p className="h-session-amount">
+                        {formatRp(b.nominal)}
+                      </p>
+                      <span className="h-acc-pill">Di-ACC</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+
+            {/* Mode slip */}
+            <section className="h-card">
+              <div className="h-detail-head">
+                <span className="h-detail-title">
+                  <span className="h-detail-icon h-detail-icon-note">
+                    <DownloadIcon />
+                  </span>
+                  Mode Slip
+                </span>
+              </div>
+              <div
+                className="h-period-pills"
+                role="tablist"
+                aria-label="Pilih mode slip"
+              >
+                {(
+                  [
+                    ["harian", "Harian"],
+                    ["periode", "Periode"],
+                    ["bulanan", "Bulanan"],
+                  ] as [ModeSlip, string][]
+                ).map(([nilai, label]) => (
+                  <button
+                    key={nilai}
+                    type="button"
+                    role="tab"
+                    aria-selected={modeSlip === nilai}
+                    className={`h-period-pill${modeSlip === nilai ? " active" : ""}`}
+                    onClick={() => setModeSlip(nilai)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {modeSlip === "harian" && (
+                <label className="h-field">
+                  <span className="h-field-label">Tanggal slip</span>
+                  <input
+                    type="date"
+                    className="h-input"
+                    value={tanggalHarian}
+                    onChange={(e) => setTanggalHarian(e.target.value)}
+                  />
+                </label>
+              )}
+              {modeSlip === "bulanan" && (
+                <label className="h-field">
+                  <span className="h-field-label">Bulan slip</span>
+                  <select
+                    className="h-select h-select-inline"
+                    value={kunciBulanSlip}
+                    onChange={(e) => setKunciBulanSlip(e.target.value)}
+                  >
+                    {daftarBulanSlip.map((p) => (
+                      <option key={p.kunci} value={p.kunci}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {modeSlip === "periode" && (
+                <p className="h-slip-note">
+                  Mengikuti periode terpilih: {periode.label}.
+                </p>
+              )}
+            </section>
+
+            {/* Pesan error unduh — kegagalan tidak boleh senyap */}
+            {errorUnduh && (
+              <p className="form-error" role="alert">
+                {errorUnduh}
+              </p>
+            )}
+
+            {/* Tombol unduh — PDF sungguhan dibuat di klien (jsPDF) */}
+            <button
+              type="button"
+              className="h-download-btn"
+              onClick={unduhSlip}
+              disabled={mengunduh}
+            >
+              <DownloadIcon />
+              {mengunduh
+                ? "Menyiapkan PDF…"
+                : "Unduh Slip Honor & Gaji (PDF)"}
+            </button>
+
+            {/* Pratinjau slip di penampil PDF sebelum mengunduh */}
+            <button
+              type="button"
+              className="h-preview-btn"
+              onClick={bukaPratinjauSlip}
+              disabled={menyiapkanPratinjau}
+            >
+              <EyeIcon />
+              {menyiapkanPratinjau ? "Menyiapkan Pratinjau…" : "Pratinjau Slip"}
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Sheet pemilih periode (mode 2 minggu): Tahun → Bulan mulai */}
+      {sheetPeriode && periode && (
+        <div
+          className="h-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pilih periode gajian"
+          onClick={() => setSheetPeriode(false)}
+        >
+          <div className="h-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="h-sheet-head">
+              <span className="h-sheet-title">Pilih Periode Gajian</span>
+              <button
+                type="button"
+                className="h-sheet-close"
+                aria-label="Tutup"
+                onClick={() => setSheetPeriode(false)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="h-sheet-body">
+              {grupSheet.map((g) => (
+                <div key={g.tahun}>
+                  <p className="h-sheet-year">{g.tahun}</p>
+                  {g.bulan.map((b) => (
+                    <div key={b.nama}>
+                      <p className="h-sheet-month">{b.nama}</p>
+                      {b.items.map((p) => {
+                        const st = statusPeriode(p);
+                        return (
+                          <button
+                            key={p.kunci}
+                            type="button"
+                            className={`h-period-row${p.kunci === periode.kunci ? " active" : ""}`}
+                            onClick={() => {
+                              setKunciPeriode(p.kunci);
+                              setSheetPeriode(false);
+                            }}
+                          >
+                            <span className="h-period-row-label">{p.label}</span>
+                            <span className={kelasChip(st)}>{st}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sheet rincian penyesuaian per entri */}
+      {sheetPenyesuaian && (
+        <div
+          className="h-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            sheetPenyesuaian === "bonus"
+              ? "Rincian Bonus"
+              : "Rincian Pengurangan Gaji"
+          }
+          onClick={() => setSheetPenyesuaian(null)}
+        >
+          <div className="h-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="h-sheet-head">
+              <span className="h-sheet-title">
+                {sheetPenyesuaian === "bonus"
+                  ? "Rincian Bonus"
+                  : "Rincian Pengurangan Gaji"}
+              </span>
+              <button
+                type="button"
+                className="h-sheet-close"
+                aria-label="Tutup"
+                onClick={() => setSheetPenyesuaian(null)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="h-sheet-body">
+              {entriSheet.map((p) => (
+                <div className="h-adj-row" key={p.id}>
+                  <div className="h-adj-text">
+                    <p className="h-adj-label">{labelPenyesuaian(p)}</p>
+                    <p className="h-adj-sub">
+                      {tanggalBulanPanjang(p.tanggal)}
+                    </p>
+                  </div>
+                  <span
+                    className={`h-adj-amount${p.jenis === "potongan" ? " h-adj-amount-red" : ""}`}
+                  >
+                    {p.jenis === "potongan" ? "- " : "+ "}
+                    {formatRp(p.nominal)}
+                  </span>
+                </div>
+              ))}
+              {entriSheet.length === 0 && (
+                <p className="h-empty">Tidak ada entri pada periode ini.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav className="b-nav" aria-label="Navigasi utama">
+        <div className="b-nav-inner">
+          <Link href="/presensi" className="b-nav-item">
+            <ChecklistIcon />
+            <span>Presensi</span>
+          </Link>
+          <Link href="/riwayat" className="b-nav-item">
+            <HistoryIcon />
+            <span>Riwayat</span>
+          </Link>
+          <Link href="/beranda" className="b-nav-item">
+            <HomeIcon />
+            <span>Beranda</span>
+          </Link>
+          <button
+            type="button"
+            className="b-nav-item b-nav-active"
+            aria-current="page"
+          >
+            <span className="b-nav-oval">
+              <ReceiptIcon />
+              <span>Honor</span>
+            </span>
+          </button>
+          <Link href="/pengaturan" className="b-nav-item">
+            <GearIcon />
+            <span>Pengaturan</span>
+          </Link>
+        </div>
+      </nav>
+
+      {pratinjauSlip && (
+        <PdfViewer
+          judul={`Slip Honor & Gaji — ${periode?.label ?? ""}`}
+          namaUnduh={pratinjauSlip.nama}
+          sumber={pratinjauSlip.blob}
+          onClose={() => setPratinjauSlip(null)}
+        />
+      )}
+    </main>
+  );
+}
