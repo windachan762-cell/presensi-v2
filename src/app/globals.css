@@ -4229,6 +4229,74 @@ a.r-card {
   box-shadow: 0 0 0 3px #a9e8c8;
 }
 
+/* Cadangan avatar Informasi Pribadi bila belum ada foto unggahan:
+   inisial nama akun (bukan foto stok template). */
+.s-foto-inisial {
+  background: linear-gradient(150deg, #0d7354 0%, #0a5f45 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(28px, 8vw, 40px);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+/* Avatar akun pada kartu sapaan Beranda */
+.b-greet-top {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 4vw, 20px);
+}
+
+.b-greet-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.b-greet-avatar {
+  flex: 0 0 auto;
+  width: clamp(58px, 16vw, 76px);
+  height: clamp(58px, 16vw, 76px);
+  border-radius: 50%;
+  background: linear-gradient(150deg, #0d7354 0%, #0a5f45 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(20px, 5.6vw, 27px);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 0 4px #d7f2e2;
+}
+
+.b-greet-avatar-img {
+  flex: 0 0 auto;
+  width: clamp(58px, 16vw, 76px);
+  height: clamp(58px, 16vw, 76px);
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 4px #d7f2e2;
+}
+
+/* Foto akun pada avatar piket (ukuran mengikuti .k-avatar) */
+.k-avatar-img {
+  width: clamp(46px, 12vw, 54px);
+  height: clamp(46px, 12vw, 54px);
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+/* Foto akun pada kartu guru Honor (mengisi bingkai .h-avatar) */
+.h-avatar-img {
+  width: clamp(52px, 14vw, 66px);
+  height: clamp(52px, 14vw, 66px);
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
 .s-foto-lencana {
   position: absolute;
   right: -2px;

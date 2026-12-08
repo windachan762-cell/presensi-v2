@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AKUN_DUMMY } from "../../lib/dummy";
+import AvatarAkun from "../../components/AvatarAkun";
+import { useProfilAkun } from "../../lib/profil-akun";
 import {
   NAMA_BULAN,
   NAMA_BULAN_SINGKAT,
@@ -565,6 +567,7 @@ function kelasChip(status: StatusPeriode): string {
 /* ---------- Halaman ---------- */
 
 export default function HonorPage() {
+  const profil = useProfilAkun();
   const [siap, setSiap] = useState(false);
   const [mode, setMode] = useState<ModeGajian>("2minggu");
   const [jangkar, setJangkar] = useState("2026-12-07");
@@ -990,9 +993,15 @@ export default function HonorPage() {
 
             {/* Kartu guru */}
             <section className="h-card h-teacher-card">
-              <span className="h-avatar">NW</span>
+              <AvatarAkun
+                foto={profil.foto}
+                inisial={profil.inisial}
+                nama={profil.nama}
+                kelasImg="h-avatar-img"
+                kelasInisial="h-avatar"
+              />
               <div className="h-teacher-text">
-                <p className="h-teacher-name">{AKUN_DUMMY.nama}</p>
+                <p className="h-teacher-name">{profil.nama}</p>
                 <span className="h-teacher-pill">Matematika · SMP/SMA</span>
               </div>
             </section>

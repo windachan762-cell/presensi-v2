@@ -8,9 +8,8 @@ import {
   Saklar,
   useStatus2FA,
 } from "../../components/PengaturanBersama";
-import { bacaFotoProfil } from "../../lib/pengaturan";
-import { AKUN_DUMMY } from "../../lib/dummy";
-import { inisialDariNama } from "../../lib/admin-data";
+import { useProfilAkun } from "../../lib/profil-akun";
+import AvatarAkun from "../../components/AvatarAkun";
 import { akhiriSesiLogin } from "../../lib/sesi-login";
 import ModeSwitch from "../../components/ModeSwitch";
 import NotifBell from "../../components/NotifBell";
@@ -146,13 +145,9 @@ export default function PengaturanPage() {
   const router = useRouter();
   const { aktif, modalTerbuka, setModalTerbuka, alihkan, konfirmasiNonaktif } =
     useStatus2FA();
-  const [foto, setFoto] = useState<string | null>(null);
+  const profil = useProfilAkun();
   const [modalKeluar, setModalKeluar] = useState(false);
   const [sedangKeluar, setSedangKeluar] = useState(false);
-
-  useEffect(() => {
-    setFoto(bacaFotoProfil());
-  }, []);
 
   useEffect(() => {
     if (!sedangKeluar) return;
@@ -204,15 +199,16 @@ export default function PengaturanPage() {
 
       <div className="s-content">
         <section className="s-profile-card">
-          {foto ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img className="s-avatar-img" src={foto} alt={`Foto profil ${AKUN_DUMMY.nama}`} />
-          ) : (
-            <span className="s-avatar">{inisialDariNama(AKUN_DUMMY.nama)}</span>
-          )}
+          <AvatarAkun
+            foto={profil.foto}
+            inisial={profil.inisial}
+            nama={profil.nama}
+            kelasImg="s-avatar-img"
+            kelasInisial="s-avatar"
+          />
           <div className="s-profile-text">
-            <h1 className="s-profile-name">{AKUN_DUMMY.nama}</h1>
-            <p className="s-profile-nip">NIP: {AKUN_DUMMY.nip}</p>
+            <h1 className="s-profile-name">{profil.nama}</h1>
+            <p className="s-profile-nip">NIP: {profil.nip ?? "-"}</p>
             <span className="s-pill-peach">
               <ShieldIcon />
               Matematika · SMP/SMA

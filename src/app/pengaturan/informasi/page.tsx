@@ -4,12 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
-import { AKUN_DUMMY } from "../../../lib/dummy";
+import { bacaKontak } from "../../../lib/pengaturan";
 import {
-  KUNCI_FOTO_PROFIL,
-  bacaFotoProfil,
-  bacaKontak,
-} from "../../../lib/pengaturan";
+  simpanFotoProfil,
+  useProfilAkun,
+} from "../../../lib/profil-akun";
 
 /* ---------- Ikon ---------- */
 
@@ -173,13 +172,17 @@ const MAPEL = [
 export default function InformasiPage() {
   const router = useRouter();
   const berkasRef = useRef<HTMLInputElement>(null);
+  const profil = useProfilAkun();
   const [foto, setFoto] = useState<string | null>(null);
   const [fotoBaru, setFotoBaru] = useState(false);
   const [kontak, setKontak] = useState({ wa: "", alamat: "" });
   const [pengajuanTerkirim, setPengajuanTerkirim] = useState(false);
 
   useEffect(() => {
-    setFoto(bacaFotoProfil());
+    setFoto(profil.foto);
+  }, [profil.foto]);
+
+  useEffect(() => {
     setKontak(bacaKontak());
   }, []);
 
@@ -189,11 +192,9 @@ export default function InformasiPage() {
     if (!berkas) return;
     try {
       const hasil = await perkecilFoto(berkas);
-      try {
-        window.localStorage.setItem(KUNCI_FOTO_PROFIL, hasil);
-      } catch {
-        /* penyimpanan penuh — foto tetap tampil selama halaman dibuka */
-      }
+      // Satu-satunya jalur tulis foto: lib profil-akun menyimpan ke kunci
+      // yang sama + menyiarkan perubahan ke semua permukaan akun.
+      simpanFotoProfil(hasil);
       setFoto(hasil);
       setFotoBaru(true);
     } catch {
@@ -219,10 +220,11 @@ export default function InformasiPage() {
             >
               {foto ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img className="s-foto" src={foto} alt={`Foto profil ${AKUN_DUMMY.nama}`} />
+                <img className="s-foto" src={foto} alt={`Foto profil ${profil.nama}`} />
               ) : (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img className="s-foto" src="/foto-profil.jpg" alt={`Foto profil ${AKUN_DUMMY.nama}`} />
+                <span className="s-foto s-foto-inisial" aria-hidden="true">
+                  {profil.inisial}
+                </span>
               )}
               <span className="s-foto-lencana">
                 <CameraIcon />
@@ -237,13 +239,13 @@ export default function InformasiPage() {
             />
           </div>
           <div className="s-profile-text">
-            <h1 className="s-profile-name">{AKUN_DUMMY.nama}</h1>
+            <h1 className="s-profile-name">{profil.nama}</h1>
             <p className="s-profile-email">
               <IdBadgeIcon />
               <span>
                 Email / ID Guru:
                 <br />
-                {AKUN_DUMMY.email}
+                {profil.email}
               </span>
             </p>
             <span className="s-pill-peach">
@@ -268,7 +270,7 @@ export default function InformasiPage() {
             </span>
             <div className="s-data-text">
               <p className="s-data-label">Nama Lengkap</p>
-              <p className="s-data-value">{AKUN_DUMMY.nama}</p>
+              <p className="s-data-value">{profil.nama}</p>
             </div>
           </div>
 
@@ -284,7 +286,7 @@ export default function InformasiPage() {
                   Diatur Admin
                 </span>
               </p>
-              <p className="s-data-value">{AKUN_DUMMY.email}</p>
+              <p className="s-data-value">{profil.email}</p>
               <p className="s-data-note">
                 Email diatur dan dikelola oleh Admin Sekolah.
               </p>

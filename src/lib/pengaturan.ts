@@ -55,6 +55,9 @@ export function bacaKontak(): { wa: string; alamat: string } {
 export function simpanKontak(wa: string, alamat: string) {
   try {
     window.localStorage.setItem(KUNCI_KONTAK, JSON.stringify({ wa, alamat }));
+    // Siarkan perubahan profil (nama event sama dengan EVT_PROFIL_BERUBAH
+    // di lib/profil-akun — ditulis literal agar tidak ada impor melingkar).
+    window.dispatchEvent(new Event("presensi-v2:profil-berubah"));
   } catch {
     /* abaikan */
   }

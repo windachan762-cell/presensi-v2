@@ -7,7 +7,6 @@ import {
   liburBerjalanHariIni,
   type PeriodeLibur,
 } from "../../lib/admin-lain";
-import { AKUN_DUMMY } from "../../lib/dummy";
 import {
   bacaPengaturanHonor,
   formatRp,
@@ -28,6 +27,8 @@ import {
 } from "../../lib/sesi";
 import NotifBell from "../../components/NotifBell";
 import ModeSwitch from "../../components/ModeSwitch";
+import AvatarAkun from "../../components/AvatarAkun";
+import { useProfilAkun } from "../../lib/profil-akun";
 import "./beranda-sesi.css";
 
 function CapIcon({ size = 30 }: { size?: number }) {
@@ -274,6 +275,7 @@ const menuCepat = [
 type JenisSheet = "selesai" | "tidak-selesai";
 
 export default function BerandaPage() {
+  const profil = useProfilAkun();
   const [siap, setSiap] = useState(false);
   const [sesi, setSesi] = useState<SesiPresensi | null>(null);
   const [libur, setLibur] = useState<PeriodeLibur | null>(null);
@@ -380,11 +382,22 @@ export default function BerandaPage() {
 
       <div className="b-content">
         <section className="b-greet-card">
-          <p className="b-date">Senin, 12 Mei 2025</p>
-          <h1 className="b-greeting">
-            Assalamualaikum, {AKUN_DUMMY.nama}
-          </h1>
-          <span className="b-pill">Matematika · SMP/SMA</span>
+          <div className="b-greet-top">
+            <AvatarAkun
+              foto={profil.foto}
+              inisial={profil.inisial}
+              nama={profil.nama}
+              kelasImg="b-greet-avatar-img"
+              kelasInisial="b-greet-avatar"
+            />
+            <div className="b-greet-text">
+              <p className="b-date">Senin, 12 Mei 2025</p>
+              <h1 className="b-greeting">
+                Assalamualaikum, {profil.nama}
+              </h1>
+              <span className="b-pill">Matematika · SMP/SMA</span>
+            </div>
+          </div>
         </section>
 
         {libur && (

@@ -38,6 +38,8 @@ import {
   type SesiPresensi,
 } from "../../lib/sesi";
 import KartuLokasi from "../../components/KartuLokasi";
+import AvatarAkun from "../../components/AvatarAkun";
+import { useProfilAkun } from "../../lib/profil-akun";
 import { kirimNotif } from "../../lib/notifikasi";
 import {
   bacaPengaturanHonor,
@@ -296,6 +298,7 @@ function labelTanggalDariYmd(ymd: string): string {
 
 export default function PiketPage() {
   const router = useRouter();
+  const profil = useProfilAkun();
   /* Guru pengganti pada semua record piket = akun yang sedang login. */
   const PENGGANTI = penggantiLogin();
   /* Tanggal piket TERKUNCI hari ini (WIB berjalan), sama seperti form
@@ -966,9 +969,15 @@ export default function PiketPage() {
         <section className="p-card">
           <span className="p-label">Guru Pengganti (Akun Anda)</span>
           <div className="k-person-field k-person-static">
-            <span className="k-avatar k-avatar-peach">{PENGGANTI.inisial}</span>
+            <AvatarAkun
+              foto={profil.foto}
+              inisial={profil.inisial}
+              nama={profil.nama}
+              kelasImg="k-avatar-img"
+              kelasInisial="k-avatar k-avatar-peach"
+            />
             <span className="k-person-text">
-              <strong>{PENGGANTI.nama}</strong>
+              <strong>{profil.nama}</strong>
               <span>Otomatis tercatat sebagai guru pengganti</span>
             </span>
           </div>
