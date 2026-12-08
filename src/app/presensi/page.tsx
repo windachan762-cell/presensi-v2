@@ -580,23 +580,40 @@ export default function PresensiPage() {
   const punyaSesi = (e: EntriJadwalGuru): boolean =>
     sesiHariIni.some((s) => s.jamMulai === e.jamMulai && s.mapel === e.mapel);
 
+  /* Catatan sesi guru ini untuk entri ini pada hari ini (bila ada). */
+  const sesiUntuk = (e: EntriJadwalGuru): SesiPresensi | undefined =>
+    sesiHariIni.find((s) => s.jamMulai === e.jamMulai && s.mapel === e.mapel);
+
   /* Status pintar satu entri dari jam WIB berjalan. "Tidak Mengajar"
-     mengalahkan status waktu lainnya. */
+     mengalahkan status waktu lainnya. Entri yang punya sesi TIDAK
+     otomatis "Selesai": sesi yang sudah berakhir (statusSesi record
+     bukan "berlangsung") memang selesai, tetapi sesi yang masih
+     berlangsung mengikuti jam — "Sekarang" selama jam mengajarnya
+     berjalan dan "Nanti" sebelum jam mulainya (data lama). */
   const statusEntri = (e: EntriJadwalGuru, menit: number | null): StatusJp => {
     if (entriTertutup(e)) return "tidak-mengajar";
-    if (punyaSesi(e)) return "selesai";
+    const sesi = sesiUntuk(e);
+    if (sesi && sesi.statusSesi !== "berlangsung") return "selesai";
     if (menit === null) return "nanti";
     const mulai = jamKeMenit(e.jamMulai);
     const selesai = jamKeMenit(jamSelesaiDari(e, menitPerJp));
     if (menit < mulai) return "nanti";
     if (menit < selesai) return "sekarang";
-    return punyaSesi(e) ? "selesai" : "tidak-masuk";
+    return sesi ? "selesai" : "tidak-masuk";
   };
 
+  /* Presensi HANYA bisa dikirim untuk entri yang sedang berlangsung
+     ("Sekarang"): entri "Nanti" yang belum mulai, entri lewat, entri
+     tertutup, dan entri yang sudah punya sesi semuanya tidak tersedia. */
   const entriTersedia = entriHariIni.filter(
-    (e) =>
-      !entriLewat(e, menitSekarang) && !entriTertutup(e) && !punyaSesi(e)
+    (e) => statusEntri(e, menitSekarang) === "sekarang" && !punyaSesi(e)
   );
+
+  /* Entri "Nanti" paling dekat — untuk keterangan kapan presensi
+     berikutnya bisa dikirim. */
+  const entriBelumMulai = entriHariIni
+    .filter((e) => statusEntri(e, menitSekarang) === "nanti")
+    .sort((a, b) => jamKeMenit(a.jamMulai) - jamKeMenit(b.jamMulai))[0];
   const semuaLewat =
     entriHariIni.length > 0 &&
     entriTersedia.length === 0 &&
@@ -612,8 +629,9 @@ export default function PresensiPage() {
     ? jamSelesaiDari(entriTerpilih, menitPerJp)
     : "";
 
-  /* Pilihan bawaan: entri TERSEDIA (belum lewat) yang jam mulainya
-     paling dekat dengan jam WIB sekarang. */
+  /* Pilihan bawaan: entri yang sedang berlangsung ("Sekarang") dan
+     belum punya sesi, yang jam mulainya paling dekat dengan jam WIB
+     sekarang. */
   useEffect(() => {
     if (!jadwalSaya || !hari) {
       setIdTerpilih(null);
@@ -623,7 +641,7 @@ export default function PresensiPage() {
     const tersedia = jadwalSaya
       .filter((e) => e.hari === hari)
       .filter(
-        (e) => !entriLewat(e, kini.menit) && !entriTertutup(e) && !punyaSesi(e)
+        (e) => statusEntri(e, kini.menit) === "sekarang" && !punyaSesi(e)
       );
     if (tersedia.length === 0) {
       setIdTerpilih(null);
@@ -666,8 +684,16 @@ export default function PresensiPage() {
 
   function kirim() {
     if (liburAktif || sesiAktif || !entriTerpilih) return;
-    /* Periksa ulang pengaman tepat saat kirim: entri yang baru saja
-       lewat tidak boleh terkirim sebagai presensi. */
+    /* Periksa ulang pengaman tepat saat kirim: presensi hanya sah
+       saat jam mengajar SEDANG berlangsung — entri yang belum mulai
+       ("Nanti") maupun yang baru saja lewat sama-sama ditolak, walau
+       statusnya berubah antara memilih dan menekan Kirim. */
+    if (sekarangWIB().menit < jamKeMenit(entriTerpilih.jamMulai)) {
+      setGalat(
+        `Presensi hanya bisa dikirim saat jam mengajar berlangsung (mulai ${entriTerpilih.jamMulai}).`
+      );
+      return;
+    }
     if (entriLewat(entriTerpilih, sekarangWIB().menit)) {
       setGalat("Jadwal ini sudah lewat dan ditandai Tidak Masuk.");
       return;
@@ -847,11 +873,17 @@ export default function PresensiPage() {
                       {entriHariIni.map((e) => {
                         const status = statusEntri(e, menitSekarang);
                         const sudah = punyaSesi(e);
-                        /* Nonaktif = sudah lewat jam selesai, tertutup
-                           (Tidak Mengajar), ATAU sudah punya sesi hari
-                           ini — presensi ganda untuk jadwal yang sama
-                           tidak bisa dipilih lagi. */
+                        /* Nonaktif = belum mulai ("Nanti" — presensi
+                           hanya saat jam mengajar berlangsung), sudah
+                           lewat jam selesai, tertutup (Tidak Mengajar),
+                           ATAU sudah punya sesi hari ini — presensi
+                           ganda untuk jadwal yang sama tidak bisa
+                           dipilih lagi. */
+                        const belumMulai =
+                          menitSekarang !== null &&
+                          menitSekarang < jamKeMenit(e.jamMulai);
                         const nonaktif =
+                          belumMulai ||
                           entriLewat(e, menitSekarang) ||
                           entriTertutup(e) ||
                           sudah;
@@ -903,6 +935,14 @@ export default function PresensiPage() {
                       <p className="ps-semua-lewat" role="note">
                         Semua jadwal mengajar hari ini ditandai Tidak
                         Mengajar (libur sekolah atau izin yang Di-ACC).
+                      </p>
+                    )}
+                    {entriBelumMulai && (
+                      <p className="ps-semua-lewat" role="note">
+                        Presensi untuk jadwal {entriBelumMulai.mapel}{" "}
+                        berikutnya dapat dikirim mulai pukul{" "}
+                        {entriBelumMulai.jamMulai} WIB — presensi hanya bisa
+                        dikirim saat jam mengajar sedang berlangsung.
                       </p>
                     )}
                   </div>
@@ -1144,8 +1184,9 @@ export default function PresensiPage() {
               )}
               <p className="ps-hint">
                 Status dihitung dari jam WIB berjalan dan diperbarui
-                otomatis. Jadwal yang ditandai Tidak Masuk atau Tidak
-                Mengajar tidak bisa dipakai presensi.
+                otomatis. Presensi hanya bisa dikirim untuk jadwal
+                berstatus Sekarang — jadwal Nanti, Tidak Masuk, atau
+                Tidak Mengajar tidak bisa dipakai presensi.
               </p>
             </div>
           </div>

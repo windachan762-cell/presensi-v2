@@ -383,12 +383,14 @@ export default function PiketPage() {
     [entriSemua, guru, namaHariIni]
   );
 
-  type StatusPiket = "bebas" | "saya" | "sendiri" | "lewat";
+  type StatusPiket = "bebas" | "saya" | "sendiri" | "lewat" | "nanti";
 
-  /* Anti-ganda berlapis:
+  /* Anti-ganda berlapis + jendela waktu:
      - "saya": entri sudah pernah SAYA klaim sebagai piket hari ini.
      - "sendiri": guru aslinya sudah presensi mengajar sendiri untuk
        sesi ini hari ini (cek store sesi terpusat) — tidak bebas lagi.
+     - "nanti": jam mulai sesi BELUM tiba menurut jam WIB berjalan —
+       piket hanya bisa diklaim saat jam sesi sedang berlangsung.
      - "lewat": jam selesai sesi sudah lewat menurut jam WIB berjalan
        (pengaman yang sama dengan form presensi) — ditandai Tidak Masuk. */
   function statusJadwal(e: EntriJadwalGuru): StatusPiket {
@@ -404,6 +406,9 @@ export default function PiketPage() {
         slugGuru(s.guruNama) === e.guruSlug
     );
     if (sudahSendiri) return "sendiri";
+    if (menitSekarang !== null && menitSekarang < jamKeMenit(e.jamMulai)) {
+      return "nanti";
+    }
     if (
       menitSekarang !== null &&
       menitSekarang >= jamKeMenit(jamSelesaiDari(e))
@@ -444,7 +449,16 @@ export default function PiketPage() {
     if (izin && klaimSaya.includes(kunciKlaimIzin(sesi.id, izin.mulai))) {
       return "saya";
     }
-    const selesai = pisahJam(sesi.jam).selesai;
+    const { mulai, selesai } = pisahJam(sesi.jam);
+    /* Jendela waktu yang sama dengan sesi jadwal: belum mulai =
+       "nanti" (tidak bisa diklaim), sudah lewat jam selesai = lewat. */
+    if (
+      menitSekarang !== null &&
+      mulai &&
+      menitSekarang < jamKeMenit(mulai)
+    ) {
+      return "nanti";
+    }
     if (
       menitSekarang !== null &&
       selesai &&
@@ -531,6 +545,22 @@ export default function PiketPage() {
       return;
     }
     if (izinTerpilih && izin) {
+      const jamIzin = pisahJam(izinTerpilih.jam);
+      /* Periksa ulang jendela waktu tepat saat kirim: sesi izin hanya
+         bisa diklaim saat jam sesinya SEDANG berlangsung. */
+      const menitKirimIzin = sekarangWIB().menit;
+      if (jamIzin.mulai && menitKirimIzin < jamKeMenit(jamIzin.mulai)) {
+        setError(
+          `Sesi piket hanya bisa dikirim saat jam sesi berlangsung (mulai ${jamIzin.mulai}).`
+        );
+        return;
+      }
+      if (jamIzin.selesai && menitKirimIzin >= jamKeMenit(jamIzin.selesai)) {
+        setError(
+          "Sesi ini sudah lewat jam selesainya dan ditandai Tidak Masuk."
+        );
+        return;
+      }
       const kunci = kunciKlaimIzin(izinTerpilih.id, izin.mulai);
       const klaimBaru = klaimSaya.includes(kunci)
         ? klaimSaya
@@ -544,7 +574,6 @@ export default function PiketPage() {
         alasan: alasan.trim(),
         pengganti: PENGGANTI.nama,
       });
-      const jamIzin = pisahJam(izinTerpilih.jam);
       const recordIzin = buatRecordPiket({
         mapel: izinTerpilih.mapel,
         jenjang: /^(X|XI|XII)\b/.test(izinTerpilih.kelas) ? "SMA" : "SMP",
@@ -562,8 +591,15 @@ export default function PiketPage() {
     }
     const entri = regulerTerpilih;
     if (!entri) return;
-    /* Periksa ulang pengaman tepat saat kirim: sesi yang jam selesainya
-       baru saja lewat tidak boleh terkirim sebagai piket. */
+    /* Periksa ulang pengaman tepat saat kirim: sesi hanya bisa
+       diklaim saat jam sesinya SEDANG berlangsung — yang belum mulai
+       maupun yang jam selesainya baru saja lewat sama-sama ditolak. */
+    if (sekarangWIB().menit < jamKeMenit(entri.jamMulai)) {
+      setError(
+        `Sesi piket hanya bisa dikirim saat jam sesi berlangsung (mulai ${entri.jamMulai}).`
+      );
+      return;
+    }
     if (sekarangWIB().menit >= jamKeMenit(jamSelesaiDari(entri))) {
       setError(
         "Sesi ini sudah lewat jam selesainya dan ditandai Tidak Masuk."
@@ -660,10 +696,12 @@ export default function PiketPage() {
                 alasan penggantian.
               </p>
               <p className="k-info-teks">
-                Sesi yang jam selesainya sudah lewat ditandai Tidak Masuk
-                dan tidak bisa diklaim. Honor piket dihitung dari JP sesi
-                yang Anda isi dan masuk rekap setelah diverifikasi Admin
-                Sekolah.
+                Sesi hanya bisa diklaim saat jam sesinya sedang
+                berlangsung: sesi yang belum mulai ditandai Nanti, dan
+                sesi yang jam selesainya sudah lewat ditandai Tidak Masuk
+                — keduanya tidak bisa diklaim. Honor piket dihitung dari
+                JP sesi yang Anda isi dan masuk rekap setelah
+                diverifikasi Admin Sekolah.
               </p>
             </div>
           </div>
@@ -874,6 +912,11 @@ export default function PiketPage() {
                           Sudah diisi guru yang bersangkutan
                         </span>
                       )}
+                      {status === "nanti" && (
+                        <span className="k-claimed-tag">
+                          Nanti — bisa diklaim mulai pukul {entri.jamMulai}
+                        </span>
+                      )}
                       {status === "lewat" && (
                         <span className="k-claimed-tag">Tidak Masuk</span>
                       )}
@@ -924,6 +967,12 @@ export default function PiketPage() {
                           {status === "saya" && (
                             <span className="k-claimed-tag">
                               Sudah Anda isi sebagai piket
+                            </span>
+                          )}
+                          {status === "nanti" && (
+                            <span className="k-claimed-tag">
+                              Nanti — bisa diklaim mulai pukul{" "}
+                              {pisahJam(sesi.jam).mulai}
                             </span>
                           )}
                           {status === "lewat" && (

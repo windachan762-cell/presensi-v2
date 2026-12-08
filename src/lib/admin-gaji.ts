@@ -1,5 +1,7 @@
 // Data & helper Penggajian Admin Presensi V2 (tahap frontend: data contoh + localStorage).
 
+import { periodeBerjalan, periodePertama } from "./periode";
+
 export interface GuruGaji {
   id: string;
   nama: string;
@@ -29,22 +31,84 @@ const KUNCI_MODE = "presensi-v2:mode-gajian";
 /** Id guru yang status awalnya sudah cair (bawaan sebelum ada simpanan). */
 export const ID_CAIR_AWAL: string[] = ["g4", "g5", "g6"];
 
-export function bacaIdCair(): string[] {
+/** Kunci periode yang sedang berjalan (jatuh ke periode pertama
+    sebelum domain gajian dimulai) — status cair diikat ke kunci ini. */
+function kunciPeriodeBerjalan(): string {
+  return (periodeBerjalan() ?? periodePertama()).kunci;
+}
+
+function saringId(hasil: unknown): string[] {
+  return Array.isArray(hasil)
+    ? hasil.filter((x): x is string => typeof x === "string")
+    : [];
+}
+
+/**
+ * Id guru yang sudah cair PADA PERIODE `kunciPeriode` (bawaan: periode
+ * berjalan). Format simpanan baru adalah peta { kunciPeriode: id[] } —
+ * status cair satu periode TIDAK mengunci periode lain: saat periode
+ * berganti, semua guru kembali bisa dicairkan untuk periode baru,
+ * sementara di dalam periode yang sama pencairan ganda tetap tertahan
+ * (id yang sama tidak pernah tercatat dua kali untuk satu periode).
+ * Format lama (daftar datar tanpa periode, dari versi sebelum status
+ * diikat periode) diperlakukan sebagai milik periode berjalan saat
+ * pertama dibaca, lalu bermigrasi ke format peta pada simpan pertama.
+ */
+export function bacaIdCair(
+  kunciPeriode: string = kunciPeriodeBerjalan(),
+): string[] {
   if (typeof window === "undefined") return [...ID_CAIR_AWAL];
   try {
     const mentah = window.localStorage.getItem(KUNCI_CAIR);
-    if (mentah === null) return [...ID_CAIR_AWAL];
+    if (mentah === null) {
+      // Benih awal hanya berlaku untuk periode berjalan saat ini.
+      return kunciPeriode === kunciPeriodeBerjalan()
+        ? [...ID_CAIR_AWAL]
+        : [];
+    }
     const hasil = JSON.parse(mentah) as unknown;
-    if (Array.isArray(hasil)) return hasil.filter((x): x is string => typeof x === "string");
+    if (Array.isArray(hasil)) {
+      // Format lama: milik periode berjalan, bukan semua periode.
+      return kunciPeriode === kunciPeriodeBerjalan() ? saringId(hasil) : [];
+    }
+    if (hasil && typeof hasil === "object") {
+      return saringId((hasil as Record<string, unknown>)[kunciPeriode]);
+    }
     return [...ID_CAIR_AWAL];
   } catch {
     return [...ID_CAIR_AWAL];
   }
 }
 
-export function simpanIdCair(ids: string[]) {
+export function simpanIdCair(
+  ids: string[],
+  kunciPeriode: string = kunciPeriodeBerjalan(),
+) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(KUNCI_CAIR, JSON.stringify(ids));
+  let peta: Record<string, string[]> = {};
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_CAIR);
+    if (mentah !== null) {
+      const hasil = JSON.parse(mentah) as unknown;
+      if (Array.isArray(hasil)) {
+        // Migrasi format lama: daftar datar menjadi milik periode berjalan.
+        peta = { [kunciPeriodeBerjalan()]: saringId(hasil) };
+      } else if (hasil && typeof hasil === "object") {
+        for (const [k, v] of Object.entries(hasil)) peta[k] = saringId(v);
+      }
+    } else {
+      // Belum ada simpanan: benih awal tercatat untuk periode berjalan.
+      peta = { [kunciPeriodeBerjalan()]: [...ID_CAIR_AWAL] };
+    }
+  } catch {
+    peta = {};
+  }
+  peta[kunciPeriode] = Array.from(new Set(ids));
+  try {
+    window.localStorage.setItem(KUNCI_CAIR, JSON.stringify(peta));
+  } catch {
+    /* penyimpanan tidak tersedia — abaikan */
+  }
 }
 
 /** Label mode penggajian dari simpanan Pengaturan admin. */

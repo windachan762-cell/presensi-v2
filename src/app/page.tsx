@@ -194,6 +194,12 @@ export default function HomePage() {
   const [lupaTerkirim, setLupaTerkirim] = useState(false);
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+  /* Batas tebakan kode verifikasi per putaran login: setelah habis,
+     langkah OTP dibatalkan dan user wajib memasukkan kata sandi lagi
+     (kode tidak bisa ditebak terus tanpa batas). */
+  const MAKS_PERCOBAAN_OTP = 5;
+  const [sisaPercobaanOtp, setSisaPercobaanOtp] =
+    useState(MAKS_PERCOBAAN_OTP);
   /* Kirim ulang kode (simulasi): sisa hitung mundur detik sebelum
      tombol aktif lagi + catatan bahwa kode baru sudah dikirim. */
   const [sisaKirimUlang, setSisaKirimUlang] = useState(0);
@@ -335,7 +341,26 @@ export default function HomePage() {
                   );
                   router.push(akunAktif.tujuan);
                 } else {
-                  setOtpError("Kode salah, coba lagi.");
+                  const sisa = sisaPercobaanOtp - 1;
+                  if (sisa <= 0) {
+                    /* Percobaan habis: batalkan putaran OTP ini. Kode
+                       hanya bisa diminta lagi lewat kata sandi. */
+                    setSisaPercobaanOtp(MAKS_PERCOBAAN_OTP);
+                    setOtp(["", "", "", "", "", ""]);
+                    setOtpError("");
+                    setPesanKirimUlang("");
+                    setSisaKirimUlang(0);
+                    setKataSandi("");
+                    setLoginError(
+                      "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
+                    );
+                    setStep("login");
+                  } else {
+                    setSisaPercobaanOtp(sisa);
+                    setOtpError(
+                      `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`
+                    );
+                  }
                 }
               }}
             >
@@ -461,6 +486,7 @@ export default function HomePage() {
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);
             setOtpError("");
+            setSisaPercobaanOtp(MAKS_PERCOBAAN_OTP);
             setStep("otp");
           } else {
             setLoginError("NIP/Email atau kata sandi salah.");

@@ -30,7 +30,7 @@ import {
   gabungGuru,
   type GuruAdmin,
 } from "../../../lib/admin-data";
-import { NAMA_BULAN_SINGKAT, hariIniWIB } from "../../../lib/periode";
+import { NAMA_BULAN_SINGKAT, hariIniWIB, ymdValid } from "../../../lib/periode";
 
 /* ---------- Pembantu ---------- */
 
@@ -241,8 +241,8 @@ export default function HonorPenyesuaianPage() {
         setPesanPenyesuaian({ jenis: "error", teks: `Baris ${no}: nominal wajib diisi dan lebih dari 0.` });
         return;
       }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.tanggal)) {
-        setPesanPenyesuaian({ jenis: "error", teks: `Baris ${no}: tanggal efektif wajib diisi.` });
+      if (!ymdValid(b.tanggal)) {
+        setPesanPenyesuaian({ jenis: "error", teks: `Baris ${no}: tanggal efektif wajib diisi dengan tanggal kalender yang sah.` });
         return;
       }
       let alasan = "";
