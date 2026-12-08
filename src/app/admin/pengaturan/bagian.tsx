@@ -13,6 +13,13 @@ import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif as kirimNotifInbox } from "../../../lib/notifikasi";
 import { AKUN_ADMIN, akunEfektif, cariAkun } from "../../../lib/dummy";
 import {
+  CATATAN_SUMBER_BATAS,
+  PAKET_TURSO,
+  formatAngkaRingkas,
+  formatUkuran,
+  type StatusTurso,
+} from "../../../lib/turso-paket";
+import {
   bacaGuruEdit,
   bacaGuruTambahan,
   bacaGuruTerhapus,
@@ -1725,5 +1732,330 @@ export function KartuCron() {
         pada tahap backend.
       </p>
     </section>
+  );
+}
+
+/* ---------- Kartu Database Turso (pemantau kuota khusus admin) ---------- */
+
+const KUNCI_PAKET_TURSO = "presensi-v2:paket-turso";
+const GB_BYTES = 1024 * 1024 * 1024;
+
+export function KartuDatabase() {
+  const [status, setStatus] = useState<StatusTurso | null>(null);
+  const [memuat, setMemuat] = useState(true);
+  const [gagalMuat, setGagalMuat] = useState(false);
+  const [diblokir, setDiblokir] = useState(false);
+  const [paketId, setPaketId] = useState("free");
+  const [kustomGb, setKustomGb] = useState("");
+  const [paketIdSimpan, setPaketIdSimpan] = useState("free");
+  const [kustomGbSimpan, setKustomGbSimpan] = useState("");
+  const [tandaDb, setTandaDb] = useState(false);
+
+  /* Gerbang peran (pola Atur Jadwal): sesi guru tidak boleh membuka halaman
+     ini; tanpa sesi diperlakukan pemilik seperti halaman admin lain. */
+  useEffect(() => {
+    try {
+      const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF);
+      if (mentah) {
+        const sesi = JSON.parse(mentah) as { peran?: string };
+        if (sesi.peran === "guru") setDiblokir(true);
+      }
+      const pilihan = window.localStorage.getItem(KUNCI_PAKET_TURSO);
+      if (pilihan) {
+        const p = JSON.parse(pilihan) as { paket?: string; kustomGb?: string };
+        if (p.paket) {
+          setPaketId(p.paket);
+          setPaketIdSimpan(p.paket);
+        }
+        if (typeof p.kustomGb === "string") {
+          setKustomGb(p.kustomGb);
+          setKustomGbSimpan(p.kustomGb);
+        }
+      }
+    } catch {
+      /* abaikan */
+    }
+  }, []);
+
+  async function periksa() {
+    setMemuat(true);
+    setGagalMuat(false);
+    try {
+      const r = await fetch("/api/turso-status", { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = (await r.json()) as StatusTurso;
+      setStatus(data);
+    } catch {
+      setGagalMuat(true);
+    } finally {
+      setMemuat(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!diblokir) void periksa();
+  }, [diblokir]);
+
+  function simpanPaket() {
+    try {
+      window.localStorage.setItem(
+        KUNCI_PAKET_TURSO,
+        JSON.stringify({ paket: paketId, kustomGb })
+      );
+    } catch {
+      /* abaikan */
+    }
+    setPaketIdSimpan(paketId);
+    setKustomGbSimpan(kustomGb);
+    tandaiTersimpan(setTandaDb);
+  }
+
+  if (diblokir) {
+    return (
+      <section className="a-card">
+        <h2 style={GAYA_JUDUL}>Khusus Admin Sekolah</h2>
+        <p className="l-catatan" style={{ marginTop: 12 }}>
+          Pemantau database hanya dapat diakses Admin Sekolah.
+        </p>
+      </section>
+    );
+  }
+
+  const paket = PAKET_TURSO.find((p) => p.id === paketId) ?? PAKET_TURSO[0];
+  const kustomBytes = (() => {
+    const gb = Number.parseFloat(kustomGb.replace(",", "."));
+    return Number.isFinite(gb) && gb > 0 ? Math.round(gb * GB_BYTES) : 0;
+  })();
+  const batasBytes = paketId === "kustom" ? kustomBytes : paket.penyimpananBytes;
+  const terpakai = status?.terhubung ? status.ukuranBytes ?? 0 : 0;
+  const persen = batasBytes > 0 ? Math.min(100, (terpakai / batasBytes) * 100) : 0;
+  const sisaBytes = batasBytes > 0 ? Math.max(0, batasBytes - terpakai) : 0;
+  const paketBerubah = paketId !== paketIdSimpan || kustomGb !== kustomGbSimpan;
+
+  return (
+    <>
+      <section className="a-card">
+        <h2 style={GAYA_JUDUL}>Status Koneksi</h2>
+        <div className="l-jarak-atas" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {memuat ? (
+            <span className="a-pill a-pill-abu">Memeriksa…</span>
+          ) : gagalMuat ? (
+            <span className="a-pill a-pill-pink">Gagal Memeriksa</span>
+          ) : status?.terhubung ? (
+            <span className="a-pill a-pill-mint">Terhubung</span>
+          ) : status?.belumDikonfigurasi ? (
+            <span className="a-pill a-pill-abu">Belum Terhubung</span>
+          ) : (
+            <span className="a-pill a-pill-pink">Tidak Terhubung</span>
+          )}
+        </div>
+
+        {memuat ? (
+          <p className="l-catatan" style={{ marginTop: 12 }}>
+            Memeriksa koneksi database…
+          </p>
+        ) : gagalMuat ? (
+          <p className="l-catatan" style={{ marginTop: 12 }}>
+            Pemeriksaan status gagal dimuat dari server. Coba lagi dengan tombol
+            Periksa Ulang di bawah.
+          </p>
+        ) : status ? (
+          <>
+            <div className="l-jarak-atas">
+              <div className="l-info-baris">
+                <span>Nama Database</span>
+                <span className="l-info-angka">{status.namaDatabase ?? "—"}</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Wilayah</span>
+                <span className="l-info-angka">{status.wilayah ?? "—"}</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Host</span>
+                <span style={{ fontWeight: 600, color: "#0b5345", wordBreak: "break-all", textAlign: "right" }}>
+                  {status.host ?? "—"}
+                </span>
+              </div>
+              <div className="l-info-baris">
+                <span>Versi Skema</span>
+                <span className="l-info-angka">{status.versiSkema ?? "—"}</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Terakhir Diperiksa</span>
+                <span className="l-info-angka">{formatWaktu(status.diperiksaPada)}</span>
+              </div>
+            </div>
+            {status.pesan && (
+              <div className="a-error l-jarak-atas" role="alert">
+                {status.pesan}
+              </div>
+            )}
+          </>
+        ) : null}
+
+        <div className="l-aksi-row">
+          <button type="button" className="a-btn a-btn-outline" onClick={() => void periksa()} disabled={memuat}>
+            <RefreshIcon />
+            Periksa Ulang
+          </button>
+        </div>
+      </section>
+
+      <section className="a-card" style={{ marginTop: 16 }}>
+        <h2 style={GAYA_JUDUL}>Kuota &amp; Pemakaian</h2>
+
+        <label className="a-label" htmlFor="paket-turso">
+          Paket Turso Akun Ini
+        </label>
+        <select
+          id="paket-turso"
+          className="a-input"
+          value={paketId}
+          onChange={(e) => setPaketId(e.target.value)}
+        >
+          {PAKET_TURSO.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nama} — penyimpanan {formatUkuran(p.penyimpananBytes)}
+            </option>
+          ))}
+          <option value="kustom">Kustom — isi batas sendiri</option>
+        </select>
+        {paketId === "kustom" && (
+          <>
+            <label className="a-label" htmlFor="batas-kustom-gb">
+              Batas Penyimpanan (GB)
+            </label>
+            <input
+              id="batas-kustom-gb"
+              type="number"
+              min="0"
+              step="0.5"
+              className="a-input"
+              value={kustomGb}
+              onChange={(e) => setKustomGb(e.target.value)}
+              placeholder="mis. 5"
+            />
+          </>
+        )}
+        <div className="l-aksi-row">
+          <button
+            type="button"
+            className="a-btn a-btn-hijau"
+            onClick={simpanPaket}
+            disabled={!paketBerubah}
+          >
+            Simpan
+          </button>
+          {tandaDb && (
+            <span className="a-pill a-pill-mint" role="status">
+              Tersimpan
+            </span>
+          )}
+        </div>
+
+        {status?.terhubung ? (
+          <>
+            <div className="l-jarak-atas">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+                <span style={{ fontWeight: 600, color: "#14201c" }}>Ukuran Database Terpakai</span>
+                <span style={{ fontWeight: 800, color: "#0b5345", fontSize: "clamp(18px,5vw,22px)" }}>
+                  {formatUkuran(terpakai)}
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(persen)}
+                aria-label="Pemakaian penyimpanan database"
+                style={{ height: 10, borderRadius: 999, background: "#e3ebe7", overflow: "hidden", marginTop: 8 }}
+              >
+                <div
+                  style={{
+                    height: "100%",
+                    width: `${persen}%`,
+                    background: persen >= 90 ? "#c0392b" : persen >= 70 ? "#d97706" : "#0e7a5f",
+                    borderRadius: 999,
+                    transition: "width .3s ease",
+                  }}
+                />
+              </div>
+              <p className="l-catatan" style={{ marginTop: 8 }}>
+                {persen.toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari batas{" "}
+                {batasBytes > 0 ? formatUkuran(batasBytes) : "—"}
+                {paketId === "kustom" ? " (batas kustom admin)" : ` (paket ${paket.nama})`}.
+              </p>
+            </div>
+            <div className="l-jarak-atas">
+              <div className="l-info-baris">
+                <span>Sisa Penyimpanan</span>
+                <span className="l-info-angka">{batasBytes > 0 ? formatUkuran(sisaBytes) : "—"}</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Jatah Baris Dibaca / Bulan (paket)</span>
+                <span className="l-info-angka">
+                  {paketId === "kustom" ? "—" : formatAngkaRingkas(paket.barisDibaca)}
+                </span>
+              </div>
+              <div className="l-info-baris">
+                <span>Jatah Baris Ditulis / Bulan (paket)</span>
+                <span className="l-info-angka">
+                  {paketId === "kustom" ? "—" : formatAngkaRingkas(paket.barisDitulis)}
+                </span>
+              </div>
+              <div className="l-info-baris">
+                <span>Baris Dibaca / Ditulis Periode Ini</span>
+                <span className="l-info-angka">Belum tersedia</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Periode Berjalan</span>
+                <span className="l-info-angka">{status.periode.label}</span>
+              </div>
+              <div className="l-info-baris">
+                <span>Perkiraan Reset Kuota</span>
+                <span className="l-info-angka">{status.periode.perkiraanReset}</span>
+              </div>
+            </div>
+            <p className="l-catatan">
+              Tanggal reset adalah perkiraan awal bulan berikutnya sesuai siklus bulanan
+              Turso — tanggal pasti mengikuti siklus tagihan akun dan belum bisa dipastikan
+              dari sini. {CATATAN_SUMBER_BATAS}
+            </p>
+
+            <h3 style={{ ...GAYA_JUDUL, fontSize: "clamp(14px,4vw,16px)", marginTop: 20 }}>
+              Isi Database per Tabel
+            </h3>
+            <div className="l-jarak-atas">
+              {(status.tabel ?? []).map((t) => (
+                <div className="l-info-baris" key={t.nama}>
+                  <span>{t.nama}</span>
+                  <span className="l-info-angka">
+                    {t.baris.toLocaleString("id-ID")} baris
+                  </span>
+                </div>
+              ))}
+              <div className="l-info-baris">
+                <span>Total Semua Tabel</span>
+                <span className="l-info-angka">
+                  {(status.totalBaris ?? 0).toLocaleString("id-ID")} baris
+                </span>
+              </div>
+            </div>
+            <p className="l-catatan">
+              Ukuran &amp; jumlah baris dibaca langsung dari database lewat SQL. Data
+              aplikasi Presensi V2 saat ini masih tersimpan di perangkat (localStorage);
+              tabel-tabel di atas adalah skema awal tahap 1 menuju production dan akan
+              terisi saat migrasi data dijalankan.
+            </p>
+          </>
+        ) : (
+          !memuat && (
+            <p className="l-catatan" style={{ marginTop: 12 }}>
+              Kuota &amp; pemakaian tampil setelah koneksi database berhasil diperiksa.
+            </p>
+          )
+        )}
+      </section>
+    </>
   );
 }
