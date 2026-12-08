@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
+import { AKUN_DUMMY } from "../../../lib/dummy";
 import {
   KUNCI_FOTO_PROFIL,
   bacaFotoProfil,
@@ -218,10 +219,10 @@ export default function InformasiPage() {
             >
               {foto ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img className="s-foto" src={foto} alt="Foto profil Ahmad Fauzi" />
+                <img className="s-foto" src={foto} alt={`Foto profil ${AKUN_DUMMY.nama}`} />
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img className="s-foto" src="/foto-profil.jpg" alt="Foto profil Ahmad Fauzi" />
+                <img className="s-foto" src="/foto-profil.jpg" alt={`Foto profil ${AKUN_DUMMY.nama}`} />
               )}
               <span className="s-foto-lencana">
                 <CameraIcon />
@@ -236,13 +237,13 @@ export default function InformasiPage() {
             />
           </div>
           <div className="s-profile-text">
-            <h1 className="s-profile-name">Ahmad Fauzi, S.Pd.</h1>
+            <h1 className="s-profile-name">{AKUN_DUMMY.nama}</h1>
             <p className="s-profile-email">
               <IdBadgeIcon />
               <span>
                 Email / ID Guru:
                 <br />
-                ahmad.fauzi@iqomaturrisalah.sch.id
+                {AKUN_DUMMY.email}
               </span>
             </p>
             <span className="s-pill-peach">
@@ -267,7 +268,7 @@ export default function InformasiPage() {
             </span>
             <div className="s-data-text">
               <p className="s-data-label">Nama Lengkap</p>
-              <p className="s-data-value">Ahmad Fauzi, S.Pd.</p>
+              <p className="s-data-value">{AKUN_DUMMY.nama}</p>
             </div>
           </div>
 
@@ -283,7 +284,7 @@ export default function InformasiPage() {
                   Diatur Admin
                 </span>
               </p>
-              <p className="s-data-value">ahmad.fauzi@iqomaturrisalah.sch.id</p>
+              <p className="s-data-value">{AKUN_DUMMY.email}</p>
               <p className="s-data-note">
                 Email diatur dan dikelola oleh Admin Sekolah.
               </p>

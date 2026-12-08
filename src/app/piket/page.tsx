@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   GURU_PIKET,
-  PENGGANTI,
+  penggantiLogin,
   bacaKlaim,
   daftarGuruPiket,
   kunciSesi,
@@ -22,7 +22,7 @@ import {
 import { sekarangWIB } from "../../lib/sesi";
 import { NAMA_BULAN } from "../../lib/periode";
 import {
-  GURU_IZIN_ID,
+  guruIzinId,
   bacaIzin,
   kunciKlaimIzin,
   parseTanggalId,
@@ -296,6 +296,8 @@ function labelTanggalDariYmd(ymd: string): string {
 
 export default function PiketPage() {
   const router = useRouter();
+  /* Guru pengganti pada semua record piket = akun yang sedang login. */
+  const PENGGANTI = penggantiLogin();
   /* Tanggal piket TERKUNCI hari ini (WIB berjalan), sama seperti form
      presensi mengajar — tidak bisa melompat ke tanggal lain. */
   const [tanggalYmd, setTanggalYmd] = useState("");
@@ -427,7 +429,7 @@ export default function PiketPage() {
     const tgl = new Date(ty, (tm ?? 1) - 1, td ?? 1);
     return tgl.getTime() >= mulai.getTime() && tgl.getTime() <= selesai.getTime();
   })();
-  const tampilIzin = izinBerlakuHariIni && guruId === GURU_IZIN_ID;
+  const tampilIzin = izinBerlakuHariIni && guruId === guruIzinId();
   const sesiIzin: SesiIzin[] =
     tampilIzin && izin
       ? izin.sesiIds

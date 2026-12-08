@@ -1,10 +1,13 @@
 /* Data contoh terstruktur untuk Pengajuan Izin / Absen (tahap frontend).
    Pengajuan yang dikirim disimpan di localStorage perangkat ini, lalu
    dibaca halaman lain yang terkait:
-   - /piket: sesi izin Ahmad Fauzi masuk daftar pilihan jadwal piket
+   - /piket: sesi izin guru yang login masuk daftar pilihan jadwal piket
      (tunduk pada aturan anti-double klaim yang sama).
    - /riwayat: kartu izin tampil paling atas selama statusnya menunggu.
    Nanti diganti data + alur persetujuan dari backend asli. */
+
+import { profilGuruLogin } from "./dummy";
+import { slugGuru } from "./jadwal-guru";
 
 export interface SesiIzin {
   id: string;
@@ -14,9 +17,8 @@ export interface SesiIzin {
   jam: string;
 }
 
-/* Jadwal mengajar Ahmad Fauzi, S.Pd. pada tanggal contoh (sama dengan
-   desain halaman Informasi Pribadi & Mapel). Id stabil dipakai sebagai
-   kunci klaim piket. */
+/* Jadwal mengajar guru yang login pada tanggal contoh (mapel mengikuti
+   akun guru). Id stabil dipakai sebagai kunci klaim piket. */
 export const SESI_IZIN: SesiIzin[] = [
   {
     id: "izin-xipa1",
@@ -57,8 +59,15 @@ export const KATEGORI_IZIN: string[] = [
   "Lainnya",
 ];
 
-export const GURU_IZIN = "Ahmad Fauzi, S.Pd.";
-export const GURU_IZIN_ID = "ahmad-fauzi";
+/** Nama guru pemilik pengajuan izin = akun yang sedang login. */
+export function guruIzinNama(): string {
+  return profilGuruLogin().nama;
+}
+
+/** Id (slug) guru pemilik pengajuan izin, untuk pencocokan di /piket. */
+export function guruIzinId(): string {
+  return slugGuru(guruIzinNama());
+}
 
 export type ModeIzin = "hari" | "jp";
 

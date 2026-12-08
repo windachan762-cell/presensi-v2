@@ -111,3 +111,39 @@ export function cocokkanLogin(
   if (!akun || akun.kataSandi !== sandi) return undefined;
   return akun;
 }
+
+/* ---------- Profil tunggal akun yang sedang login ---------- */
+// SEMUA tampilan & record yang mewakili "saya / pengguna ini" WAJIB
+// mengambil identitas dari sini — jangan mengetik nama pribadi di
+// halaman. Sumbernya: sesi tersimpan ("presensi-v2:akun-aktif",
+// kunci yang sama dengan lib/sesi-login.ts) dicocokkan ke akunEfektif.
+
+const KUNCI_AKUN_AKTIF_PROFIL = "presensi-v2:akun-aktif";
+
+/** Akun efektif milik sesi yang sedang login; null bila tak ada sesi. */
+export function akunLoginAktif(): AkunDummy | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF_PROFIL);
+    if (!mentah) return null;
+    const sesi = JSON.parse(mentah) as { email?: string };
+    if (!sesi.email?.trim()) return null;
+    return cariAkun(sesi.email) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Profil guru yang sedang login (bawaan: akun guru dummy). */
+export function profilGuruLogin(): AkunDummy {
+  const akun = akunLoginAktif();
+  if (akun && akun.peran === "guru") return akun;
+  return { ...AKUN_DUMMY, emailAsli: AKUN_DUMMY.email };
+}
+
+/** Profil admin/pemilik yang sedang login (bawaan: akun pemilik). */
+export function profilAdminLogin(): AkunDummy {
+  const akun = akunLoginAktif();
+  if (akun && akun.peran !== "guru") return akun;
+  return { ...AKUN_ADMIN, emailAsli: AKUN_ADMIN.email };
+}

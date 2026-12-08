@@ -6,6 +6,7 @@ import {
   inisialDariNama,
 } from "./admin-data";
 import { bacaJadwalGuru, slugGuru } from "./jadwal-guru";
+import { profilGuruLogin } from "./dummy";
 
 /* Data contoh terstruktur untuk Form Piket (tahap frontend).
    Logika pintar tahap ini berjalan di perangkat (localStorage):
@@ -106,11 +107,12 @@ export const TANGGAL_PIKET: string[] = [
   "Rabu, 14 Mei 2026",
 ];
 
-/* Guru pengganti = akun yang sedang login (statis di tahap ini). */
-export const PENGGANTI = {
-  nama: "Ustadzah Siti Aminah, S.Pd.",
-  inisial: "SA",
-};
+/* Guru pengganti = akun yang sedang login (sumber tunggal: profil
+   akun login di lib/dummy). */
+export function penggantiLogin(): { nama: string; inisial: string } {
+  const nama = profilGuruLogin().nama;
+  return { nama, inisial: inisialDariNama(nama) };
+}
 
 export function kunciJadwal(guruId: string, tanggal: string): string {
   return `${guruId}|${tanggal}`;

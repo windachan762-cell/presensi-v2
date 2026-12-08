@@ -194,6 +194,7 @@ interface ItemMenu {
 export default function PengaturanAdminPage() {
   const router = useRouter();
   const [email, setEmail] = useState<string>(AKUN_ADMIN.email);
+  const [nama, setNama] = useState<string>(AKUN_ADMIN.nama);
   const [peran, setPeran] = useState<string>("pemilik");
   const [logo, setLogo] = useState<string | null>(null);
   const [subMode, setSubMode] = useState("Per 2 Minggu");
@@ -205,9 +206,10 @@ export default function PengaturanAdminPage() {
     try {
       const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF);
       if (mentah) {
-        const sesi = JSON.parse(mentah) as { email?: string; peran?: string };
+        const sesi = JSON.parse(mentah) as { email?: string; peran?: string; nama?: string };
         if (sesi.email?.trim()) setEmail(sesi.email);
         if (sesi.peran?.trim()) setPeran(sesi.peran);
+        if (sesi.nama?.trim()) setNama(sesi.nama);
       }
       setLogo(window.localStorage.getItem(KUNCI_LOGO));
       const m = window.localStorage.getItem(KUNCI_MODE);
@@ -303,7 +305,7 @@ export default function PengaturanAdminPage() {
             </span>
           )}
           <div className="s-profile-text">
-            <h1 className="s-profile-name">Admin Sekolah</h1>
+            <h1 className="s-profile-name">{nama}</h1>
             <p className="s-profile-nip">{email}</p>
             <span className={"a-pill l-pil-ikon " + (pemilik ? "a-pill-peach" : "a-pill-mint")}>
               <ShieldIcon />

@@ -10,6 +10,7 @@
  */
 
 import { bacaSesi, type SesiPresensi } from "./sesi";
+import { AKUN_DUMMY } from "./dummy";
 import { hariIniWIB, NAMA_BULAN_SINGKAT } from "./periode";
 
 /* ---------- Data contoh tampilan (benih) ---------- */
@@ -19,7 +20,7 @@ import { hariIniWIB, NAMA_BULAN_SINGKAT } from "./periode";
 export const SESI_CONTOH: SesiPresensi[] = [
   {
     id: "contoh-acc",
-    guruNama: "Nabila Windasari, S.Pd.",
+    guruNama: AKUN_DUMMY.nama,
     jenis: "mengajar",
     mapel: "Matematika",
     jenjang: "SMP",
@@ -61,7 +62,7 @@ export const SESI_CONTOH: SesiPresensi[] = [
   },
   {
     id: "contoh-tolak",
-    guruNama: "Nabila Windasari, S.Pd.",
+    guruNama: AKUN_DUMMY.nama,
     jenis: "mengajar",
     mapel: "Matematika",
     jenjang: "SMP",

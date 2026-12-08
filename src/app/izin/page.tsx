@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  GURU_IZIN,
+  guruIzinNama,
   KATEGORI_IZIN,
   SESI_IZIN,
   TANGGAL_IZIN,
@@ -255,14 +255,14 @@ export default function IzinPage() {
       kategori,
       alasan: alasan.trim(),
       buktiNama: bukti?.nama ?? null,
-      guru: GURU_IZIN,
+      guru: guruIzinNama(),
       status: "Menunggu",
     };
     simpanIzin(data);
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "izin",
-      `Pengajuan izin baru — ${GURU_IZIN}`,
+      `Pengajuan izin baru — ${guruIzinNama()}`,
       `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""} · ${data.alasan}`
     );
     setTersimpan(data);
