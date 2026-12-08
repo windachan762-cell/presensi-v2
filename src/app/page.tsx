@@ -19,6 +19,13 @@ import {
 } from "../lib/sesi-login";
 import LoadingScreen from "../components/LoadingScreen";
 import { bacaStatus2FA } from "../lib/pengaturan";
+import {
+  MAKS_PERCOBAAN_VERIFIKASI,
+  bacaCatatanKodePemulihan,
+  pakaiKodePemulihan,
+  sisaKodePemulihan,
+  sisaSetelahGagal,
+} from "../lib/kode-pemulihan";
 
 function GraduationCapIcon() {
   return (
@@ -195,11 +202,11 @@ export default function HomePage() {
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   /* Batas tebakan kode verifikasi per putaran login: setelah habis,
-     langkah OTP dibatalkan dan user wajib memasukkan kata sandi lagi
-     (kode tidak bisa ditebak terus tanpa batas). */
-  const MAKS_PERCOBAAN_OTP = 5;
+     langkah verifikasi dibatalkan dan user wajib memasukkan kata
+     sandi lagi (kode tidak bisa ditebak terus tanpa batas). Batas
+     ini dipakai bersama oleh kode autentikator dan kode pemulihan. */
   const [sisaPercobaanOtp, setSisaPercobaanOtp] =
-    useState(MAKS_PERCOBAAN_OTP);
+    useState(MAKS_PERCOBAAN_VERIFIKASI);
   /* Kirim ulang kode (simulasi): sisa hitung mundur detik sebelum
      tombol aktif lagi + catatan bahwa kode baru sudah dikirim. */
   const [sisaKirimUlang, setSisaKirimUlang] = useState(0);
@@ -237,6 +244,15 @@ export default function HomePage() {
     peran: AKUN_DUMMY.peran,
     nama: AKUN_DUMMY.nama,
   });
+  // Mode langkah verifikasi: kode autentikator (6 kotak OTP) atau
+  // kode pemulihan (satu isian — kode cadangan dari Pengaturan).
+  const [modeVerifikasi, setModeVerifikasi] = useState<
+    "autentikator" | "pemulihan"
+  >("autentikator");
+  const [kodePemulihan, setKodePemulihan] = useState("");
+  const [statusPemulihan, setStatusPemulihan] = useState<
+    "ada" | "belum-ada" | "habis"
+  >("ada");
 
   // Saat halaman dibuka: sesi yang masih sah langsung masuk tanpa
   // mengisi kata sandi lagi; sesi berakhir dibersihkan + diberi catatan.
@@ -305,6 +321,66 @@ export default function HomePage() {
     otpRefs.current[Math.min(5, text.length)]?.focus();
   };
 
+  // Buat sesi resmi: menulis kunci akun-aktif (persis seperti
+  // sebelumnya) + pendamping sesi, registri satu perangkat, penanda
+  // tab, dan riwayat masuk.
+  function berhasilMasuk() {
+    mulaiSesiLogin(
+      {
+        email: akunAktif.email,
+        peran: akunAktif.peran,
+        nama: akunAktif.nama,
+      },
+      ingatSaya,
+    );
+    router.push(akunAktif.tujuan);
+  }
+
+  /* Satu kegagalan verifikasi — berlaku sama untuk kode autentikator
+     dan kode pemulihan karena penghitung putarannya dipakai bersama.
+     Bila sisa habis, putaran dibatalkan: user wajib memasukkan kata
+     sandi lagi untuk meminta kode baru. */
+  function gagalVerifikasi(pesanSalah: (sisa: number) => string) {
+    const { sisa, putaranHabis } = sisaSetelahGagal(sisaPercobaanOtp);
+    if (putaranHabis) {
+      setSisaPercobaanOtp(MAKS_PERCOBAAN_VERIFIKASI);
+      setOtp(["", "", "", "", "", ""]);
+      setKodePemulihan("");
+      setModeVerifikasi("autentikator");
+      setOtpError("");
+      setPesanKirimUlang("");
+      setSisaKirimUlang(0);
+      setKataSandi("");
+      setLoginError(
+        "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
+      );
+      setStep("login");
+    } else {
+      setSisaPercobaanOtp(sisa);
+      setOtpError(pesanSalah(sisa));
+    }
+  }
+
+  function masukModePemulihan() {
+    const catatan = bacaCatatanKodePemulihan(akunAktif.email);
+    setStatusPemulihan(
+      !catatan
+        ? "belum-ada"
+        : sisaKodePemulihan(catatan) === 0
+          ? "habis"
+          : "ada",
+    );
+    setOtpError("");
+    setPesanKirimUlang("");
+    setModeVerifikasi("pemulihan");
+  }
+
+  function kembaliModeAutentikator() {
+    setOtpError("");
+    setKodePemulihan("");
+    setModeVerifikasi("autentikator");
+  }
+
   if (memeriksa) {
     return (
       <main>
@@ -320,97 +396,166 @@ export default function HomePage() {
           <div className="otp-card">
             <h1 className="otp-title">Verifikasi Dua Langkah</h1>
             <p className="otp-desc">
-              Masukkan 6 digit kode dari aplikasi autentikator atau email Anda
-              ({akunAktif.email})
+              Masukkan 6 digit kode dari aplikasi autentikator, atau gunakan
+              kode pemulihan Anda.
             </p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (modeVerifikasi === "pemulihan") {
+                  const hasil = pakaiKodePemulihan(
+                    akunAktif.email,
+                    kodePemulihan,
+                  );
+                  if (hasil.ok) {
+                    setOtpError("");
+                    // Beri tahu akunnya sendiri: satu kode pemulihan
+                    // baru saja terpakai untuk masuk + sisa kodenya.
+                    kirimNotif(
+                      { tipe: "nama", nama: akunAktif.nama },
+                      "sandi",
+                      "Kode Pemulihan Dipakai",
+                      `Satu kode pemulihan baru saja dipakai untuk masuk. Sisa kode pemulihan Anda: ${hasil.sisa}. Buat ulang bila hampir habis.`,
+                    );
+                    berhasilMasuk();
+                  } else if (hasil.alasan === "salah") {
+                    gagalVerifikasi(
+                      (sisa) =>
+                        `Kode pemulihan salah, coba lagi. Sisa percobaan: ${sisa}.`,
+                    );
+                  } else {
+                    // Keadaan catatan berubah sejak mode dibuka (belum
+                    // ada / sudah habis) — segarkan pesan penjelasnya.
+                    setStatusPemulihan(
+                      hasil.alasan === "habis" ? "habis" : "belum-ada",
+                    );
+                    setOtpError("");
+                  }
+                  return;
+                }
                 if (otp.join("") === akunAktif.kodeOtp) {
                   setOtpError("");
-                  // Buat sesi resmi: menulis kunci akun-aktif (persis
-                  // seperti sebelumnya) + pendamping sesi, registri
-                  // satu perangkat, penanda tab, dan riwayat masuk.
-                  mulaiSesiLogin(
-                    {
-                      email: akunAktif.email,
-                      peran: akunAktif.peran,
-                      nama: akunAktif.nama,
-                    },
-                    ingatSaya,
-                  );
-                  router.push(akunAktif.tujuan);
+                  berhasilMasuk();
                 } else {
-                  const sisa = sisaPercobaanOtp - 1;
-                  if (sisa <= 0) {
-                    /* Percobaan habis: batalkan putaran OTP ini. Kode
-                       hanya bisa diminta lagi lewat kata sandi. */
-                    setSisaPercobaanOtp(MAKS_PERCOBAAN_OTP);
-                    setOtp(["", "", "", "", "", ""]);
-                    setOtpError("");
-                    setPesanKirimUlang("");
-                    setSisaKirimUlang(0);
-                    setKataSandi("");
-                    setLoginError(
-                      "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
-                    );
-                    setStep("login");
-                  } else {
-                    setSisaPercobaanOtp(sisa);
-                    setOtpError(
-                      `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`
-                    );
-                  }
+                  gagalVerifikasi(
+                    (sisa) => `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`,
+                  );
                 }
               }}
             >
-              <div className="otp-row">
-                {otp.map((digit, i) => (
-                  <input
-                    key={i}
-                    ref={(el) => {
-                      otpRefs.current[i] = el;
-                    }}
-                    className="otp-box"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete={i === 0 ? "one-time-code" : "off"}
-                    maxLength={1}
-                    value={digit}
-                    autoFocus={i === 0}
-                    onChange={(e) => handleOtpChange(i, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                    onPaste={handleOtpPaste}
-                    aria-label={`Digit kode ${i + 1}`}
-                  />
-                ))}
-              </div>
-              {otpError && (
-                <p className="form-error" role="alert">
-                  {otpError}
-                </p>
+              {modeVerifikasi === "autentikator" ? (
+                <>
+                  <div className="otp-row">
+                    {otp.map((digit, i) => (
+                      <input
+                        key={i}
+                        ref={(el) => {
+                          otpRefs.current[i] = el;
+                        }}
+                        className="otp-box"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete={i === 0 ? "one-time-code" : "off"}
+                        maxLength={1}
+                        value={digit}
+                        autoFocus={i === 0}
+                        onChange={(e) => handleOtpChange(i, e.target.value)}
+                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                        onPaste={handleOtpPaste}
+                        aria-label={`Digit kode ${i + 1}`}
+                      />
+                    ))}
+                  </div>
+                  {otpError && (
+                    <p className="form-error" role="alert">
+                      {otpError}
+                    </p>
+                  )}
+                  <div className="otp-help-row">
+                    <span className="otp-help-text">Tidak menerima kode?</span>
+                    <button
+                      type="button"
+                      className="resend-link"
+                      onClick={kirimUlangKode}
+                      disabled={sisaKirimUlang > 0}
+                    >
+                      {sisaKirimUlang > 0
+                        ? `Kirim Ulang (${sisaKirimUlang})`
+                        : "Kirim Ulang Kode"}
+                    </button>
+                  </div>
+                  {pesanKirimUlang && !otpError && (
+                    <p className="otp-help-text" role="status">
+                      {pesanKirimUlang}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {statusPemulihan === "ada" ? (
+                    <div className="pemulihan-field">
+                      <label className="field-label" htmlFor="kode-pemulihan">
+                        Kode Pemulihan
+                      </label>
+                      <input
+                        id="kode-pemulihan"
+                        className="pemulihan-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="Contoh: 8492-1042"
+                        value={kodePemulihan}
+                        autoFocus
+                        onChange={(e) => {
+                          setKodePemulihan(e.target.value);
+                          setOtpError("");
+                        }}
+                      />
+                      <p className="otp-help-text pemulihan-petunjuk">
+                        Masukkan salah satu kode pemulihan (kode cadangan)
+                        yang Anda simpan. Setiap kode hanya dapat dipakai
+                        satu kali.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="pemulihan-info" role="status">
+                      {statusPemulihan === "belum-ada"
+                        ? "Akun ini belum memiliki kode pemulihan. Masuk dengan kode autentikator, lalu buat kode pemulihan di Pengaturan → Kode Cadangan."
+                        : "Semua kode pemulihan Anda sudah terpakai. Masuk dengan kode autentikator, lalu buat ulang kode pemulihan di Pengaturan → Kode Cadangan."}
+                    </p>
+                  )}
+                  {otpError && (
+                    <p className="form-error" role="alert">
+                      {otpError}
+                    </p>
+                  )}
+                </>
               )}
-              <div className="otp-help-row">
-                <span className="otp-help-text">Tidak menerima kode?</span>
-                <button
-                  type="button"
-                  className="resend-link"
-                  onClick={kirimUlangKode}
-                  disabled={sisaKirimUlang > 0}
-                >
-                  {sisaKirimUlang > 0
-                    ? `Kirim Ulang (${sisaKirimUlang})`
-                    : "Kirim Ulang Kode"}
+              {(modeVerifikasi === "autentikator" ||
+                statusPemulihan === "ada") && (
+                <button type="submit" className="verify-btn">
+                  Verifikasi &amp; Masuk →
                 </button>
-              </div>
-              {pesanKirimUlang && !otpError && (
-                <p className="otp-help-text" role="status">
-                  {pesanKirimUlang}
-                </p>
               )}
-              <button type="submit" className="verify-btn">
-                Verifikasi &amp; Masuk →
-              </button>
+              <div className="otp-mode-row">
+                {modeVerifikasi === "autentikator" ? (
+                  <button
+                    type="button"
+                    className="resend-link"
+                    onClick={masukModePemulihan}
+                  >
+                    Gunakan Kode Pemulihan
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="resend-link"
+                    onClick={kembaliModeAutentikator}
+                  >
+                    Gunakan Kode Autentikator
+                  </button>
+                )}
+              </div>
             </form>
           </div>
           <button
@@ -420,6 +565,8 @@ export default function HomePage() {
               setOtpError("");
               setPesanKirimUlang("");
               setSisaKirimUlang(0);
+              setModeVerifikasi("autentikator");
+              setKodePemulihan("");
               setStep("login");
             }}
           >
@@ -486,7 +633,9 @@ export default function HomePage() {
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);
             setOtpError("");
-            setSisaPercobaanOtp(MAKS_PERCOBAAN_OTP);
+            setSisaPercobaanOtp(MAKS_PERCOBAAN_VERIFIKASI);
+            setModeVerifikasi("autentikator");
+            setKodePemulihan("");
             setStep("otp");
           } else {
             setLoginError("NIP/Email atau kata sandi salah.");

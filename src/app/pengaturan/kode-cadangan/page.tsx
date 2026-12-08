@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
+import { buatKodeCadanganBaru } from "../../../lib/pengaturan";
+import { profilGuruLogin } from "../../../lib/dummy";
 import {
-  KODE_CADANGAN_BAWAAN,
-  bacaKodeCadangan,
-  buatKodeCadanganBaru,
-  simpanKodeCadangan,
-} from "../../../lib/pengaturan";
+  bacaAtauBuatCatatanKodePemulihan,
+  buatCatatanKodePemulihan,
+  simpanCatatanKodePemulihan,
+  sisaKodePemulihan,
+  type CatatanKodePemulihan,
+} from "../../../lib/kode-pemulihan";
 
 function KeyIcon() {
   return (
@@ -49,17 +52,31 @@ function RefreshIcon() {
 
 export default function KodeCadanganPage() {
   const router = useRouter();
-  const [kode, setKode] = useState<string[]>(KODE_CADANGAN_BAWAAN);
+  const [email, setEmail] = useState("");
+  const [catatan, setCatatan] = useState<CatatanKodePemulihan | null>(null);
   const [tersalin, setTersalin] = useState(false);
   const [baruDibuat, setBaruDibuat] = useState(false);
 
   useEffect(() => {
-    setKode(bacaKodeCadangan());
+    // Catatan kode kini per akun login; halaman ini menerbitkan
+    // catatan dari kode yang ditampilkan bila akun belum punya,
+    // dan memigrasikan kode lama dari kunci tunggal sebelumnya.
+    const akun = profilGuruLogin();
+    setEmail(akun.email);
+    setCatatan(bacaAtauBuatCatatanKodePemulihan(akun.email));
   }, []);
+
+  const entri = catatan?.kode ?? [];
+  const sisa = catatan ? sisaKodePemulihan(catatan) : 0;
 
   const salin = async () => {
     try {
-      await navigator.clipboard.writeText(kode.join("\n"));
+      await navigator.clipboard.writeText(
+        entri
+          .filter((e) => !e.terpakai)
+          .map((e) => e.kode)
+          .join("\n"),
+      );
       setTersalin(true);
       setTimeout(() => setTersalin(false), 2000);
     } catch {
@@ -68,9 +85,9 @@ export default function KodeCadanganPage() {
   };
 
   const buatUlang = () => {
-    const baru = buatKodeCadanganBaru();
-    simpanKodeCadangan(baru);
-    setKode(baru);
+    const baru = buatCatatanKodePemulihan(buatKodeCadanganBaru());
+    simpanCatatanKodePemulihan(email, baru);
+    setCatatan(baru);
     setBaruDibuat(true);
   };
 
@@ -102,21 +119,31 @@ export default function KodeCadanganPage() {
           <div className="s-kode-head">
             <div>
               <h2 className="s-kode-title">Daftar Kode Pemulihan</h2>
-              <p className="s-kode-sub">8 kode aktif tersedia untuk akun Anda</p>
+              <p className="s-kode-sub">
+                {sisa} kode aktif tersedia untuk akun Anda
+              </p>
+              <p className="s-kode-sub">
+                Kode ini juga disebut Kode Pemulihan di layar masuk.
+              </p>
             </div>
             <span className="s-aktif-pill">
               <span className="s-dot" aria-hidden="true" />
-              8/8 Aktif
+              {sisa}/{entri.length} Aktif
             </span>
           </div>
 
           <div className="s-kode-grid">
-            {kode.map((k) => (
-              <div className="s-kode-box" key={k}>
-                <p className="s-kode-teks">{k}</p>
-                <p className="s-kode-status">
+            {entri.map((e) => (
+              <div
+                className={`s-kode-box${e.terpakai ? " s-kode-box-terpakai" : ""}`}
+                key={e.kode}
+              >
+                <p className="s-kode-teks">{e.kode}</p>
+                <p
+                  className={`s-kode-status${e.terpakai ? " s-kode-status-terpakai" : ""}`}
+                >
                   <span className="s-dot" aria-hidden="true" />
-                  Tersedia
+                  {e.terpakai ? "Terpakai" : "Tersedia"}
                 </p>
               </div>
             ))}

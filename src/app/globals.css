@@ -393,6 +393,58 @@ input {
   cursor: pointer;
 }
 
+/* Mode kode pemulihan di kartu verifikasi yang sama */
+.pemulihan-field {
+  margin-top: clamp(18px, 5.2vw, 24px);
+}
+
+.pemulihan-input {
+  margin-top: 8px;
+  width: 100%;
+  height: clamp(48px, 13.5vw, 54px);
+  min-height: 48px;
+  border: 1.5px solid #d8dee2;
+  border-radius: 8px;
+  background: #ffffff;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* min 16px juga mencegah auto-zoom iOS */
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #14171a;
+  outline: none;
+}
+
+.pemulihan-input:focus {
+  border-color: #0a5f45;
+  border-width: 2px;
+}
+
+.pemulihan-petunjuk {
+  margin-top: clamp(10px, 3vw, 14px);
+  line-height: 1.55;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+}
+
+.pemulihan-info {
+  margin-top: clamp(18px, 5.2vw, 24px);
+  background: #fdf3e3;
+  border: 1px solid #f3ddba;
+  border-radius: 10px;
+  padding: clamp(12px, 3.6vw, 16px);
+  color: #7c4d0d;
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.otp-mode-row {
+  margin-top: clamp(4px, 1.5vw, 8px);
+  display: flex;
+  justify-content: center;
+}
+
 .back-link {
   margin: 10px auto 0;
   display: flex;
@@ -5264,6 +5316,22 @@ a.r-card {
   font-size: clamp(12.5px, 3.6vw, 14.5px);
   font-weight: 600;
   color: #0a6a4b;
+}
+
+.s-kode-box-terpakai {
+  opacity: 0.55;
+}
+
+.s-kode-box-terpakai .s-kode-teks {
+  text-decoration: line-through;
+}
+
+.s-kode-status-terpakai {
+  color: #878f98;
+}
+
+.s-kode-status-terpakai .s-dot {
+  background: #878f98;
 }
 
 .s-card .s-sukses {
