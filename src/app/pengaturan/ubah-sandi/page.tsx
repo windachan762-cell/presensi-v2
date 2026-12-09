@@ -6,7 +6,12 @@ import {
   EyeIcon,
   SubHeader,
 } from "../../../components/PengaturanBersama";
-import { AKUN_DUMMY } from "../../../lib/dummy";
+import {
+  akunUntukAksiKeamanan,
+  sesiPunyaHakAdmin,
+  simpanKredensialUbah,
+  verifikasiSandiBerjalan,
+} from "../../../lib/dummy";
 import { KUNCI_PENGAJUAN_SANDI } from "../../../lib/pengaturan";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
@@ -87,8 +92,17 @@ export default function UbahSandiPage() {
   const [konfirmasi, setKonfirmasi] = useState("");
   const [error, setError] = useState("");
   const [terkirim, setTerkirim] = useState(false);
+  /* Sesi admin/pemilik yang sedang singgah di mode guru (punya hak
+     switch mode): ubah sandi berlaku LANGSUNG seperti di sisi admin
+     — tanpa antrean ACC (perbaikan Bagian C2). Guru murni tetap
+     lewat alur pengajuan. */
+  const [sebagaiAdmin, setSebagaiAdmin] = useState(false);
+  const [tersimpanLangsung, setTersimpanLangsung] = useState(false);
 
   useEffect(() => {
+    const admin = sesiPunyaHakAdmin();
+    setSebagaiAdmin(admin);
+    if (admin) return;
     try {
       if (window.localStorage.getItem(KUNCI_PENGAJUAN_SANDI)) {
         setTerkirim(true);
@@ -116,11 +130,16 @@ export default function UbahSandiPage() {
       setError(pesan);
       mintaPopupHasil({
         sukses: false,
-        judul: "Pengajuan Ubah Sandi Gagal",
+        judul: sebagaiAdmin
+          ? "Kata Sandi Gagal Diubah"
+          : "Pengajuan Ubah Sandi Gagal",
         pesan,
       });
     };
-    if (sandiLama !== AKUN_DUMMY.kataSandi) {
+    /* Verifikasi sandi lama memakai kredensial EFEKTIF akun yang
+       sedang masuk (resolusi yang sama seperti login) — bukan sandi
+       akun guru bawaan mentah (perbaikan Bagian C1/C2). */
+    if (!verifikasiSandiBerjalan(sandiLama)) {
       gagal("Kata sandi saat ini salah.");
       return;
     }
@@ -133,6 +152,19 @@ export default function UbahSandiPage() {
       return;
     }
     setError("");
+    if (sebagaiAdmin) {
+      /* Berlaku langsung: sandi baru disimpan sebagai override akun
+         sesi yang berjalan — sama seperti ubah sandi di sisi admin. */
+      const akun = akunUntukAksiKeamanan();
+      simpanKredensialUbah(akun.emailAsli, { sandiBaru });
+      setTersimpanLangsung(true);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Kata Sandi Diubah",
+        pesan: `Kata sandi akun ${akun.email} berhasil diubah dan langsung berlaku pada masuk berikutnya.`,
+      });
+      return;
+    }
     try {
       window.localStorage.setItem(
         KUNCI_PENGAJUAN_SANDI,
@@ -173,13 +205,24 @@ export default function UbahSandiPage() {
               presensi dan slip gaji YPP Iqomatur Risalah.
             </p>
             <p className="s-info-note">
-              Catatan: Pengajuan kata sandi baru harus di-ACC oleh Admin
-              Sekolah sebelum aktif.
+              {sebagaiAdmin
+                ? "Catatan: Anda masuk sebagai Admin Sekolah — kata sandi baru langsung aktif tanpa persetujuan, sama seperti ubah sandi di mode Admin."
+                : "Catatan: Pengajuan kata sandi baru harus di-ACC oleh Admin Sekolah sebelum aktif."}
             </p>
           </div>
         </section>
 
-        {terkirim ? (
+        {tersimpanLangsung ? (
+          <section className="s-card s-status-card" role="status">
+            <span className="s-status-pill-besar">
+              Kata Sandi Berhasil Diubah
+            </span>
+            <p className="s-info-text">
+              Kata sandi baru Anda sudah aktif dan langsung berlaku —
+              gunakan kata sandi baru saat masuk berikutnya.
+            </p>
+          </section>
+        ) : terkirim ? (
           <section className="s-card s-status-card" role="status">
             <span className="s-status-pill-besar">
               Pengajuan Terkirim · Menunggu ACC Admin
@@ -270,7 +313,9 @@ export default function UbahSandiPage() {
             <div className="s-aksi-bawah">
               <button type="button" className="s-btn-green" onClick={ajukan}>
                 <SaveIcon />
-                Ajukan Perubahan Kata Sandi
+                {sebagaiAdmin
+                  ? "Simpan Kata Sandi Baru"
+                  : "Ajukan Perubahan Kata Sandi"}
               </button>
               <button
                 type="button"

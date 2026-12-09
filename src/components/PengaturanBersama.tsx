@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AKUN_DUMMY } from "../lib/dummy";
+import { verifikasiSandiBerjalan } from "../lib/dummy";
 import { bacaStatus2FA, simpanStatus2FA } from "../lib/pengaturan";
 
 /* ---------- Ikon bersama ---------- */
@@ -256,7 +256,12 @@ export function ModalNonaktif2FA({
   if (!terbuka) return null;
 
   const kirim = () => {
-    if (sandi !== AKUN_DUMMY.kataSandi) {
+    /* Verifikasi memakai kredensial EFEKTIF akun yang sedang masuk
+       (resolusi yang sama seperti login), sadar pasangan dua-wajah:
+       status 2FA adalah satu saklar bersama milik orang yang sama,
+       jadi sandi admin yang benar TIDAK lagi ditolak saat pemilik
+       menonaktifkan 2FA dari mode guru (bug Bagian C1). */
+    if (!verifikasiSandiBerjalan(sandi, true)) {
       setError("Kata sandi salah.");
       return;
     }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import { bacaKontak } from "../../../lib/pengaturan";
+import { sesiPunyaHakAdmin } from "../../../lib/dummy";
 import { mintaPopupHasil, pesanGalat } from "../../../lib/popup-hasil";
 import {
   simpanFotoProfil,
@@ -178,6 +179,14 @@ export default function InformasiPage() {
   const [fotoBaru, setFotoBaru] = useState(false);
   const [kontak, setKontak] = useState({ wa: "", alamat: "" });
   const [pengajuanTerkirim, setPengajuanTerkirim] = useState(false);
+  /* Sesi admin/pemilik di mode guru tidak mengajukan perubahan data
+     ke dirinya sendiri — ia mengubah data langsung di mode Admin
+     (perbaikan Bagian C2). */
+  const [sebagaiAdmin, setSebagaiAdmin] = useState(false);
+
+  useEffect(() => {
+    setSebagaiAdmin(sesiPunyaHakAdmin());
+  }, []);
 
   useEffect(() => {
     setFoto(profil.foto);
@@ -362,30 +371,40 @@ export default function InformasiPage() {
           </section>
         ))}
 
-        <button
-          type="button"
-          className="s-btn-brown"
-          onClick={() => {
-            setPengajuanTerkirim(true);
-            mintaPopupHasil({
-              sukses: true,
-              judul: "Pengajuan Terkirim",
-              pesan: "Pengajuan perubahan data terkirim — menunggu tinjauan Admin Sekolah.",
-            });
-          }}
-        >
-          <SendIcon />
-          Ajukan Perubahan Data
-        </button>
-        {pengajuanTerkirim ? (
-          <p className="s-sukses s-sukses-tengah" role="status">
-            Pengajuan perubahan data terkirim — menunggu tinjauan Admin Sekolah.
+        {sebagaiAdmin ? (
+          <p className="s-foot-note">
+            Anda masuk sebagai Admin Sekolah — perubahan data guru dapat
+            langsung dilakukan lewat menu Data Guru di mode Admin, tanpa
+            pengajuan.
           </p>
-        ) : null}
-        <p className="s-foot-note">
-          Perubahan data akan ditinjau oleh Admin Sekolah YPP Iqomatur
-          Risalah.
-        </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="s-btn-brown"
+              onClick={() => {
+                setPengajuanTerkirim(true);
+                mintaPopupHasil({
+                  sukses: true,
+                  judul: "Pengajuan Terkirim",
+                  pesan: "Pengajuan perubahan data terkirim — menunggu tinjauan Admin Sekolah.",
+                });
+              }}
+            >
+              <SendIcon />
+              Ajukan Perubahan Data
+            </button>
+            {pengajuanTerkirim ? (
+              <p className="s-sukses s-sukses-tengah" role="status">
+                Pengajuan perubahan data terkirim — menunggu tinjauan Admin Sekolah.
+              </p>
+            ) : null}
+            <p className="s-foot-note">
+              Perubahan data akan ditinjau oleh Admin Sekolah YPP Iqomatur
+              Risalah.
+            </p>
+          </>
+        )}
       </div>
     </main>
   );
