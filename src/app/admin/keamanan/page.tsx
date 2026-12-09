@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "../admin.css";
 import "../lain.css";
@@ -8,7 +9,6 @@ import "./keamanan.css";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
-import { kirimNotif } from "../../../lib/notifikasi";
 import RiwayatLogin from "../../../components/RiwayatLogin";
 import {
   bacaSemuaRiwayatLogin,
@@ -25,10 +25,7 @@ import {
   bangunAntrean,
   bacaRiwayatKeamanan,
   formatWaktuIso,
-  putuskanPengajuan,
   type EntriRiwayat,
-  type ItemAntrean,
-  type KeputusanSandi,
 } from "../../../lib/keamanan";
 
 /* ---------- Ikon ---------- */
@@ -42,18 +39,20 @@ function ArrowLeftIcon() {
   );
 }
 
-function CheckIcon() {
+function KeyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m4.5 12.5 5 5 10-11" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="7.5" cy="16.5" r="4" />
+      <path d="M10.8 13.2 20.5 3.5" />
+      <path d="m16 8 3 3" />
     </svg>
   );
 }
 
-function CrossIcon() {
+function ChevronIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 5 7 7-7 7" />
     </svg>
   );
 }
@@ -62,9 +61,9 @@ function CrossIcon() {
 
 export default function KeamananAdminPage() {
   const router = useRouter();
-  const [antrean, setAntrean] = useState<ItemAntrean[]>([]);
-  /** Pesan hasil keputusan — memuat sandi sementara SEKALI tampil. */
-  const [pesanKeputusan, setPesanKeputusan] = useState("");
+  /** Jumlah antrean pengajuan sandi — untuk kartu tautan ke halaman
+      khususnya (antrean itu sendiri kini diproses di sana). */
+  const [jumlahAntrean, setJumlahAntrean] = useState(0);
   const [riwayat, setRiwayat] = useState<EntriRiwayat[]>([]);
   const [riwayatLogin, setRiwayatLogin] = useState<RiwayatPerAkun[]>([]);
   const [muat, setMuat] = useState(true);
@@ -86,7 +85,7 @@ export default function KeamananAdminPage() {
   const [suksesSandi, setSuksesSandi] = useState("");
 
   useEffect(() => {
-    setAntrean(bangunAntrean());
+    setJumlahAntrean(bangunAntrean().length);
     setRiwayat(bacaRiwayatKeamanan());
     setRiwayatLogin(bacaSemuaRiwayatLogin());
     setAkunSaya(akunDariSesi() ?? null);
@@ -112,29 +111,6 @@ export default function KeamananAdminPage() {
       /* abaikan */
     }
     return akunEfektif().find((a) => a.peran === "pemilik");
-  }
-
-  function putuskan(item: ItemAntrean, keputusan: KeputusanSandi) {
-    const hasil = putuskanPengajuan(item, keputusan);
-    if (hasil.sandiSementara) {
-      // Sandi sementara diterbitkan (ACC lupa/reset): sampaikan ke guru
-      // lewat notifikasi dan tampilkan SEKALI di pesan hasil admin.
-      kirimNotif(
-        { tipe: "nama", nama: item.nama !== "—" ? item.nama : item.email },
-        "sandi",
-        "Kata sandi sementara diterbitkan",
-        `Pengajuan ${item.jenis === "Lupa" ? "lupa kata sandi" : "reset kata sandi"} Anda telah di-ACC Admin Sekolah. Kata sandi sementara Anda: ${hasil.sandiSementara} — segera ganti setelah masuk.`
-      );
-      setPesanKeputusan(
-        `Pengajuan ${item.jenis.toLowerCase()} untuk ${item.nama} (${item.email}) Di-ACC. Kata sandi sementara: ${hasil.sandiSementara} — ditampilkan sekali di sini; sampaikan ke guru yang bersangkutan agar segera diganti setelah masuk.`
-      );
-    } else {
-      setPesanKeputusan(
-        `Pengajuan ${item.jenis.toLowerCase()} untuk ${item.nama} (${item.email}) ${keputusan}.`
-      );
-    }
-    setAntrean((lama) => lama.filter((i) => i.kunci !== item.kunci));
-    setRiwayat(bacaRiwayatKeamanan());
   }
 
   function ubahEmailSaya() {
@@ -240,7 +216,7 @@ export default function KeamananAdminPage() {
           </button>
           <div>
             <h1>Akun &amp; Keamanan</h1>
-            <div className="l-sub">Pengajuan kata sandi guru &amp; keamanan akun admin</div>
+            <div className="l-sub">Riwayat keputusan, riwayat masuk &amp; keamanan akun admin</div>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />
@@ -249,66 +225,28 @@ export default function KeamananAdminPage() {
         </header>
 
         <div className="a-judul-seksi" style={{ marginTop: 6 }}>
-          <span>Antrean Pengajuan Kata Sandi</span>
-          <span className="a-kanan">{antrean.length} menunggu</span>
+          <span>Pengajuan Kata Sandi</span>
         </div>
 
-        {pesanKeputusan && (
-          <div className="a-sukses" role="status" style={{ marginBottom: 12 }}>
-            {pesanKeputusan}
-          </div>
-        )}
-
-        <div className="l-tumpuk">
-          {!muat && antrean.length === 0 && (
-            <p className="a-kosong">Tidak ada pengajuan kata sandi yang menunggu.</p>
-          )}
-          {antrean.map((item) => (
-            <section className="a-card" key={item.kunci}>
-              <div className="l-pengajuan-kepala">
-                <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                  <div className="l-pengajuan-judul">{item.nama}</div>
-                  <div className="l-pengajuan-guru">{item.email}</div>
-                  <div className="l-pengajuan-meta">{item.waktu}</div>
-                </div>
-                <span
-                  className={
-                    "a-pill k-jenis-pill " +
-                    (item.jenis === "Reset"
-                      ? "a-pill-peach"
-                      : item.jenis === "Ubah"
-                        ? "a-pill-mint"
-                        : "a-pill-pink")
-                  }
-                >
-                  {item.jenis === "Reset"
-                    ? "Reset Kata Sandi"
-                    : item.jenis === "Ubah"
-                      ? "Ubah Kata Sandi"
-                      : "Lupa Kata Sandi"}
-                </span>
-              </div>
-              <div className="l-aksi-row">
-                <button
-                  type="button"
-                  className="a-btn a-btn-hijau"
-                  onClick={() => putuskan(item, "Di-ACC")}
-                >
-                  <CheckIcon />
-                  ACC
-                </button>
-                <button
-                  type="button"
-                  className="a-btn a-btn-outline-merah"
-                  onClick={() => putuskan(item, "Ditolak")}
-                >
-                  <CrossIcon />
-                  Tolak
-                </button>
-              </div>
-            </section>
-          ))}
-        </div>
+        <Link href="/admin/pengajuan-sandi" className="a-card k-tautan-antrean">
+          <span className="k-tautan-ikon">
+            <KeyIcon />
+          </span>
+          <span className="k-tautan-teks">
+            <span className="k-tautan-judul">Pengajuan Kata Sandi</span>
+            <span className="k-tautan-sub">
+              {muat
+                ? "Memuat antrean…"
+                : jumlahAntrean > 0
+                  ? `${jumlahAntrean} menunggu — reset, lupa & ubah kata sandi guru`
+                  : "Tidak ada yang menunggu — reset, lupa & ubah kata sandi guru"}
+            </span>
+          </span>
+          <span className="k-tautan-aksi">Buka halaman antrean</span>
+          <span className="k-tautan-panah">
+            <ChevronIcon />
+          </span>
+        </Link>
 
         <div className="a-judul-seksi">
           <span>Riwayat Keputusan</span>

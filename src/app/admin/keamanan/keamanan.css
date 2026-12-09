@@ -21,3 +21,39 @@
   word-break: break-word;
 }
 .k-riwayat-waktu { color: #5b6b66; font-size: clamp(12px, 3.4vw, 13.5px); margin-top: 2px; }
+
+/* Kartu tautan ke halaman khusus Pengajuan Kata Sandi (pengganti antrean
+   yang dulu menumpang di halaman ini). */
+.k-tautan-antrean {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+  min-height: 48px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.k-tautan-antrean:active { transform: scale(0.99); }
+.k-tautan-ikon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #d9f5e9;
+  color: #0b6e4f;
+  display: grid;
+  place-items: center;
+}
+.k-tautan-ikon svg { width: 24px; height: 24px; }
+.k-tautan-teks { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.k-tautan-judul { font-weight: 700; font-size: clamp(14.5px, 4.1vw, 16px); color: #14201c; }
+.k-tautan-sub { color: #5b6b66; font-size: clamp(12.5px, 3.6vw, 14px); line-height: 1.4; }
+.k-tautan-aksi {
+  flex: none;
+  font-weight: 700;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  color: #0d6e5c;
+}
+@media (max-width: 430px) { .k-tautan-aksi { display: none; } }
+.k-tautan-panah { flex: none; color: #8aa39a; display: grid; place-items: center; }
+.k-tautan-panah svg { width: 20px; height: 20px; }

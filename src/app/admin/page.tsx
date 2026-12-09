@@ -410,7 +410,7 @@ export default function BerandaAdminPage() {
           <p className="ab-stat-angka ab-stat-angka-oranye">{menunggu ?? "…"}</p>
           <p className="ab-stat-label ab-stat-label-oranye">Menunggu Verifikasi</p>
         </Link>
-        <Link href="/admin/keamanan" className="ab-stat">
+        <Link href="/admin/pengajuan-sandi" className="ab-stat">
           <div className="ab-stat-atas">
             <span className="ab-ikon-kotak ab-ikon-abu">
               <LockResetIcon />

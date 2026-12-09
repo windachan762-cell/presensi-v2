@@ -10,6 +10,7 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { AKUN_ADMIN } from "../../../lib/dummy";
+import { bangunAntrean } from "../../../lib/keamanan";
 import { akhiriSesiLogin } from "../../../lib/sesi-login";
 import { KUNCI_FIREBASE_SA, KUNCI_LOGO, KUNCI_MODE } from "./bagian";
 
@@ -70,6 +71,16 @@ function RefreshIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 12a8 8 0 1 1-2.34-5.66" />
       <path d="M20 3.5V8h-4.5" />
+    </svg>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="7.5" cy="16.5" r="4" />
+      <path d="M10.8 13.2 20.5 3.5" />
+      <path d="m16 8 3 3" />
     </svg>
   );
 }
@@ -209,6 +220,7 @@ export default function PengaturanAdminPage() {
   const [logo, setLogo] = useState<string | null>(null);
   const [subMode, setSubMode] = useState("Per 2 Minggu");
   const [subFb, setSubFb] = useState("Belum terhubung");
+  const [subAntrean, setSubAntrean] = useState("Reset, lupa & ubah kata sandi guru");
   const [modalKeluar, setModalKeluar] = useState(false);
   const [sedangKeluar, setSedangKeluar] = useState(false);
 
@@ -220,6 +232,10 @@ export default function PengaturanAdminPage() {
         if (sesi.email?.trim()) setEmail(sesi.email);
         if (sesi.peran?.trim()) setPeran(sesi.peran);
         if (sesi.nama?.trim()) setNama(sesi.nama);
+      }
+      const menungguSandi = bangunAntrean().length;
+      if (menungguSandi > 0) {
+        setSubAntrean(`${menungguSandi} menunggu keputusan Anda`);
       }
       setLogo(window.localStorage.getItem(KUNCI_LOGO));
       const m = window.localStorage.getItem(KUNCI_MODE);
@@ -269,7 +285,8 @@ export default function PengaturanAdminPage() {
   ];
 
   const grupDataAkun: ItemMenu[] = [
-    { href: "/admin/keamanan", judul: "Akun & Keamanan", sub: "Antrean pengajuan kata sandi & sandi saya", ikon: <ShieldIcon /> },
+    { href: "/admin/pengajuan-sandi", judul: "Pengajuan Kata Sandi", sub: subAntrean, ikon: <KeyIcon /> },
+    { href: "/admin/keamanan", judul: "Akun & Keamanan", sub: "Riwayat keputusan, riwayat login & sandi saya", ikon: <ShieldIcon /> },
     { href: "/admin/pengaturan/captcha", judul: "Keamanan Login — CAPTCHA", sub: "Verifikasi Cloudflare Turnstile di halaman masuk", ikon: <ShieldIcon /> },
     { href: "/admin/pengaturan/ttd", judul: "Tanda Tangan Admin", sub: "TTD penanda tangan slip gaji", ikon: <PenIcon /> },
     { href: "/admin/pengaturan/backup", judul: "Backup & Data", sub: "Unduh, pulihkan, hapus & reset data", ikon: <DatabaseIcon /> },

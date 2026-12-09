@@ -1,0 +1,78 @@
+/* ===== Halaman Pengajuan Kata Sandi: ringkasan, hasil ACC & salin sandi ===== */
+
+.ps-jenis-pill {
+  font-size: clamp(11px, 3.1vw, 12.5px);
+}
+
+/* Ringkasan kecil di atas: dua kartu angka berdampingan. */
+.ps-ringkasan {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+.ps-ringkasan-kartu {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+}
+.ps-ringkasan-angka {
+  margin: 0;
+  font-size: clamp(24px, 6.8vw, 30px);
+  font-weight: 800;
+  color: #0d6e5c;
+  line-height: 1.1;
+}
+.ps-ringkasan-label {
+  margin: 4px 0 0;
+  color: #5b6b66;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+}
+
+/* Kartu hasil pada bagian "Baru Saja Diproses". */
+.ps-hasil-acc {
+  border: 1.5px solid #9fd8c3;
+  background: #f2fbf7;
+}
+.ps-hasil-tolak {
+  opacity: 0.85;
+}
+
+/* Kotak sandi sementara: mono besar, berjarak, mudah dibaca & dipilih. */
+.ps-sandi-label {
+  margin-top: 14px;
+  font-weight: 700;
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  color: #0b5345;
+}
+.ps-sandi-kotak {
+  margin-top: 8px;
+  padding: 16px 12px;
+  background: #fff;
+  border: 1.5px dashed #0d6e5c;
+  border-radius: 12px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: clamp(25px, 7.4vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #14201c;
+  cursor: text;
+  user-select: all;
+  -webkit-user-select: all;
+  word-break: break-all;
+}
+
+/* Tombol salin besar: target ketuk lega. */
+.ps-btn-salin {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  font-size: clamp(15px, 4.3vw, 17px);
+}
+
+.ps-salin-gagal {
+  margin: 10px 0 0;
+  color: #b3261e;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  line-height: 1.5;
+}
