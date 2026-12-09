@@ -51,6 +51,14 @@ import {
   NAMA_SEKOLAH_BAWAAN,
   validasiNamaSekolah,
 } from "../../../../lib/nama-sekolah";
+import {
+  bacaSumberPetaServer,
+  simpanSumberPetaServer,
+} from "../../../../lib/sumber-peta-server";
+import {
+  PROVIDER_PETA_BAWAAN,
+  providerPetaSah,
+} from "../../../../lib/sumber-peta";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -82,6 +90,11 @@ import {
                                         untuk judul aplikasi)
      POST /api/db/nama-sekolah        → simpan nama sekolah/yayasan
                                         (dari Pengaturan Admin)
+     GET  /api/db/sumber-peta         → provider peta kartu lokasi
+                                        (publik: { provider })
+     POST /api/db/sumber-peta         → simpan provider peta
+                                        ("google"|"osm", dari
+                                        Pengaturan Admin)
    Alasan arsitektur (terbukti di produksi): konsistensi baca Turso
    mengikuti fungsi yang melayani — route yang menulis membaca
    tulisannya sendiri seketika, route lain bisa menyajikan potret
@@ -784,6 +797,63 @@ async function tanganiNamaSekolahPost(req: Request) {
   }
 }
 
+/* ---------- sumber peta kartu lokasi (setelan admin) ---------- */
+
+async function tanganiSumberPetaGet() {
+  if (!tursoTerkonfigurasi()) {
+    /* Server DB belum terhubung: sajikan nilai bawaan agar kartu
+       lokasi tetap tampil dengan provider bawaan. */
+    return NextResponse.json(
+      { provider: PROVIDER_PETA_BAWAAN },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const provider = await bacaSumberPetaServer(db);
+    return NextResponse.json(
+      { provider },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca sumber peta." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiSumberPetaPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { provider?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (!providerPetaSah(isi.provider)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Provider wajib 'google' atau 'osm'." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanSumberPetaServer(db, isi.provider);
+    return NextResponse.json({ ok: true, provider: isi.provider });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan sumber peta." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -808,6 +878,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanMetaGet(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
+  if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
   return jalurTidakDikenal();
 }
 
@@ -822,6 +893,7 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") return tanganiCaptchaVerifyPost(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahPost(req);
+  if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaPost(req);
   return jalurTidakDikenal();
 }
 

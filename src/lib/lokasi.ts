@@ -32,6 +32,14 @@ export function tautanPeta(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
 
+/** URL sematan peta Google Maps (tanpa kunci API) dengan penanda.
+    Jalur sematan umum maps.google.com?output=embed — gratis dan tidak
+    memerlukan API key; sumber peta yang dipakai kartu lokasi dipilih
+    admin lewat setelan `sumber-peta` (lib/sumber-peta). */
+export function urlPetaSematanGoogle(lat: number, lng: number): string {
+  return `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+}
+
 /** URL sematan peta OpenStreetMap (tanpa kunci API) dengan penanda. */
 export function urlPetaSematan(lat: number, lng: number): string {
   const dLng = 0.0026;
