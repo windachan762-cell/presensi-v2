@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon } from "../../../components/PengaturanBersama";
+import PdfViewer from "../../../components/PdfViewer";
+import { formatTanggalWaktu, formatUkuran } from "../../../lib/admin-lain";
+import type { MetaPedoman } from "../../../lib/pedoman";
+import {
+  ambilFilePedoman,
+  ambilMetaPedoman,
+} from "../../../lib/pedoman-klien";
 
 function HeadsetIcon() {
   return (
@@ -66,6 +73,28 @@ function ChatIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 12a8 8 0 0 1-8 8c-1.2 0-2.4-.3-3.4-.7L4 20l.8-3.6A8 8 0 1 1 21 12Z" />
       <path d="M8.5 10.5h7M8.5 13.5h4.5" />
+    </svg>
+  );
+}
+
+function PdfFileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6.5 2.8h7.6L19 7.7v12.5a1.3 1.3 0 0 1-1.3 1.3H6.5a1.3 1.3 0 0 1-1.3-1.3V4.1a1.3 1.3 0 0 1 1.3-1.3Z" />
+      <path d="M13.8 2.8v5.2H19" />
+      <text x="12.1" y="17.4" textAnchor="middle" fontSize="5.4" fontWeight="800" fill="currentColor" stroke="none">
+        PDF
+      </text>
+    </svg>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4v10.5" />
+      <path d="m6.8 10.2 5.2 5.2 5.2-5.2" />
+      <path d="M4.5 19.5h15" />
     </svg>
   );
 }
@@ -136,6 +165,162 @@ const FAQ = [
   },
 ];
 
+/* Kartu pedoman resmi dari server (diunggah Admin Sekolah).
+   Guru hanya pernah meminta peran "guru". */
+function KartuPedomanGuru() {
+  const [meta, setMeta] = useState<MetaPedoman | null | undefined>(undefined);
+  const [galat, setGalat] = useState("");
+  const [sibuk, setSibuk] = useState<"buka" | "unduh" | null>(null);
+  const [pratinjau, setPratinjau] = useState<{
+    namaUnduh: string;
+    sumber: Blob;
+  } | null>(null);
+
+  useEffect(() => {
+    let hidup = true;
+    ambilMetaPedoman("guru")
+      .then((m) => {
+        if (hidup) setMeta(m);
+      })
+      .catch(() => {
+        if (hidup) {
+          setMeta(null);
+          setGalat(
+            "Pedoman belum bisa diperiksa saat ini. Periksa koneksi internet, lalu buka lagi halaman ini."
+          );
+        }
+      });
+    return () => {
+      hidup = false;
+    };
+  }, []);
+
+  async function ambilBerkas(): Promise<{ namaFile: string; blob: Blob } | null> {
+    try {
+      const berkas = await ambilFilePedoman("guru");
+      if (!berkas) {
+        setGalat("Pedoman tidak ditemukan di server. Coba lagi sebentar lagi.");
+        return null;
+      }
+      return berkas;
+    } catch (e) {
+      setGalat(
+        e instanceof Error ? e.message : "Gagal mengunduh pedoman dari server."
+      );
+      return null;
+    }
+  }
+
+  async function buka() {
+    if (sibuk) return;
+    setGalat("");
+    setSibuk("buka");
+    const berkas = await ambilBerkas();
+    setSibuk(null);
+    if (berkas) setPratinjau({ namaUnduh: berkas.namaFile, sumber: berkas.blob });
+  }
+
+  async function unduh() {
+    if (sibuk) return;
+    setGalat("");
+    setSibuk("unduh");
+    const berkas = await ambilBerkas();
+    setSibuk(null);
+    if (!berkas) return;
+    const url = URL.createObjectURL(berkas.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = berkas.namaFile || "pedoman-guru.pdf";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  return (
+    <section className="s-card" aria-label="Pedoman Penggunaan">
+      <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+        <span className="s-menu-box s-menu-box-mint">
+          <PdfFileIcon />
+        </span>
+        <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontSize: "clamp(16px, 4.6vw, 19px)", color: "#14201c" }}>
+            Pedoman Penggunaan
+          </h2>
+          {meta === undefined ? (
+            <p style={{ margin: "4px 0 0", color: "#5b6b66", fontSize: "clamp(13px, 3.8vw, 14.5px)", lineHeight: 1.5 }}>
+              Memeriksa pedoman di server…
+            </p>
+          ) : meta ? (
+            <>
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  color: "#14201c",
+                  fontWeight: 600,
+                  fontSize: "clamp(13.5px, 3.9vw, 15px)",
+                  lineHeight: 1.45,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {meta.namaFile}
+              </p>
+              <p style={{ margin: "2px 0 0", color: "#5b6b66", fontSize: "clamp(12.5px, 3.6vw, 14px)", lineHeight: 1.5 }}>
+                Diperbarui {formatTanggalWaktu(new Date(meta.diubahPada))} •{" "}
+                {formatUkuran(meta.ukuran)}
+              </p>
+            </>
+          ) : (
+            <p style={{ margin: "4px 0 0", color: "#5b6b66", fontSize: "clamp(13px, 3.8vw, 14.5px)", lineHeight: 1.55 }}>
+              Pedoman belum tersedia — Admin Sekolah belum mengunggah pedoman
+              untuk guru.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {galat && (
+        <p role="alert" style={{ margin: "12px 0 0", color: "#b3261e", fontSize: "clamp(13px, 3.8vw, 14.5px)", lineHeight: 1.55 }}>
+          {galat}
+        </p>
+      )}
+
+      {meta ? (
+        <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+          <button
+            type="button"
+            className="s-btn-green"
+            disabled={sibuk !== null}
+            onClick={() => void buka()}
+          >
+            <PdfFileIcon />
+            {sibuk === "buka" ? "Memuat Pedoman…" : "Buka Pedoman"}
+          </button>
+          <button
+            type="button"
+            className="s-btn-outline"
+            disabled={sibuk !== null}
+            onClick={() => void unduh()}
+          >
+            <DownloadIcon />
+            {sibuk === "unduh" ? "Mengunduh…" : "Unduh"}
+          </button>
+        </div>
+      ) : null}
+
+      {pratinjau && (
+        <PdfViewer
+          judul="Pedoman Guru"
+          namaUnduh={pratinjau.namaUnduh}
+          sumber={pratinjau.sumber}
+          onClose={() => setPratinjau(null)}
+        />
+      )}
+    </section>
+  );
+}
+
 export default function BantuanPage() {
   const router = useRouter();
   const [cari, setCari] = useState("");
@@ -182,6 +367,8 @@ export default function BantuanPage() {
       </header>
 
       <div className="s-content">
+        <KartuPedomanGuru />
+
         <div className="s-field s-search-field">
           <SearchIcon />
           <input

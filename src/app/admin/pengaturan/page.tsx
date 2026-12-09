@@ -124,6 +124,15 @@ function PdfIcon() {
   );
 }
 
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 6.2C10.2 4.7 7.6 4.2 4 4.5v13.2c3.6-.3 6.2.2 8 1.7 1.8-1.5 4.4-2 8-1.7V4.5c-3.6-.3-6.2.2-8 1.7Z" />
+      <path d="M12 6.2v13.2" />
+    </svg>
+  );
+}
+
 function MoneyIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -268,6 +277,7 @@ export default function PengaturanAdminPage() {
   const grupKelola: ItemMenu[] = [
     { href: "/admin/jadwal-guru", judul: "Atur Jadwal", sub: "Jadwal mengajar, jam & JP otomatis tiap guru", ikon: <CalendarClockIcon /> },
     { href: "/admin/jadwal", judul: "Jadwal PDF", sub: "Unggah & terbitkan jadwal mengajar", ikon: <PdfIcon /> },
+    { href: "/admin/pengaturan/pedoman", judul: "Pedoman & Bantuan", sub: "PDF pedoman penggunaan untuk guru & admin", ikon: <BookIcon /> },
     { href: "/admin/honor", judul: "Honor & Penyesuaian", sub: "Tarif JP, katalog & penyesuaian per guru", ikon: <MoneyIcon /> },
     { href: "/admin/libur", judul: "Hari Libur", sub: "Atur periode libur sekolah", ikon: <CalendarIcon /> },
     { href: "/admin/kelola-admin", judul: "Kelola Admin", sub: "Daftar akun admin panel ini", ikon: <AdminUsersIcon /> },

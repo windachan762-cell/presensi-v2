@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "2";
+export const VERSI_SKEMA = "3";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -118,8 +118,28 @@ export const SKEMA_DDL: string[] = [
     mime TEXT NOT NULL DEFAULT 'image/jpeg',
     diperbarui_pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
+  /* Pedoman penggunaan (fitur Bantuan): satu berkas PDF per peran
+     ('guru' | 'admin'), diunggah Admin Sekolah. Metadata di tabel
+     pedoman; isi berkas dipecah menjadi potongan base64 di
+     pedoman_chunk karena satu nilai/permintaan besar tidak aman.
+     jumlah_chunk = 0 berarti unggahan sedang berjalan/belum tuntas;
+     berkas hanya dianggap tersedia bila jumlah chunk tersimpan
+     sama dengan jumlah_chunk. TIDAK ada penghapusan otomatis. */
+  `CREATE TABLE IF NOT EXISTS pedoman (
+    peran TEXT PRIMARY KEY,
+    nama_file TEXT NOT NULL DEFAULT '',
+    ukuran INTEGER NOT NULL DEFAULT 0,
+    diubah_pada TEXT NOT NULL DEFAULT '',
+    jumlah_chunk INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS pedoman_chunk (
+    peran TEXT NOT NULL,
+    urutan INTEGER NOT NULL,
+    data TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (peran, urutan)
+  )`,
 ];/** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql). */
 export const TABEL_V2 = [
@@ -135,4 +155,6 @@ export const TABEL_V2 = [
   "pengaturan",
   "foto_bukti",
   "foto_profil",
+  "pedoman",
+  "pedoman_chunk",
 ];

@@ -22,6 +22,17 @@ import {
   hapusFotoBuktiKedaluwarsa,
 } from "../../../../lib/foto-server";
 import { bacaBackupDb, pulihkanBackupDb, validasiBackupDb } from "../../../../lib/backup-db-server";
+import {
+  ambilFilePedoman,
+  ambilMetaPedoman,
+  hapusPedoman,
+  simpanChunkPedoman,
+} from "../../../../lib/pedoman-server";
+import {
+  BATAS_PEDOMAN_BYTES,
+  UKURAN_CHUNK_PEDOMAN,
+  peranPedomanSah,
+} from "../../../../lib/pedoman";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -36,6 +47,10 @@ import { bacaBackupDb, pulihkanBackupDb, validasiBackupDb } from "../../../../li
      POST /api/db/pulihkan            → pulihkan database dari berkas backup
      GET|POST /api/db/cron            → cron hapus foto bukti > 60 hari
                                         (wajib Authorization: Bearer CRON_SECRET)
+     GET  /api/db/pedoman?peran=      → metadata pedoman (guru|admin)
+     GET  /api/db/pedoman/file?peran= → isi pedoman utuh {namaFile, dataBase64}
+     POST /api/db/pedoman/chunk       → simpan satu chunk unggahan pedoman
+     DELETE /api/db/pedoman?peran=    → hapus pedoman satu peran
    Alasan arsitektur (terbukti di produksi): konsistensi baca Turso
    mengikuti fungsi yang melayani — route yang menulis membaca
    tulisannya sendiri seketika, route lain bisa menyajikan potret
@@ -364,6 +379,174 @@ async function tanganiCron(req: Request) {
   }
 }
 
+/* ---------- pedoman (Bantuan) ---------- */
+
+function peranDariQuery(req: Request) {
+  const peran = new URL(req.url).searchParams.get("peran");
+  return peranPedomanSah(peran) ? peran : null;
+}
+
+function peranTidakSah() {
+  return NextResponse.json(
+    { ok: false, pesan: "Parameter peran wajib 'guru' atau 'admin'." },
+    { status: 400 }
+  );
+}
+
+async function tanganiPedomanMetaGet(req: Request) {
+  const peran = peranDariQuery(req);
+  if (!peran) return peranTidakSah();
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const meta = await ambilMetaPedoman(db, peran);
+    if (!meta) {
+      return NextResponse.json(
+        { ok: false, pesan: "Pedoman belum tersedia.", meta: null },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    return NextResponse.json(
+      { ok: true, meta },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca pedoman." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiPedomanFileGet(req: Request) {
+  const peran = peranDariQuery(req);
+  if (!peran) return peranTidakSah();
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const berkas = await ambilFilePedoman(db, peran);
+    if (!berkas) {
+      return NextResponse.json(
+        { ok: false, pesan: "Pedoman belum tersedia." },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    return NextResponse.json(
+      { ok: true, namaFile: berkas.namaFile, dataBase64: berkas.dataBase64 },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil pedoman." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiPedomanChunkPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: {
+    peran?: unknown;
+    urutan?: unknown;
+    total?: unknown;
+    namaFile?: unknown;
+    ukuran?: unknown;
+    data?: unknown;
+  };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const tidakSah = (pesan: string) =>
+    NextResponse.json({ ok: false, pesan }, { status: 400 });
+
+  if (!peranPedomanSah(isi.peran)) {
+    return tidakSah("Peran wajib 'guru' atau 'admin'.");
+  }
+  const urutan = isi.urutan;
+  const total = isi.total;
+  if (
+    !Number.isInteger(urutan) ||
+    !Number.isInteger(total) ||
+    (total as number) < 1 ||
+    (total as number) > 512 ||
+    (urutan as number) < 0 ||
+    (urutan as number) >= (total as number)
+  ) {
+    return tidakSah("Nomor urutan/total chunk tidak sah.");
+  }
+  if (
+    typeof isi.data !== "string" ||
+    isi.data.length === 0 ||
+    isi.data.length > UKURAN_CHUNK_PEDOMAN ||
+    !/^[A-Za-z0-9+/=]+$/.test(isi.data)
+  ) {
+    return tidakSah("Isi chunk bukan base64 yang sah atau melebihi ukuran potongan.");
+  }
+  let namaFile: string | undefined;
+  let ukuran: number | undefined;
+  if (urutan === 0) {
+    if (
+      typeof isi.namaFile !== "string" ||
+      !isi.namaFile.trim() ||
+      isi.namaFile.length > 255 ||
+      !isi.namaFile.toLowerCase().endsWith(".pdf")
+    ) {
+      return tidakSah("Chunk pertama wajib membawa nama berkas PDF.");
+    }
+    if (
+      !Number.isInteger(isi.ukuran) ||
+      (isi.ukuran as number) <= 0 ||
+      (isi.ukuran as number) > BATAS_PEDOMAN_BYTES
+    ) {
+      return tidakSah("Ukuran berkas wajib antara 1 byte dan 15 MB.");
+    }
+    namaFile = isi.namaFile.trim();
+    ukuran = isi.ukuran as number;
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const tuntas = await simpanChunkPedoman(db, {
+      peran: isi.peran,
+      urutan: urutan as number,
+      total: total as number,
+      namaFile,
+      ukuran,
+      data: isi.data,
+    });
+    return NextResponse.json({ ok: true, urutan, total, tuntas });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan chunk pedoman." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiPedomanDelete(req: Request) {
+  const peran = peranDariQuery(req);
+  if (!peran) return peranTidakSah();
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusPedoman(db, peran);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menghapus pedoman." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -383,6 +566,8 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilGet(j[2]);
   if (j.length === 1 && j[0] === "backup") return tanganiBackupGet();
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
+  if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanMetaGet(req);
+  if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   return jalurTidakDikenal();
 }
 
@@ -393,5 +578,12 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilPost(req);
   if (j.length === 1 && j[0] === "pulihkan") return tanganiPulihkanPost(req);
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
+  if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
+  return jalurTidakDikenal();
+}
+
+export async function DELETE(req: Request, { params }: Konteks) {
+  const j = params.jalur ?? [];
+  if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanDelete(req);
   return jalurTidakDikenal();
 }
