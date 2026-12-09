@@ -215,7 +215,7 @@ export default function PengaturanPage() {
           />
           <div className="s-profile-text">
             <h1 className="s-profile-name">{profil.nama}</h1>
-            <p className="s-profile-nip">NIP: {profil.nip ?? "-"}</p>
+            <p className="s-profile-nip">NIP: {profil.nip ?? "—"}</p>
             <span className="s-pill-peach">
               <ShieldIcon />
               Matematika · SMP/SMA

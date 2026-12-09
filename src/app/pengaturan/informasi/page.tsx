@@ -175,6 +175,17 @@ export default function InformasiPage() {
   const router = useRouter();
   const berkasRef = useRef<HTMLInputElement>(null);
   const profil = useProfilAkun();
+  /* Kartu mapel: akun guru dummy memakai kartu contoh kayanya;
+     akun lain (guru dataset) melihat penugasan mapel MILIKNYA dari
+     dataset guru admin — bukan mapel guru dummy. */
+  const kartuMapel = profil.guruDummy
+    ? MAPEL
+    : profil.penugasan.map((p) => ({
+        judul: `${p.mapel} – ${p.jenjang}`,
+        jp: "",
+        unit: `Jenjang ${p.jenjang}`,
+        kelas: [] as string[],
+      }));
   const [foto, setFoto] = useState<string | null>(null);
   const [fotoBaru, setFotoBaru] = useState(false);
   const [kontak, setKontak] = useState({ wa: "", alamat: "" });
@@ -344,30 +355,43 @@ export default function InformasiPage() {
 
         <div className="s-section-head">
           <h2 className="s-section-title">Mata Pelajaran &amp; Unit Mengajar</h2>
-          <span className="s-total-pill">Total 28 JP/minggu</span>
+          {profil.guruDummy && (
+            <span className="s-total-pill">Total 28 JP/minggu</span>
+          )}
         </div>
 
-        {MAPEL.map((m) => (
+        {kartuMapel.length === 0 && (
+          <p className="s-foot-note">
+            Belum ada penugasan mata pelajaran untuk akun Anda — penugasan
+            diatur oleh Admin Sekolah lewat menu Data Guru.
+          </p>
+        )}
+
+        {kartuMapel.map((m) => (
           <section className="s-mapel-card" key={m.judul}>
             <div className="s-mapel-head">
               <span className="s-menu-box">
                 <BookIcon />
               </span>
               <h3 className="s-mapel-title">{m.judul}</h3>
-              <span className="s-jp-pill">
-                <ClockIcon />
-                {m.jp}
-              </span>
+              {m.jp && (
+                <span className="s-jp-pill">
+                  <ClockIcon />
+                  {m.jp}
+                </span>
+              )}
             </div>
             <p className="s-mapel-unit">{m.unit}</p>
-            <div className="s-mapel-kelas">
-              <span className="s-mapel-kelas-label">Kelas:</span>
-              {m.kelas.map((k) => (
-                <span className="s-kelas-chip" key={k}>
-                  {k}
-                </span>
-              ))}
-            </div>
+            {m.kelas.length > 0 && (
+              <div className="s-mapel-kelas">
+                <span className="s-mapel-kelas-label">Kelas:</span>
+                {m.kelas.map((k) => (
+                  <span className="s-kelas-chip" key={k}>
+                    {k}
+                  </span>
+                ))}
+              </div>
+            )}
           </section>
         ))}
 
