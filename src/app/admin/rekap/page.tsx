@@ -49,7 +49,6 @@ import {
   kalenderUntuk,
   kunciBulanKalender,
   PENGATURAN_DOKUMEN,
-  SESI_BENIH_REKAP,
   simpanKalender,
   hapusKalender,
   slugInti,
@@ -205,7 +204,9 @@ export default function RekapPage() {
     const j = bacaJangkar();
     setMode(m);
     setJangkar(j);
-    setSemuaSesi([...bacaSesiGabungan(), ...SESI_BENIH_REKAP]);
+    // Audit S1: sesi benih contoh TIDAK lagi dicampur ke rekap —
+    // grid & ekspor Excel produksi hanya memuat sesi nyata.
+    setSemuaSesi(bacaSesiGabungan());
     setSemuaPenyesuaian(bacaPenyesuaian());
     setTarif(bacaPengaturanHonor().tarifJp);
     setGuruAdmin(gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()));

@@ -12,6 +12,7 @@ import {
   simpanCatatanLogin,
   type SesiLogin,
 } from "../lib/sesi-login";
+import { periksaSelesaiOtomatis } from "../lib/sesi";
 
 /**
  * Penjaga sesi satu perangkat (dipasang di layout akar).
@@ -26,6 +27,29 @@ import {
 export default function PenjagaSesi() {
   const router = useRouter();
   const pathname = usePathname();
+
+  /* Selesai-otomatis sesi presensi (audit R4): dulu hanya dipanggil
+     dari Beranda & Presensi — sesi guru yang tidak membuka dua
+     halaman itu menggantung "berlangsung" tanpa batas dan terkunci
+     dari ACC admin. Kini penjaga global ini menjalankannya berkala
+     di SEMUA halaman (termasuk halaman masuk — pemeriksaan ini hanya
+     menyentuh store sesi lokal, tidak bergantung sesi login). */
+  useEffect(() => {
+    const jalankan = () => {
+      try {
+        periksaSelesaiOtomatis();
+      } catch {
+        /* store belum siap — abaikan putaran ini */
+      }
+    };
+    jalankan();
+    const id = window.setInterval(jalankan, 30000);
+    window.addEventListener("focus", jalankan);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", jalankan);
+    };
+  }, []);
   // Potret sesi milik tab ini, ditangkap sekali saat pertama terlihat.
   const potretRef = useRef<SesiLogin | null>(null);
   const idSesiSayaRef = useRef<string | null>(null);

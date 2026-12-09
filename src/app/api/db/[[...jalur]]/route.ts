@@ -21,7 +21,13 @@ import {
   responsGambar,
   hapusFotoBuktiKedaluwarsa,
 } from "../../../../lib/foto-server";
-import { bacaBackupDb, pulihkanBackupDb, validasiBackupDb } from "../../../../lib/backup-db-server";
+import {
+  bacaBackupDb,
+  bersihkanDbUntukReset,
+  pulihkanBackupDb,
+  validasiBackupDb,
+  type CakupanResetDb,
+} from "../../../../lib/backup-db-server";
 import {
   bacaKonfigCaptcha,
   simpanKonfigCaptcha,
@@ -59,6 +65,11 @@ import {
   PROVIDER_PETA_BAWAAN,
   providerPetaSah,
 } from "../../../../lib/sumber-peta";
+import {
+  bacaKontakBantuanServer,
+  simpanKontakBantuanServer,
+} from "../../../../lib/kontak-bantuan-server";
+import { validasiKontakBantuan } from "../../../../lib/kontak-bantuan";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -246,7 +257,7 @@ async function tanganiFotoBuktiGet(id: string) {
         { status: 404 }
       );
     }
-    return responsGambar(foto);
+    return responsGambar(foto, "bukti");
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil foto." },
@@ -387,6 +398,41 @@ async function tanganiPulihkanPost(req: Request) {
   }
 }
 
+/* ---------- reset data (panel admin — audit K1) ---------- */
+
+async function tanganiResetPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { cakupan?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (isi.cakupan !== "presensi" && isi.cakupan !== "total") {
+    return NextResponse.json(
+      { ok: false, pesan: "Cakupan reset wajib 'presensi' atau 'total'." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const terhapus = await bersihkanDbUntukReset(
+      db,
+      isi.cakupan as CakupanResetDb
+    );
+    return NextResponse.json({ ok: true, cakupan: isi.cakupan, terhapus });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Reset data server gagal." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- cron ---------- */
 
 async function tanganiCron(req: Request) {
@@ -500,6 +546,7 @@ async function tanganiPedomanChunkPost(req: Request) {
     namaFile?: unknown;
     ukuran?: unknown;
     data?: unknown;
+    unggahanId?: unknown;
   };
   try {
     isi = (await req.json()) as typeof isi;
@@ -535,6 +582,16 @@ async function tanganiPedomanChunkPost(req: Request) {
   ) {
     return tidakSah("Isi chunk bukan base64 yang sah atau melebihi ukuran potongan.");
   }
+  /* Penanda kesatuan unggahan (audit S3): setiap chunk wajib membawa
+     id unggahan yang sama; tanpa itu penuntasan tidak bisa memeriksa
+     bahwa chunk yang terhitung berasal dari satu unggahan utuh. */
+  if (
+    typeof isi.unggahanId !== "string" ||
+    !isi.unggahanId.trim() ||
+    isi.unggahanId.length > 64
+  ) {
+    return tidakSah("Chunk wajib membawa unggahanId yang sah.");
+  }
   let namaFile: string | undefined;
   let ukuran: number | undefined;
   if (urutan === 0) {
@@ -566,6 +623,7 @@ async function tanganiPedomanChunkPost(req: Request) {
       namaFile,
       ukuran,
       data: isi.data,
+      unggahanId: (isi.unggahanId as string).trim(),
     });
     return NextResponse.json({ ok: true, urutan, total, tuntas });
   } catch (e) {
@@ -854,6 +912,59 @@ async function tanganiSumberPetaPost(req: Request) {
   }
 }
 
+/* ---------- kontak bantuan WhatsApp (setelan admin — audit R15) ---------- */
+
+async function tanganiKontakBantuanGet() {
+  if (!tursoTerkonfigurasi()) {
+    return NextResponse.json(
+      { nomor: "" },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const nomor = await bacaKontakBantuanServer(db);
+    return NextResponse.json(
+      { nomor },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca kontak bantuan." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiKontakBantuanPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { nomor?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const hasil = validasiKontakBantuan(isi.nomor);
+  if (!hasil.ok) {
+    return NextResponse.json({ ok: false, pesan: hasil.pesan }, { status: 400 });
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanKontakBantuanServer(db, hasil.nomor);
+    return NextResponse.json({ ok: true, nomor: hasil.nomor });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan kontak bantuan." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -879,6 +990,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
+  if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanGet();
   return jalurTidakDikenal();
 }
 
@@ -894,6 +1006,8 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahPost(req);
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaPost(req);
+  if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanPost(req);
+  if (j.length === 1 && j[0] === "reset") return tanganiResetPost(req);
   return jalurTidakDikenal();
 }
 

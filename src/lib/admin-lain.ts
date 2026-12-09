@@ -180,18 +180,47 @@ export type StatusPengajuan = "Menunggu" | "Di-ACC" | "Ditolak";
 
 export type IzinAdmin = PengajuanIzin;
 
-/** Pengajuan yang ditinjau admin = pengajuan terakhir pada daftar. */
+/** Pengajuan yang ditinjau admin = pengajuan terakhir pada daftar.
+    DIPERTAHANKAN untuk pembaca lama; antrean admin kini memakai
+    bacaSemuaIzinAdmin() di bawah. */
 export function bacaIzinAdmin(): IzinAdmin | null {
   const daftar = bacaDaftarIzin();
   return daftar.length > 0 ? daftar[daftar.length - 1] : null;
 }
 
-/** Tulis keputusan ke pengajuan terakhir; entri lain tidak berubah. */
-export function putuskanIzin(status: StatusPengajuan) {
+/**
+ * SEMUA pengajuan izin dari semua guru (audit T3). Versi lama
+ * antrean admin hanya membaca entri TERAKHIR daftar — pengajuan
+ * "Menunggu" yang lebih lama dari guru yang sama tidak pernah tampil
+ * dan tidak pernah bisa diputuskan. Daftar dikembalikan apa adanya
+ * (urutan pengajuan); halaman antrean yang mengelompokkan menurut
+ * status.
+ */
+export function bacaSemuaIzinAdmin(): IzinAdmin[] {
+  return bacaDaftarIzin();
+}
+
+/** Pengajuan izin yang masih menunggu keputusan, semua guru. */
+export function bacaIzinMenungguAdmin(): IzinAdmin[] {
+  return bacaDaftarIzin().filter((p) => p.status === "Menunggu");
+}
+
+/**
+ * Tulis keputusan ke pengajuan BERDASARKAN ID-nya (audit T3);
+ * pengajuan lain — termasuk milik guru yang sama — tidak berubah.
+ * Mengembalikan pengajuan yang diperbarui, atau null bila id tidak
+ * ditemukan.
+ */
+export function putuskanIzin(
+  id: string,
+  status: StatusPengajuan
+): IzinAdmin | null {
   const daftar = bacaDaftarIzin();
-  if (daftar.length === 0) return;
-  daftar[daftar.length - 1] = { ...daftar[daftar.length - 1], status };
+  const idx = daftar.findIndex((p) => p.id === id);
+  if (idx === -1) return null;
+  daftar[idx] = { ...daftar[idx], status };
   simpanDaftarIzin(daftar);
+  return daftar[idx];
 }
 
 /* Keputusan untuk item contoh statis (izin & perubahan data). */

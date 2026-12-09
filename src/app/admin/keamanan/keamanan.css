@@ -54,6 +54,7 @@
   font-size: clamp(12.5px, 3.6vw, 14px);
   color: #0d6e5c;
 }
-@media (max-width: 430px) { .k-tautan-aksi { display: none; } }
+/* Audit R12: label aksi "Buka" TIDAK lagi disembunyikan pada layar
+   <=430px — label tetap tampil di semua lebar. */
 .k-tautan-panah { flex: none; color: #8aa39a; display: grid; place-items: center; }
 .k-tautan-panah svg { width: 20px; height: 20px; }

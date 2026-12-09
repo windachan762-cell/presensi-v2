@@ -11,6 +11,10 @@ import {
   ambilFilePedoman,
   ambilMetaPedoman,
 } from "../../../lib/pedoman-klien";
+import {
+  ambilKontakBantuanPublik,
+  bacaKontakBantuanCermin,
+} from "../../../lib/kontak-bantuan";
 
 function HeadsetIcon() {
   return (
@@ -326,6 +330,16 @@ export default function BantuanPage() {
   const router = useRouter();
   const [cari, setCari] = useState("");
   const [terbuka, setTerbuka] = useState<string | null>(null);
+  /* Nomor WhatsApp Admin Sekolah dari setelan server (audit R15):
+     cermin lokal dulu agar tampil seketika, lalu disegarkan dari
+     server. Kosong = admin belum mengatur nomor → kartu kontak
+     WhatsApp tidak ditampilkan sama sekali. */
+  const [nomorWa, setNomorWa] = useState("");
+
+  useEffect(() => {
+    setNomorWa(bacaKontakBantuanCermin());
+    void ambilKontakBantuanPublik().then((nomor) => setNomorWa(nomor));
+  }, []);
 
   const kata = cari.trim().toLowerCase();
   const panduan = useMemo(
@@ -454,31 +468,33 @@ export default function BantuanPage() {
           </>
         ) : null}
 
-        <section className="s-contact-card">
-          <div className="s-contact-head">
-            <span className="s-contact-box">
+        {nomorWa ? (
+          <section className="s-contact-card">
+            <div className="s-contact-head">
+              <span className="s-contact-box">
+                <ChatIcon />
+              </span>
+              <h2 className="s-contact-title">Hubungi Admin Sekolah</h2>
+            </div>
+            <p className="s-contact-text">
+              Mengalami kendala teknis atau butuh koreksi data? Tim Admin Sekolah
+              YPP Iqomatur Risalah siap membantu Anda.
+            </p>
+            <p className="s-contact-jam">
+              <ClockIcon />
+              Senin – Sabtu, 07.00 – 15.00 WIB
+            </p>
+            <a
+              className="s-wa-btn"
+              href={`https://wa.me/${nomorWa}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <ChatIcon />
-            </span>
-            <h2 className="s-contact-title">Hubungi Admin Sekolah</h2>
-          </div>
-          <p className="s-contact-text">
-            Mengalami kendala teknis atau butuh koreksi data? Tim Admin Sekolah
-            YPP Iqomatur Risalah siap membantu Anda.
-          </p>
-          <p className="s-contact-jam">
-            <ClockIcon />
-            Senin – Sabtu, 07.00 – 15.00 WIB
-          </p>
-          <a
-            className="s-wa-btn"
-            href="https://wa.me/6281234567890"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <ChatIcon />
-            Hubungi WhatsApp Admin Sekolah
-          </a>
-        </section>
+              Hubungi WhatsApp Admin Sekolah
+            </a>
+          </section>
+        ) : null}
       </div>
     </main>
   );

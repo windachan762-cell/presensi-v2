@@ -14,12 +14,20 @@ import {
   gabungGuru,
 } from "../../lib/admin-data";
 import { bangunAntrean } from "../../lib/keamanan";
+import { bacaSesi } from "../../lib/sesi";
+import { bacaDaftarIzin } from "../../lib/izin";
+import {
+  EVENT_SINKRON_GAGAL,
+  bacaCatatanGagalSinkron,
+  type CatatanGagalSinkron,
+} from "../../lib/sinkron-server";
+import { KUNCI_MODE } from "./pengaturan/bagian";
 import "./admin.css";
 import "./beranda.css";
 
 function CapIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
       <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
       <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
@@ -29,7 +37,7 @@ function CapIcon() {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -46,7 +54,7 @@ function BellIcon() {
 
 function ShieldIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -64,7 +72,7 @@ function ShieldIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -82,7 +90,7 @@ function CalendarIcon() {
 
 function PersonCheckIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -100,7 +108,7 @@ function PersonCheckIcon() {
 
 function CalendarClockIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -120,7 +128,7 @@ function CalendarClockIcon() {
 
 function ClipboardClockIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -139,7 +147,7 @@ function ClipboardClockIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -157,7 +165,7 @@ function HistoryIcon() {
 
 function ChecklistIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -175,7 +183,7 @@ function ChecklistIcon() {
 
 function MoneyIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -193,7 +201,7 @@ function MoneyIcon() {
 
 function GroupsIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -211,7 +219,7 @@ function GroupsIcon() {
 
 function UploadFileIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -229,7 +237,7 @@ function UploadFileIcon() {
 
 function ClipboardCheckIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -247,7 +255,7 @@ function ClipboardCheckIcon() {
 
 function BadgeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -266,7 +274,7 @@ function BadgeIcon() {
 
 function LockResetIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -286,7 +294,7 @@ function LockResetIcon() {
 
 function BookIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -301,38 +309,74 @@ function BookIcon() {
   );
 }
 
-const MENU_CEPAT = [
-  { label: "Verifikasi Presensi", href: "/admin/verifikasi", warna: "ab-ikon-mint", ikon: <ChecklistIcon /> },
-  { label: "Kelola Gaji (2 Minggu)", href: "/admin/gaji", warna: "ab-ikon-peach", ikon: <MoneyIcon /> },
-  { label: "Data Guru & Mapel", href: "/admin/data", warna: "ab-ikon-mint", ikon: <GroupsIcon /> },
-  { label: "Upload Jadwal PDF", href: "/admin/jadwal", warna: "ab-ikon-pink", ikon: <UploadFileIcon /> },
-  { label: "Atur Jadwal", href: "/admin/jadwal-guru", warna: "ab-ikon-mint", ikon: <CalendarClockIcon /> },
-  { label: "Panduan", href: "/admin/pengaturan/pedoman", warna: "ab-ikon-mint", ikon: <BookIcon /> },
-];
+/* Menu cepat dibangun sebagai fungsi agar label Kelola Gaji
+   mengikuti mode gajian yang sedang berlaku (audit R6) — label
+   tertanam "2 Minggu" berbohong begitu admin mengganti mode. */
+function menuCepat(labelGaji: string) {
+  return [
+    { label: "Verifikasi Presensi", href: "/admin/verifikasi", warna: "ab-ikon-mint", ikon: <ChecklistIcon /> },
+    { label: labelGaji, href: "/admin/gaji", warna: "ab-ikon-peach", ikon: <MoneyIcon /> },
+    { label: "Data Guru & Mapel", href: "/admin/data", warna: "ab-ikon-mint", ikon: <GroupsIcon /> },
+    { label: "Upload Jadwal PDF", href: "/admin/jadwal", warna: "ab-ikon-pink", ikon: <UploadFileIcon /> },
+    { label: "Atur Jadwal", href: "/admin/jadwal-guru", warna: "ab-ikon-mint", ikon: <CalendarClockIcon /> },
+    { label: "Panduan", href: "/admin/pengaturan/pedoman", warna: "ab-ikon-mint", ikon: <BookIcon /> },
+  ];
+}
 
-const TINDAKAN = [
-  {
-    judul: "Presensi Mengajar Ahmad Fauzi",
-    sub: "SMA • Matematika (2 JP) • 07:15 WIB",
-    href: "/admin/verifikasi",
-    warna: "ab-ikon-peach",
-    ikon: <ClipboardCheckIcon />,
-  },
-  {
-    judul: "Pengajuan Guru Piket Siti Aminah",
-    sub: "SMP • Pengganti Jadwal • 08:00 WIB",
-    href: "/admin/verifikasi",
-    warna: "ab-ikon-mint",
-    ikon: <BadgeIcon />,
-  },
-  {
-    judul: "Permintaan Ubah Kata Sandi",
-    sub: "Ustadz Hendra • Guru SMP • 08:30 WIB",
-    href: "/admin/data",
-    warna: "ab-ikon-pink",
-    ikon: <LockResetIcon />,
-  },
-];
+/* ---------- Perlu Tindakan: dibangun dari antrean NYATA (audit R16) ---------- */
+
+interface ItemTindakan {
+  judul: string;
+  sub: string;
+  href: string;
+  warna: string;
+  ikon: React.ReactNode;
+}
+
+const LABEL_DOMAIN_SINKRON: Record<string, string> = {
+  jadwal: "Jadwal Guru",
+  sesi: "Sesi Presensi",
+  izin: "Pengajuan Izin",
+  libur: "Hari Libur",
+};
+
+/**
+ * Daftar tindakan dari antrean yang benar-benar menunggu: sesi
+ * menunggu verifikasi, pengajuan kata sandi menunggu, dan pengajuan
+ * izin menunggu — masing-masing dengan tautan ke halaman
+ * keputusannya. Daftar contoh karangan (TINDAKAN lama) dihapus.
+ */
+function bangunTindakan(): ItemTindakan[] {
+  const item: ItemTindakan[] = [];
+  for (const s of bacaSesi().filter((x) => x.statusVerifikasi === "menunggu")) {
+    item.push({
+      judul: `Presensi ${s.jenis === "piket" ? "Piket" : "Mengajar"} ${s.guruNama}`,
+      sub: `${s.mapel}${s.kelas ? ` • Kelas ${s.kelas}` : ""} • ${s.jamMulai} WIB`,
+      href: "/admin/verifikasi",
+      warna: "ab-ikon-peach",
+      ikon: <ClipboardCheckIcon />,
+    });
+  }
+  for (const a of bangunAntrean()) {
+    item.push({
+      judul: `Pengajuan Kata Sandi — ${a.jenis}`,
+      sub: `${a.nama} • ${a.waktu}`,
+      href: "/admin/pengajuan-sandi",
+      warna: "ab-ikon-pink",
+      ikon: <LockResetIcon />,
+    });
+  }
+  for (const p of bacaDaftarIzin().filter((x) => x.status === "Menunggu")) {
+    item.push({
+      judul: `Pengajuan Izin ${p.guru}`,
+      sub: `${p.kategori} • ${p.mulai}${p.mode === "hari" ? ` – ${p.selesai}` : ""}`,
+      href: "/admin/pengajuan",
+      warna: "ab-ikon-mint",
+      ikon: <BadgeIcon />,
+    });
+  }
+  return item.slice(0, 6);
+}
 
 export default function BerandaAdminPage() {
   // Statistik mulai dari keadaan memuat (null) agar angka contoh tidak
@@ -340,6 +384,9 @@ export default function BerandaAdminPage() {
   const [menunggu, setMenunggu] = useState<number | null>(null);
   const [guruAktif, setGuruAktif] = useState<number | null>(null);
   const [pengajuanSandi, setPengajuanSandi] = useState<number | null>(null);
+  const [tindakan, setTindakan] = useState<ItemTindakan[] | null>(null);
+  const [labelGaji, setLabelGaji] = useState("Kelola Gaji (2 Minggu)");
+  const [gagalSinkron, setGagalSinkron] = useState<CatatanGagalSinkron | null>(null);
 
   useEffect(() => {
     setMenunggu(hitungMenungguVerifikasi());
@@ -352,6 +399,27 @@ export default function BerandaAdminPage() {
     );
     // Pengajuan Sandi: dari antrean keamanan nyata (reset + ubah + lupa).
     setPengajuanSandi(bangunAntrean().length);
+    // Perlu Tindakan: antrean nyata (audit R16).
+    setTindakan(bangunTindakan());
+    // Label menu gaji mengikuti mode gajian berjalan (audit R6).
+    try {
+      if (window.localStorage.getItem(KUNCI_MODE) === "bulan") {
+        setLabelGaji("Kelola Gaji (Per Bulan)");
+      }
+    } catch {
+      /* abaikan */
+    }
+    // Peringatan sinkron gagal (audit T1): tampil selama catatan
+    // kegagalan dorong terakhir masih ada; hilang sendiri begitu
+    // ada dorongan sukses pada domain yang sama.
+    const segarkanGagal = () => setGagalSinkron(bacaCatatanGagalSinkron());
+    segarkanGagal();
+    window.addEventListener(EVENT_SINKRON_GAGAL, segarkanGagal);
+    window.addEventListener("focus", segarkanGagal);
+    return () => {
+      window.removeEventListener(EVENT_SINKRON_GAGAL, segarkanGagal);
+      window.removeEventListener("focus", segarkanGagal);
+    };
   }, []);
 
   return (
@@ -421,9 +489,22 @@ export default function BerandaAdminPage() {
         </Link>
       </div>
 
+      {gagalSinkron && (
+        <div className="a-error" role="alert" style={{ marginTop: 14 }}>
+          Sinkronisasi ke server gagal untuk data{" "}
+          {LABEL_DOMAIN_SINKRON[gagalSinkron.domain] ?? gagalSinkron.domain}{" "}
+          (terakhir dicoba{" "}
+          {new Date(gagalSinkron.pada).toLocaleString("id-ID", {
+            timeZone: "Asia/Jakarta",
+          })}{" "}
+          WIB). Data di perangkat ini aman — dorongan berikutnya akan
+          mencoba lagi otomatis.
+        </div>
+      )}
+
       <h3 className="a-judul-seksi">Menu Akses Cepat Admin</h3>
       <div className="ab-menu-grid">
-        {MENU_CEPAT.map((m) => (
+        {menuCepat(labelGaji).map((m) => (
           <Link key={m.href} href={m.href} className="ab-ubin">
             <span className={`ab-ikon-kotak ab-ikon-besar ${m.warna}`}>{m.ikon}</span>
             <span className="ab-ubin-label">{m.label}</span>
@@ -447,18 +528,26 @@ export default function BerandaAdminPage() {
         </Link>
       </h3>
       <div className="a-card ab-tindakan">
-        {TINDAKAN.map((t) => (
-          <div className="ab-baris" key={t.judul}>
-            <span className={`ab-ikon-kotak ab-ikon-besar ${t.warna}`}>{t.ikon}</span>
-            <div className="ab-baris-teks">
-              <p className="ab-baris-judul">{t.judul}</p>
-              <p className="ab-baris-sub">{t.sub}</p>
+        {tindakan === null ? (
+          <p className="a-kosong">Memuat antrean…</p>
+        ) : tindakan.length === 0 ? (
+          <p className="a-kosong">
+            Tidak ada yang menunggu tindakan saat ini — semua antrean bersih.
+          </p>
+        ) : (
+          tindakan.map((t, i) => (
+            <div className="ab-baris" key={`${t.href}-${t.judul}-${i}`}>
+              <span className={`ab-ikon-kotak ab-ikon-besar ${t.warna}`}>{t.ikon}</span>
+              <div className="ab-baris-teks">
+                <p className="ab-baris-judul">{t.judul}</p>
+                <p className="ab-baris-sub">{t.sub}</p>
+              </div>
+              <Link href={t.href} className="a-btn a-btn-outline ab-btn-tinjau">
+                Tinjau
+              </Link>
             </div>
-            <Link href={t.href} className="a-btn a-btn-outline ab-btn-tinjau">
-              Tinjau
-            </Link>
-          </div>
-        ))}
+          ))
+        )}
       </div>
 
       <AdminNav aktif="beranda" />

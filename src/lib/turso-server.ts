@@ -4,7 +4,7 @@
    dikirim ke klien; route hanya mengembalikan agregat ringkas. */
 
 import { createClient, type Client } from "@libsql/client";
-import { SKEMA_DDL, TABEL_V2, VERSI_SKEMA } from "./turso-skema";
+import { KOLOM_V4, SKEMA_DDL, TABEL_V2, VERSI_SKEMA } from "./turso-skema";
 import type { StatusTabel, StatusTurso } from "./turso-paket";
 
 export function tursoTerkonfigurasi(): boolean {
@@ -54,16 +54,38 @@ export async function jalankanDDL(db: Client): Promise<void> {
   );
 }
 
+/** Tegakkan kolom tambahan skema v4 pada basis data lama: periksa
+    PRAGMA table_info per tabel sasaran dan ALTER hanya bila kolom
+    belum ada. Idempoten; tidak mengubah data yang sudah ada. */
+export async function tegakkanKolomV4(db: Client): Promise<void> {
+  for (const k of KOLOM_V4) {
+    const r = await db.execute(`PRAGMA table_info("${k.tabel}")`);
+    if (r.rows.length === 0) continue; // tabel belum terbentuk
+    const ada = r.rows.some((x) => String(x.name) === k.kolom);
+    if (!ada) await db.execute(k.ddl);
+  }
+  // Penanda versi skema di _meta disegarkan agar pemantau admin
+  // melaporkan versi yang benar-benar ditegakkan.
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO _meta (kunci, nilai) VALUES ('versi_skema', ?)",
+    args: [VERSI_SKEMA],
+  });
+}
+
 /** Pastikan skema ada (idempoten): DDL dijalankan hanya bila ada
     tabel aplikasi yang belum terbentuk — aman dipanggil berulang dan
-    tidak pernah mengubah data yang sudah ada. */
+    tidak pernah mengubah data yang sudah ada. Kolom v4 ditegakkan
+    pada setiap panggilan (murah: dua PRAGMA) agar basis data lama
+    yang tabelnya sudah lengkap tetap bermigrasi. */
 export async function pastikanSkema(db: Client): Promise<void> {
   const ada = await db.execute(
     "SELECT name FROM sqlite_master WHERE type='table'"
   );
   const namaAda = new Set(ada.rows.map((r) => String(r.name)));
-  if (TABEL_V2.every((t) => namaAda.has(t))) return;
-  await jalankanDDL(db);
+  if (!TABEL_V2.every((t) => namaAda.has(t))) {
+    await jalankanDDL(db);
+  }
+  await tegakkanKolomV4(db);
 }
 
 const SQL_DAFTAR_TABEL =

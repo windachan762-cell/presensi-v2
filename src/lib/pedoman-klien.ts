@@ -6,6 +6,7 @@
    harus tahu persis apa yang gagal, bukan gagal diam-diam. */
 
 import {
+  buatIdUnggahanPedoman,
   pecahBase64,
   validasiBerkasPedoman,
   type MetaPedoman,
@@ -101,6 +102,8 @@ export async function unggahPedoman(
   const dataBase64 = await berkasKeBase64(berkas);
   const potongan = pecahBase64(dataBase64);
   const total = potongan.length;
+  // Satu id kesatuan untuk SELURUH chunk unggahan ini (audit S3).
+  const unggahanId = buatIdUnggahanPedoman();
   for (let urutan = 0; urutan < total; urutan++) {
     const r = await fetch("/api/db/pedoman/chunk", {
       method: "POST",
@@ -112,6 +115,7 @@ export async function unggahPedoman(
         namaFile: berkas.name,
         ukuran: berkas.size,
         data: potongan[urutan],
+        unggahanId,
       }),
     });
     if (!r.ok) {

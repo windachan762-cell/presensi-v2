@@ -682,6 +682,9 @@ export default function SettingJadwalGuruPage() {
                 berkas Excel lalu unggah ulang, atau simpan baris yang
                 Valid dan berperingatan saja.
               </p>
+              <p className="jg-impor-petunjuk-geser" aria-hidden="true">
+                Geser untuk melihat semua kolom
+              </p>
               <div className="jg-impor-bungkus">
                 <table className="jg-impor-tabel">
                   <thead>

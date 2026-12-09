@@ -135,6 +135,13 @@ export interface HasilJpEfektif {
   kekuranganMenit: number | null;
   /** Menit yang sudah dijalani pada JP terakhir yang belum penuh. */
   sisaMenit: number;
+  /** Tarif per JP yang dipakai hitungan ini, DIBEKUKAN ke hasil
+      (audit S2): slip & dokumen honor memakai tarif ini — bukan
+      tarif berjalan — agar angka dokumen selalu cocok dengan teks
+      Keterangan Gaji yang dibekukan bersama hasil ini. Opsional
+      karena hasil beku lama (dan record contoh yang disusun manual)
+      tidak memilikinya; pembaca jatuh ke tarif berjalan untuk itu. */
+  tarifJp?: number;
 }
 
 /** "Rp100.000" — format rupiah repo (tanpa spasi sesudah Rp). */
@@ -221,6 +228,7 @@ export function hitungJpEfektif(
     bonusToleransi,
     kekuranganMenit,
     sisaMenit,
+    tarifJp: tarif,
   };
 }
 

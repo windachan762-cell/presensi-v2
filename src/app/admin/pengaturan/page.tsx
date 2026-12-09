@@ -56,6 +56,15 @@ function MapPinIcon() {
   );
 }
 
+function ChatIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" />
+      <path d="M8.5 10.5h7M8.5 13.5h4.5" />
+    </svg>
+  );
+}
+
 function BellIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -289,6 +298,7 @@ export default function PengaturanAdminPage() {
     { href: "/admin/pengaturan/mode-gajian", judul: "Mode Gajian", sub: subMode, ikon: <WalletIcon /> },
     { href: "/admin/pengaturan/logo", judul: "Logo & Nama Sekolah", sub: "Logo dan nama di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
     { href: "/admin/pengaturan/peta", judul: "Peta Lokasi", sub: "Sumber peta kartu lokasi: Google Maps atau OpenStreetMap", ikon: <MapPinIcon /> },
+    { href: "/admin/pengaturan/kontak", judul: "Kontak Bantuan", sub: "Nomor WhatsApp tujuan tombol bantuan guru", ikon: <ChatIcon /> },
     { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Notifikasi otomatis & kirim notifikasi khusus", ikon: <BellIcon /> },
     { href: "/admin/pengaturan/firebase", judul: "Firebase — Notifikasi Push", sub: subFb, ikon: <FlameIcon /> },
     { href: "/admin/pengaturan/cron", judul: "Cron Eksternal", sub: "Selesai sesi otomatis lewat cron eksternal", ikon: <RefreshIcon /> },

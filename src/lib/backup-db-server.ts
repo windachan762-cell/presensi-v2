@@ -83,6 +83,18 @@ export function validasiBackupDb(data: unknown): HasilValidasiBackup {
     if (!Array.isArray(baris)) {
       return { ok: false, pesan: `Isi tabel ${nama} bukan daftar baris.` };
     }
+    // Validasi bentuk baris dasar (audit T4): setiap baris wajib
+    // objek polos — baris tak berbentuk ditolak di sini, sebelum
+    // satu pun penulisan terjadi.
+    for (let i = 0; i < baris.length; i++) {
+      const r = baris[i];
+      if (!r || typeof r !== "object" || Array.isArray(r)) {
+        return {
+          ok: false,
+          pesan: `Baris ke-${i + 1} pada tabel ${nama} bukan objek baris yang sah.`,
+        };
+      }
+    }
   }
   return { ok: true, berkas: b as BerkasBackupDb };
 }
@@ -93,20 +105,87 @@ async function kolomTabel(db: Client, nama: string): Promise<string[]> {
   return r.rows.map((x) => String(x.name));
 }
 
+/* ---------- Reset data di server (audit K1) ----------
+   Reset dari panel admin dulu HANYA menghapus localStorage — data
+   server (jadwal, sesi, izin, libur, foto) bangkit lagi pada muatan
+   berikutnya karena tarikan sinkron mengembalikan isi Turso. Fungsi
+   ini membersihkan tabel server sesuai cakupan reset, dalam satu
+   batch tulis. Tabel `pengaturan` (nama sekolah, CAPTCHA, sumber
+   peta, kontak bantuan) dan `_meta` SENGAJA dipertahankan pada
+   kedua cakupan: itu setelan aplikasi, bukan data contoh — sama
+   seperti Reset Total lokal yang mempertahankan akun masuk. */
+
+export type CakupanResetDb = "presensi" | "total";
+
+/** Tabel yang dibersihkan per cakupan reset. */
+export const TABEL_RESET_DB: Record<CakupanResetDb, string[]> = {
+  // "Hapus Semua Presensi": sesi, izin, dan foto bukti presensi.
+  presensi: ["sesi_presensi", "izin", "foto_bukti"],
+  // "Reset Total": seluruh data operasional & berkas.
+  total: [
+    "jadwal_guru",
+    "sesi_presensi",
+    "izin",
+    "libur",
+    "penyesuaian",
+    "notifikasi",
+    "foto_bukti",
+    "foto_profil",
+    "pedoman",
+    "pedoman_chunk",
+    "guru",
+    "admin_akun",
+  ],
+};
+
+/** Kosongkan tabel-tabel cakupan reset; kembalikan jumlah baris
+    terhapus per tabel. */
+export async function bersihkanDbUntukReset(
+  db: Client,
+  cakupan: CakupanResetDb
+): Promise<Record<string, number>> {
+  const tabel = TABEL_RESET_DB[cakupan].filter((t) => TABEL_V2.includes(t));
+  const sebelum: Record<string, number> = {};
+  for (const nama of tabel) {
+    const r = await db.execute(`SELECT COUNT(*) AS n FROM "${nama}"`);
+    sebelum[nama] = Number(r.rows[0]?.n ?? 0);
+  }
+  await db.batch(
+    tabel.map((nama) => `DELETE FROM "${nama}"`),
+    "write"
+  );
+  return sebelum;
+}
+
 /**
- * Pulihkan per tabel secara transaksional (satu batch tulis per tabel):
- * tabel tujuan dikosongkan lalu diisi baris backup — kecuali _meta
- * yang cukup disisipkan/diperbarui (upsert per kunci).
- * Mengembalikan jumlah baris terpulihkan per tabel.
+ * Pulihkan database dari berkas backup (audit T4 — menulis ulang
+ * dari versi lama yang cacat):
+ *
+ * - SEMUA tabel yang dikenal ikut dipulihkan. Tabel yang ABSEN di
+ *   berkas backup DIKOSONGKAN (dulu dilewati begitu saja — memulihkan
+ *   backup skema v2 ke DB v3 meninggalkan pedoman lama tetap tayang
+ *   sesudah "pemulihan penuh"). Satu-satunya pengecualian: `_meta`
+ *   yang absen dibiarkan apa adanya, karena isinya penanda internal
+ *   (versi skema dsb.) yang ditegakkan ulang oleh pastikanSkema.
+ * - Urutan dibuat seaman mungkin dalam batas batch per tabel:
+ *   FASE 1 menyusun & memvalidasi pernyataan untuk SEMUA tabel
+ *   terlebih dahulu (baris tak berbentuk / tanpa kolom yang dikenal
+ *   gagal di sini, sebelum satu pun penulisan terjadi); FASE 2 baru
+ *   mengeksekusi batch per tabel (satu batch = satu transaksi).
+ * - Ringkasan menghitung baris yang BENAR-BENAR ditulis per tabel —
+ *   tabel yang dikosongkan karena absen tercatat 0, bukan dilewati
+ *   dari ringkasan.
  */
 export async function pulihkanBackupDb(
   db: Client,
   berkas: BerkasBackupDb
 ): Promise<Record<string, number>> {
-  const ringkasan: Record<string, number> = {};
+  // FASE 1 — susun semua pernyataan dulu; jangan menulis apa pun
+  // sebelum seluruh berkas terbukti bisa disusun.
+  const rencana: { nama: string; pernyataan: InStatement[]; tertulis: number }[] = [];
   for (const nama of TABEL_V2) {
     const barisBackup = berkas.tabel[nama];
-    if (!barisBackup) continue;
+    if (barisBackup === undefined && nama === "_meta") continue;
     const kolom = await kolomTabel(db, nama);
     if (kolom.length === 0) continue;
 
@@ -114,7 +193,11 @@ export async function pulihkanBackupDb(
     if (nama !== "_meta") {
       pernyataan.push(`DELETE FROM "${nama}"`);
     }
-    for (const baris of barisBackup) {
+    let tertulis = 0;
+    for (const baris of barisBackup ?? []) {
+      if (!baris || typeof baris !== "object" || Array.isArray(baris)) {
+        throw new Error(`Baris tak berbentuk pada tabel ${nama} — pemulihan dibatalkan sebelum menulis.`);
+      }
       const pakai = kolom.filter((k) => k in baris);
       if (pakai.length === 0) continue;
       const kolomSql = pakai.map((k) => `"${k}"`).join(", ");
@@ -131,11 +214,18 @@ export async function pulihkanBackupDb(
               : String(v as unknown);
         }),
       });
+      tertulis += 1;
     }
-    if (pernyataan.length > 0) {
-      await db.batch(pernyataan, "write");
+    rencana.push({ nama, pernyataan, tertulis });
+  }
+
+  // FASE 2 — eksekusi per tabel (batch = transaksional per tabel).
+  const ringkasan: Record<string, number> = {};
+  for (const r of rencana) {
+    if (r.pernyataan.length > 0) {
+      await db.batch(r.pernyataan, "write");
     }
-    ringkasan[nama] = barisBackup.length;
+    ringkasan[r.nama] = r.tertulis;
   }
   return ringkasan;
 }

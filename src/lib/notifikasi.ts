@@ -61,49 +61,14 @@ function simpanJson(kunci: string, nilai: unknown) {
   }
 }
 
-/* ---------- Benih contoh (hanya saat kunci belum ada sama sekali) ---------- */
-
-function buatBenih(): ItemNotif[] {
-  const sekarang = Date.now();
-  const jam = (n: number) => new Date(sekarang - n * 3600_000).toISOString();
-  return [
-    {
-      id: "benih-admin-presensi",
-      target: { tipe: "peran", peran: "admin" },
-      jenis: "presensi",
-      judul: "Presensi masuk — Siti Aminah, S.Pd.",
-      isi: "Bahasa Inggris · Kelas 9B · 09.00–10.30 WIB (2 JP) menunggu verifikasi.",
-      pada: jam(1),
-      dibacaOleh: [],
-    },
-    {
-      id: "benih-guru-acc",
-      target: { tipe: "peran", peran: "guru" },
-      jenis: "acc",
-      judul: "Presensi Di-ACC",
-      isi: "Matematika · Kelas 8A · 2 JP telah disetujui Admin Sekolah.",
-      pada: jam(3),
-      dibacaOleh: [],
-    },
-    {
-      id: "benih-guru-jadwal",
-      target: { tipe: "peran", peran: "guru" },
-      jenis: "jadwal",
-      judul: "Jadwal baru diterbitkan",
-      isi: "Jadwal Mengajar Genap 2025 (Jadwal_Mengajar_Genap_2025.pdf) kini tayang di menu Jadwal.",
-      pada: jam(26),
-      dibacaOleh: [],
-    },
-  ];
-}
+/* Kotak masuk perangkat baru KOSONG (audit R1): tiga notifikasi
+   contoh yang dulu ditanam otomatis di perangkat baru dihapus —
+   pengguna pertama tidak lagi menerima pemberitahuan karangan
+   seolah sungguhan. Notifikasi hanya lahir dari kirimNotif(). */
 
 function bacaSemua(): ItemNotif[] {
   const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
-  if (data === null) {
-    const benih = buatBenih();
-    simpanJson(KUNCI_NOTIFIKASI, benih);
-    return benih;
-  }
+  if (data === null) return [];
   return Array.isArray(data) ? data : [];
 }
 

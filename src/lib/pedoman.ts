@@ -23,6 +23,16 @@ export interface MetaPedoman {
   diubahPada: string;
   /** Jumlah chunk yang membentuk berkas; 0 = belum tuntas. */
   jumlahChunk: number;
+  /** Id unggahan yang menuntaskan berkas ini (skema v4, audit S3);
+      kosong pada berkas warisan sebelum v4. */
+  unggahanId?: string;
+}
+
+/** Buat id unggahan pedoman baru (satu per proses unggah klien). */
+export function buatIdUnggahanPedoman(): string {
+  return `pd-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
 }
 
 export function peranPedomanSah(nilai: unknown): nilai is PeranPedoman {

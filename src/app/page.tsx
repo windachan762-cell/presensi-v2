@@ -211,6 +211,16 @@ export default function HomePage() {
   const [loginError, setLoginError] = useState("");
   const [otpError, setOtpError] = useState("");
   const [modalLupa, setModalLupa] = useState(false);
+
+  /* Modal Lupa Kata Sandi: tutup dengan tombol Escape (audit R9). */
+  useEffect(() => {
+    if (!modalLupa) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalLupa(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalLupa]);
   const [emailLupa, setEmailLupa] = useState("");
   const [errorLupa, setErrorLupa] = useState("");
   const [lupaTerkirim, setLupaTerkirim] = useState(false);

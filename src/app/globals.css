@@ -128,7 +128,7 @@ input {
 }
 
 .field input::placeholder {
-  color: #8b939c;
+  color: #6b7280;
 }
 
 .field-group-spaced {
@@ -285,7 +285,8 @@ input {
 .login-footer .line2 {
   margin-top: clamp(6px, 1.8vw, 9px);
   font-size: clamp(13px, 3.7vw, 16px);
-  color: #878f98;
+  /* Audit R10: kontras >= 4,5:1 (sebelumnya #878f98). */
+  color: #5b656d;
 }
 
 /* ---------- Verifikasi Dua Langkah ---------- */
@@ -1612,7 +1613,7 @@ a.j-presensi-btn {
 }
 
 .p-input::placeholder {
-  color: #8b939c;
+  color: #6b7280;
 }
 
 .p-select-chevron {
@@ -1841,7 +1842,7 @@ a.j-presensi-btn {
 }
 
 .p-textarea::placeholder {
-  color: #8b939c;
+  color: #6b7280;
 }
 
 /* Tombol kirim */
@@ -4929,7 +4930,7 @@ a.r-card {
 
 .s-field input::placeholder,
 .s-field textarea::placeholder {
-  color: #8b939c;
+  color: #6b7280;
 }
 
 .s-field textarea {
