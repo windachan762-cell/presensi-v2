@@ -250,6 +250,24 @@ function CalendarCheckIcon() {
   );
 }
 
+function BookIcon() {
+  return (
+    <svg
+      className="b-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 6.2C10.2 4.7 7.6 4.2 4 4.5v13.2c3.6-.3 6.2.2 8 1.7 1.8-1.5 4.4-2 8-1.7V4.5c-3.6-.3-6.2.2-8 1.7Z" />
+      <path d="M12 6.2v13.2" />
+    </svg>
+  );
+}
+
 function CloseIcon() {
   return (
     <svg
@@ -271,6 +289,7 @@ const menuCepat = [
   { label: "Guru Piket", Icon: IdCardIcon, peach: false, href: "/piket" as string | undefined },
   { label: "Slip Gaji", Icon: ReceiptIcon, peach: true, href: "/honor" as string | undefined },
   { label: "Absen", Icon: CalendarCheckIcon, peach: false, href: "/izin" as string | undefined },
+  { label: "Panduan", Icon: BookIcon, peach: false, href: "/pengaturan/bantuan" as string | undefined },
 ];
 
 type JenisSheet = "selesai" | "tidak-selesai";

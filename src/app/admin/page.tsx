@@ -284,12 +284,30 @@ function LockResetIcon() {
   );
 }
 
+function BookIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 6.2C10.2 4.7 7.6 4.2 4 4.5v13.2c3.6-.3 6.2.2 8 1.7 1.8-1.5 4.4-2 8-1.7V4.5c-3.6-.3-6.2.2-8 1.7Z" />
+      <path d="M12 6.2v13.2" />
+    </svg>
+  );
+}
+
 const MENU_CEPAT = [
   { label: "Verifikasi Presensi", href: "/admin/verifikasi", warna: "ab-ikon-mint", ikon: <ChecklistIcon /> },
   { label: "Kelola Gaji (2 Minggu)", href: "/admin/gaji", warna: "ab-ikon-peach", ikon: <MoneyIcon /> },
   { label: "Data Guru & Mapel", href: "/admin/data", warna: "ab-ikon-mint", ikon: <GroupsIcon /> },
   { label: "Upload Jadwal PDF", href: "/admin/jadwal", warna: "ab-ikon-pink", ikon: <UploadFileIcon /> },
   { label: "Atur Jadwal", href: "/admin/jadwal-guru", warna: "ab-ikon-mint", ikon: <CalendarClockIcon /> },
+  { label: "Panduan", href: "/admin/pengaturan/pedoman", warna: "ab-ikon-mint", ikon: <BookIcon /> },
 ];
 
 const TINDAKAN = [
@@ -373,7 +391,7 @@ export default function BerandaAdminPage() {
         </span>
       </h3>
       <div className="ab-stat-grid">
-        <div className="ab-stat">
+        <Link href="/admin/data" className="ab-stat">
           <div className="ab-stat-atas">
             <span className="ab-ikon-kotak ab-ikon-mint">
               <PersonCheckIcon />
@@ -381,8 +399,8 @@ export default function BerandaAdminPage() {
           </div>
           <p className="ab-stat-angka">{guruAktif ?? "…"}</p>
           <p className="ab-stat-label">Guru Aktif</p>
-        </div>
-        <div className="ab-stat ab-stat-oranye">
+        </Link>
+        <Link href="/admin/verifikasi" className="ab-stat ab-stat-oranye">
           <div className="ab-stat-atas">
             <span className="ab-ikon-kotak ab-ikon-peach">
               <ClipboardClockIcon />
@@ -391,8 +409,8 @@ export default function BerandaAdminPage() {
           </div>
           <p className="ab-stat-angka ab-stat-angka-oranye">{menunggu ?? "…"}</p>
           <p className="ab-stat-label ab-stat-label-oranye">Menunggu Verifikasi</p>
-        </div>
-        <div className="ab-stat">
+        </Link>
+        <Link href="/admin/keamanan" className="ab-stat">
           <div className="ab-stat-atas">
             <span className="ab-ikon-kotak ab-ikon-abu">
               <LockResetIcon />
@@ -400,7 +418,7 @@ export default function BerandaAdminPage() {
           </div>
           <p className="ab-stat-angka ab-stat-angka-gelap">{pengajuanSandi ?? "…"}</p>
           <p className="ab-stat-label">Pengajuan Sandi</p>
-        </div>
+        </Link>
       </div>
 
       <h3 className="a-judul-seksi">Menu Akses Cepat Admin</h3>

@@ -791,6 +791,10 @@ input {
   align-items: center;
   gap: clamp(8px, 2.4vw, 11px);
   color: #0a6a4b;
+  /* Area label selalu setinggi 2 baris teks di kedua kartu ("Total Mengajar"
+     1 baris vs "Honor Terverifikasi" 2 baris) supaya angka besar di bawahnya
+     mulai dari ketinggian yang sama. */
+  min-height: calc(clamp(13.5px, 3.9vw, 17px) * 2.7);
 }
 
 .b-stat-head span {
@@ -801,7 +805,10 @@ input {
 }
 
 .b-stat-big {
-  margin-top: auto;
+  /* Bukan margin-top:auto — kartu kanan tidak punya .b-stat-small sehingga
+     angka yang menempel ke bawah akan lebih rendah dari kartu kiri. Posisi
+     angka konsisten dari atas (sesudah area label yang tingginya disamakan). */
+  margin-top: 0;
   padding-top: clamp(12px, 3.4vw, 16px);
   font-size: clamp(24px, 7vw, 36px);
   font-weight: 800;
@@ -834,18 +841,10 @@ input {
   gap: clamp(9px, 2.8vw, 16px);
 }
 
-/* 5 item Menu Cepat: tiap kartu selebar 2 kolom — baris pertama 3 item,
-   baris kedua 2 item di tengah (seimbang, tidak sempit). */
+/* 6 item Menu Cepat: tiap kartu selebar 2 kolom — dua baris penuh,
+   masing-masing 3 item (seimbang, tidak ada ubin yatim). */
 .b-menu-card {
   grid-column: span 2;
-}
-
-.b-menu-grid > :nth-child(4) {
-  grid-column: 2 / span 2;
-}
-
-.b-menu-grid > :nth-child(5) {
-  grid-column: 4 / span 2;
 }
 
 .b-menu-card {

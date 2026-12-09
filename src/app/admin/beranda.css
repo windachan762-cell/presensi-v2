@@ -61,6 +61,14 @@
   flex-direction: column;
 }
 .ab-stat-oranye { border-color: #ffb77d; }
+/* Seluruh kartu statistik adalah tautan ke halaman tindakannya —
+   umpan balik tekan sama seperti ubin Menu Akses Cepat. */
+a.ab-stat {
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s ease-out, background 0.15s ease-out;
+}
+a.ab-stat:active { transform: scale(0.98); }
 .ab-stat-atas {
   display: flex;
   align-items: flex-start;
