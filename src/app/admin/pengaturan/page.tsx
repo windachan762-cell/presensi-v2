@@ -47,6 +47,15 @@ function ImageIcon() {
   );
 }
 
+function MapPinIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 21s-6.8-5.6-6.8-10.4a6.8 6.8 0 1 1 13.6 0C18.8 15.4 12 21 12 21Z" />
+      <circle cx="12" cy="10.2" r="2.5" />
+    </svg>
+  );
+}
+
 function BellIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -279,6 +288,7 @@ export default function PengaturanAdminPage() {
   const grupAplikasi: ItemMenu[] = [
     { href: "/admin/pengaturan/mode-gajian", judul: "Mode Gajian", sub: subMode, ikon: <WalletIcon /> },
     { href: "/admin/pengaturan/logo", judul: "Logo & Nama Sekolah", sub: "Logo dan nama di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
+    { href: "/admin/pengaturan/peta", judul: "Peta Lokasi", sub: "Sumber peta kartu lokasi: Google Maps atau OpenStreetMap", ikon: <MapPinIcon /> },
     { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Notifikasi otomatis & kirim notifikasi khusus", ikon: <BellIcon /> },
     { href: "/admin/pengaturan/firebase", judul: "Firebase — Notifikasi Push", sub: subFb, ikon: <FlameIcon /> },
     { href: "/admin/pengaturan/cron", judul: "Cron Eksternal", sub: "Selesai sesi otomatis lewat cron eksternal", ikon: <RefreshIcon /> },

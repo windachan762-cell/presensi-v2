@@ -5,16 +5,21 @@ import {
   cariAlamat,
   jarakMeter,
   teksKoordinat,
-  urlPetaSematan,
   type LokasiPresensi,
 } from "../lib/lokasi";
+import { urlSematanPeta, type ProviderPeta } from "../lib/sumber-peta";
+import { useProviderPeta } from "./SumberPeta";
 import "./kartu-lokasi.css";
 
 /* Kartu "Lokasi Presensi" untuk form guru (/presensi & /piket):
    mengambil lokasi perangkat secara realtime (watchPosition),
-   menampilkan pratinjau peta OpenStreetMap + alamat reverse-geocode,
-   dan melaporkan titik terbaru ke induk lewat onBerubah. Lokasi tidak
-   pernah menghalangi pengiriman — izin ditolak/perangkat tak mendukung
+   menampilkan pratinjau peta + alamat reverse-geocode, dan melaporkan
+   titik terbaru ke induk lewat onBerubah. Sumber peta dipilih Admin
+   Sekolah lewat setelan sumber-peta (bawaan Google Maps; pilihan lain
+   OpenStreetMap) — keduanya sematan tanpa kunci API. Bila sematan
+   Google gagal dimuat, kartu ini jatuh sendiri ke OpenStreetMap
+   sebagai peta cadangan untuk pemasangan itu. Lokasi tidak pernah
+   menghalangi pengiriman — izin ditolak/perangkat tak mendukung
    menghasilkan onBerubah(null) dan catatan di kartu. */
 
 function PinIcon() {
@@ -51,18 +56,59 @@ export default function KartuLokasi({
   const [status, setStatus] = useState<StatusLokasi>("mencari");
   const [titik, setTitik] = useState<LokasiPresensi | null>(null);
   const [alamatMemuat, setAlamatMemuat] = useState(false);
-  /* Pusat peta yang sedang ditampilkan: src iframe HANYA diperbarui
-     bila posisi berpindah > 75 m dari pusat terakhir (ambang yang sama
-     dengan reverse-geocode) agar peta tidak berkedip/muat ulang pada
-     setiap tick GPS kecil. */
-  const [sumberPeta, setSumberPeta] = useState<string | null>(null);
+  /* Provider peta dari setelan admin (lib/sumber-peta) — berubah
+     mengikuti setelan tanpa reload. */
+  const provider = useProviderPeta();
+  /* Pusat peta yang sedang ditampilkan: pusat (dan dengan itu src
+     iframe) HANYA diperbarui bila posisi berpindah > 75 m dari pusat
+     terakhir (ambang yang sama dengan reverse-geocode) agar peta
+     tidak berkedip/muat ulang pada setiap tick GPS kecil. */
+  const [pusatPeta, setPusatPeta] = useState<{ lat: number; lng: number } | null>(null);
   const pusatPetaRef = useRef<{ lat: number; lng: number } | null>(null);
+  /* Cadangan otomatis: true sesudah sematan Google pada pemasangan
+     ini dinyatakan gagal dimuat (lihat effect penanda waktu di
+     bawah) — selama true, yang ditampilkan sematan OSM. */
+  const [pakaiCadangan, setPakaiCadangan] = useState(false);
+  const googleTermuatRef = useRef(false);
   const callbackRef = useRef(onBerubah);
   callbackRef.current = onBerubah;
   /* Titik terakhir yang sudah dicarikan alamatnya — geocode ulang
      hanya bila guru berpindah cukup jauh (±75 m) agar hemat kuota. */
   const geocodeTerakhirRef = useRef<{ lat: number; lng: number } | null>(null);
   const geocodeBerjalanRef = useRef(false);
+
+  /* Provider yang benar-benar ditampilkan: pilihan admin, kecuali
+     pemasangan ini sudah jatuh ke peta cadangan. */
+  const providerEfektif: ProviderPeta =
+    provider === "google" && !pakaiCadangan ? "google" : "osm";
+  const pusatTampil =
+    pusatPeta ?? (titik ? { lat: titik.lat, lng: titik.lng } : null);
+  const srcPeta = pusatTampil
+    ? urlSematanPeta(providerEfektif, pusatTampil.lat, pusatTampil.lng)
+    : null;
+
+  /* Admin mengganti provider → beri sematan Google kesempatan baru. */
+  useEffect(() => {
+    setPakaiCadangan(false);
+    googleTermuatRef.current = false;
+  }, [provider]);
+
+  /* CADANGAN OTOMATIS sematan Google: iframe dinyatakan termuat
+     hanya bila event onLoad-nya menyala (penanda googleTermuatRef).
+     Bila ±6 detik sesudah src dipasang onLoad belum juga menyala —
+     jaringan gagal atau muatan menggantung — pemasangan ini jatuh
+     ke sematan OSM dan keterangan "Peta cadangan" ditampilkan.
+     Batas kejujuran mekanisme ini: halaman galat HTTP dari Google
+     yang tetap selesai termuat sebagai dokumen tetap menyalakan
+     onLoad, jadi keadaan itu TIDAK terdeteksi sebagai kegagalan. */
+  useEffect(() => {
+    if (providerEfektif !== "google" || !srcPeta) return;
+    googleTermuatRef.current = false;
+    const t = window.setTimeout(() => {
+      if (!googleTermuatRef.current) setPakaiCadangan(true);
+    }, 6000);
+    return () => window.clearTimeout(t);
+  }, [providerEfektif, srcPeta]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -94,7 +140,7 @@ export default function KartuLokasi({
       const pusat = pusatPetaRef.current;
       if (!pusat || jarakMeter(pusat, dasar) > 75) {
         pusatPetaRef.current = { lat, lng };
-        setSumberPeta(urlPetaSematan(lat, lng));
+        setPusatPeta({ lat, lng });
       }
 
       const terakhir = geocodeTerakhirRef.current;
@@ -169,10 +215,19 @@ export default function KartuLokasi({
             <iframe
               className="kl-peta"
               title={`Peta lokasi presensi pada koordinat ${teksKoordinat(titik.lat, titik.lng)}`}
-              src={sumberPeta ?? urlPetaSematan(titik.lat, titik.lng)}
+              src={srcPeta ?? undefined}
               loading="lazy"
+              onLoad={() => {
+                googleTermuatRef.current = true;
+              }}
             />
           </div>
+          {pakaiCadangan && provider === "google" && (
+            <p className="kl-catatan">
+              Peta cadangan — sematan Google Maps tidak berhasil dimuat,
+              menampilkan OpenStreetMap.
+            </p>
+          )}
           <p className="kl-alamat">
             {titik.alamat ??
               (alamatMemuat
