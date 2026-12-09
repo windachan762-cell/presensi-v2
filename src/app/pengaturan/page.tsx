@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ModalDaftar2FA,
   ModalNonaktif2FA,
   Saklar,
   useStatus2FA,
@@ -143,8 +144,14 @@ function GearIcon() {
 
 export default function PengaturanPage() {
   const router = useRouter();
-  const { aktif, modalTerbuka, setModalTerbuka, alihkan, konfirmasiNonaktif } =
-    useStatus2FA();
+  const {
+    status,
+    modal,
+    tutupModal,
+    alihkan,
+    konfirmasiNonaktif,
+    selesaiPenyiapan,
+  } = useStatus2FA();
   const profil = useProfilAkun();
   const [modalKeluar, setModalKeluar] = useState(false);
   const [sedangKeluar, setSedangKeluar] = useState(false);
@@ -241,12 +248,16 @@ export default function PengaturanPage() {
             </span>
             <span className="s-menu-label">
               Keamanan Akun &amp; Verifikasi 2FA
-              <span className={`s-menu-sub${aktif ? "" : " s-menu-sub-off"}`}>
-                {aktif ? "Aktif" : "Nonaktif"}
+              <span className={`s-menu-sub${status === "nonaktif" ? " s-menu-sub-off" : ""}`}>
+                {status === "aktif"
+                  ? "Aktif"
+                  : status === "perlu-penyiapan"
+                    ? "Perlu Penyiapan"
+                    : "Nonaktif"}
               </span>
             </span>
             <span className="s-menu-kanan">
-              <Saklar aktif={aktif} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
+              <Saklar aktif={status !== "nonaktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
             </span>
           </div>
 
@@ -319,9 +330,15 @@ export default function PengaturanPage() {
       </nav>
 
       <ModalNonaktif2FA
-        terbuka={modalTerbuka}
-        onBatal={() => setModalTerbuka(false)}
+        terbuka={modal === "nonaktif"}
+        onBatal={tutupModal}
         onKonfirmasi={konfirmasiNonaktif}
+      />
+      <ModalDaftar2FA
+        terbuka={modal === "daftar" || modal === "atur-ulang"}
+        mode={modal === "atur-ulang" ? "atur-ulang" : "daftar"}
+        onBatal={tutupModal}
+        onSelesai={selesaiPenyiapan}
       />
 
       {modalKeluar && (

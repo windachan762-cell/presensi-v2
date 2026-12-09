@@ -5243,6 +5243,118 @@ a.r-card {
   margin-top: clamp(12px, 3.4vw, 16px);
 }
 
+.s-modal .s-btn-green {
+  margin-top: clamp(18px, 5vw, 24px);
+}
+
+.s-modal .s-btn-ghost + .s-btn-ghost {
+  margin-top: clamp(8px, 2.4vw, 12px);
+}
+
+/* Pendaftaran autentikator TOTP: ikon sukses, langkah, QR, kunci manual */
+.s-modal-ikon-sukses {
+  background: #d9f2e2;
+  color: #0a5f45;
+  box-shadow: 0 0 0 6px #ecf8f0;
+}
+
+.s-langkah-teks {
+  margin-top: clamp(10px, 3vw, 14px);
+  text-align: center;
+  font-size: clamp(13px, 3.8vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #0a5f45;
+}
+
+.s-langkah-teks + .s-modal-text {
+  margin-top: clamp(6px, 2vw, 8px);
+}
+
+.s-qr-box {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 232px;
+  margin-bottom: clamp(16px, 4.6vw, 22px);
+}
+
+.s-qr-img {
+  width: min(232px, 62vw);
+  height: auto;
+  aspect-ratio: 1;
+  border: 1.5px solid #d8dee2;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.s-qr-muat {
+  font-size: clamp(14px, 4vw, 16px);
+  color: #454e57;
+}
+
+.s-kunci-label {
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  color: #454e57;
+  text-align: center;
+}
+
+.s-kunci-baris {
+  margin-top: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.s-kunci-manual {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f4f7f5;
+  border: 1px dashed #b9c6bf;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: clamp(13.5px, 3.9vw, 15.5px);
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #14171a;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.s-btn-salin {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 1.5px solid #0a5f45;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0a5f45;
+  font-family: inherit;
+  font-size: clamp(14px, 4vw, 16px);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.s-otp-modal {
+  margin-top: clamp(12px, 3.4vw, 16px);
+}
+
+/* Status 2FA "Perlu Penyiapan" (kuning waspada) + tombol aksi kartu 2FA */
+.s-status-pill-waspada {
+  background: #fde8d2;
+  color: #b06f09;
+}
+
+.s-btn-2fa-aksi {
+  margin-top: clamp(14px, 4vw, 18px);
+}
+
 /* Kode cadangan */
 .s-kode-head {
   display: flex;

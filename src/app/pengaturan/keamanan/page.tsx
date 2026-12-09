@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ModalDaftar2FA,
   ModalNonaktif2FA,
   Saklar,
   SubHeader,
@@ -78,8 +79,17 @@ function InfoIcon() {
 
 export default function KeamananPage() {
   const router = useRouter();
-  const { aktif, modalTerbuka, setModalTerbuka, alihkan, konfirmasiNonaktif } =
-    useStatus2FA();
+  const {
+    status,
+    disiapkanPada,
+    modal,
+    tutupModal,
+    alihkan,
+    bukaDaftar,
+    bukaAturUlang,
+    konfirmasiNonaktif,
+    selesaiPenyiapan,
+  } = useStatus2FA();
   const [riwayatSaya, setRiwayatSaya] = useState<EntriRiwayatLogin[]>([]);
 
   useEffect(() => {
@@ -117,16 +127,68 @@ export default function KeamananPage() {
             </span>
             <div className="s-2fa-text">
               <h2 className="s-2fa-title">Autentikasi Dua Faktor (2FA)</h2>
-              <span className={`s-status-pill${aktif ? "" : " s-status-pill-off"}`}>
-                {aktif ? "Aktif" : "Nonaktif"}
+              <span
+                className={`s-status-pill${
+                  status === "nonaktif"
+                    ? " s-status-pill-off"
+                    : status === "perlu-penyiapan"
+                      ? " s-status-pill-waspada"
+                      : ""
+                }`}
+              >
+                {status === "aktif"
+                  ? "Aktif"
+                  : status === "perlu-penyiapan"
+                    ? "Perlu Penyiapan"
+                    : "Nonaktif"}
               </span>
             </div>
-            <Saklar aktif={aktif} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
+            <Saklar aktif={status !== "nonaktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
           </div>
-          <p className="s-2fa-desc">
-            Lindungi akun dan data slip gaji Anda dengan kode verifikasi
-            tambahan saat masuk.
-          </p>
+          {status === "aktif" ? (
+            <>
+              <p className="s-2fa-desc">
+                Autentikator terhubung
+                {disiapkanPada
+                  ? ` sejak ${new Intl.DateTimeFormat("id-ID", {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    }).format(new Date(disiapkanPada))}`
+                  : ""}
+                . Kode 6 digit dari aplikasi autentikator wajib dimasukkan
+                setiap kali masuk.
+              </p>
+              <button
+                type="button"
+                className="s-btn-outline s-btn-2fa-aksi"
+                onClick={bukaAturUlang}
+              >
+                Atur Ulang Autentikator
+              </button>
+            </>
+          ) : status === "perlu-penyiapan" ? (
+            <>
+              <p className="s-2fa-desc">
+                Saklar 2FA menyala, tetapi aplikasi autentikator belum
+                terhubung — 2FA belum benar-benar aktif. Siapkan sekarang
+                dengan memindai kode QR dari aplikasi autentikator Anda.
+              </p>
+              <button
+                type="button"
+                className="s-btn-green s-btn-2fa-aksi"
+                onClick={bukaDaftar}
+              >
+                Siapkan Autentikator
+              </button>
+            </>
+          ) : (
+            <p className="s-2fa-desc">
+              Lindungi akun dan data slip gaji Anda dengan kode verifikasi
+              tambahan saat masuk. Menyalakan saklar akan membuka penyiapan
+              kode QR untuk aplikasi autentikator Anda.
+            </p>
+          )}
         </section>
 
         <h2 className="s-label-seksi">METODE VERIFIKASI</h2>
@@ -201,9 +263,15 @@ export default function KeamananPage() {
       </div>
 
       <ModalNonaktif2FA
-        terbuka={modalTerbuka}
-        onBatal={() => setModalTerbuka(false)}
+        terbuka={modal === "nonaktif"}
+        onBatal={tutupModal}
         onKonfirmasi={konfirmasiNonaktif}
+      />
+      <ModalDaftar2FA
+        terbuka={modal === "daftar" || modal === "atur-ulang"}
+        mode={modal === "atur-ulang" ? "atur-ulang" : "daftar"}
+        onBatal={tutupModal}
+        onSelesai={selesaiPenyiapan}
       />
     </main>
   );
