@@ -88,13 +88,22 @@ function periodeBerjalan(): StatusTurso["periode"] {
 }
 
 /** Pemeriksaan status lengkap: koneksi, ukuran, skema, jumlah baris per tabel.
-    SELURUH isi respons dibaca LIVE dari database pada saat permintaan:
-    daftar tabel dari sqlite_master, versi skema dari baris _meta saat
-    itu juga — tidak ada daftar tabel/versi dari konstanta kode. Bila
-    katalog live belum menampilkan seluruh tabel aplikasi (keadaan
-    sebelum migrasi skema selesai terbaca), DDL idempoten dijalankan
-    sekali pada klien yang sama lalu katalog dibaca ulang, agar respons
-    tidak melaporkan keadaan lama sementara tabelnya nyata ada. */
+    SELURUH isi respons dibaca LIVE dari database pada saat permintaan —
+    tidak ada daftar tabel/versi dari konstanta kode.
+
+    CATATAN BENTUK BACA (terbukti di produksi basis data ini): kueri
+    katalog sqlite_master dan kueri _meta per kunci (WHERE kunci=...)
+    bisa menyajikan potret SEBELUM migrasi skema (10 tabel, versi "1")
+    pada saat yang sama ketika baca langsung per tabel (SELECT dari
+    nama tabel, seperti yang dilakukan Backup DB) menyajikan keadaan
+    mutakhir (12 tabel, versi "2") — terbukti berulang di beberapa
+    deployment. Karena itu status di sini memakai bentuk baca langsung
+    per tabel untuk keberadaan/jumlah baris tiap tabel aplikasi dan
+    membaca SELURUH baris _meta lalu memilih versi_skema di kode;
+    katalog sqlite_master hanya dipakai menemukan tabel tambahan di
+    luar daftar aplikasi. Bila ada tabel aplikasi yang belum terbaca
+    langsung, DDL idempoten dijalankan sekali lalu tabel itu dibaca
+    ulang, agar basis data yang belum bermigrasi tetap ditegakkan. */
 export async function ambilStatusTurso(): Promise<StatusTurso> {
   const diperiksaPada = new Date().toISOString();
   const periode = periodeBerjalan();
@@ -123,27 +132,61 @@ export async function ambilStatusTurso(): Promise<StatusTurso> {
     const pageSize = Number(ps.rows[0]?.[Object.keys(ps.rows[0])[0]] ?? 0);
     const ukuranBytes = pageCount * pageSize;
 
-    let daftar = await db.execute(SQL_DAFTAR_TABEL);
-    if (!TABEL_V2.every((t) => daftar.rows.some((r) => String(r.name) === t))) {
-      // Katalog live belum lengkap terbaca — tegakkan skema sekali lagi
-      // pada klien yang sama, lalu baca ulang katalog & versi sesudahnya.
+    /* Baca langsung per tabel aplikasi: kembalikan jumlah baris, atau
+       null bila tabelnya belum ada di basis data. */
+    const hitungTabel = async (namaTabel: string): Promise<number | null> => {
+      try {
+        const hitung = await db.execute(
+          `SELECT COUNT(*) AS n FROM "${namaTabel.replace(/"/g, '""')}"`
+        );
+        return Number(hitung.rows[0]?.n ?? 0);
+      } catch {
+        return null;
+      }
+    };
+
+    const hitungan = new Map<string, number | null>();
+    for (const t of TABEL_V2) hitungan.set(t, await hitungTabel(t));
+    if (TABEL_V2.some((t) => hitungan.get(t) === null)) {
+      // Ada tabel aplikasi yang belum ada — tegakkan skema, baca ulang.
       await jalankanDDL(db);
-      daftar = await db.execute(SQL_DAFTAR_TABEL);
+      for (const t of TABEL_V2) {
+        if (hitungan.get(t) === null) hitungan.set(t, await hitungTabel(t));
+      }
     }
+
+    /* Katalog sqlite_master hanya untuk menemukan tabel TAMBAHAN di
+       luar daftar aplikasi (bila suatu saat ada) — keberadaan & jumlah
+       tabel aplikasi sudah dibaca langsung di atas. */
+    try {
+      const katalog = await db.execute(SQL_DAFTAR_TABEL);
+      for (const r of katalog.rows) {
+        const namaTabel = String(r.name);
+        if (!hitungan.has(namaTabel)) {
+          hitungan.set(namaTabel, await hitungTabel(namaTabel));
+        }
+      }
+    } catch {
+      // Katalog gagal dibaca — daftar dari baca langsung tetap dipakai.
+    }
+
     const tabel: StatusTabel[] = [];
     let totalBaris = 0;
-    for (const r of daftar.rows) {
-      const namaTabel = String(r.name);
-      const hitung = await db.execute(`SELECT COUNT(*) AS n FROM "${namaTabel.replace(/"/g, '""')}"`);
-      const n = Number(hitung.rows[0]?.n ?? 0);
+    for (const namaTabel of Array.from(hitungan.keys()).sort()) {
+      const n = hitungan.get(namaTabel);
+      if (n === null || n === undefined) continue;
       tabel.push({ nama: namaTabel, baris: n });
       totalBaris += n;
     }
 
+    /* Versi skema dari baris _meta saat ini juga: baca seluruh baris
+       _meta (bentuk baca yang sama dengan Backup DB), pilih baris
+       versi_skema di kode. */
     let versiSkema: string | null = null;
     try {
-      const meta = await db.execute("SELECT nilai FROM _meta WHERE kunci='versi_skema'");
-      if (meta.rows.length > 0) versiSkema = String(meta.rows[0].nilai);
+      const meta = await db.execute("SELECT kunci, nilai FROM _meta");
+      const barisVersi = meta.rows.find((r) => String(r.kunci) === "versi_skema");
+      if (barisVersi) versiSkema = String(barisVersi.nilai);
     } catch {
       versiSkema = null;
     }
