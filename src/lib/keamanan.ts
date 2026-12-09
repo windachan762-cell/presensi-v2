@@ -4,13 +4,19 @@
 // Tahap frontend: semua data di localStorage perangkat.
 
 import {
-  GURU_AWAL,
   RESET_AWAL,
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
   bacaResetTersisa,
+  gabungGuru,
   simpanResetTersisa,
 } from "./admin-data";
-import { bacaPengajuanSandi, formatTanggalWaktu } from "./admin-lain";
-import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
+import {
+  bacaPengajuanSandi,
+  formatTanggalWaktu,
+  putuskanPengajuanSandi,
+} from "./admin-lain";
 import {
   AKUN_ADMIN,
   AKUN_ADMIN_BIASA,
@@ -88,7 +94,13 @@ function namaDariEmail(email: string): string {
     (a) => a.email.toLowerCase() === target,
   );
   if (akun) return akun.nama;
-  const guru = GURU_AWAL.find((g) => g.email.toLowerCase() === target);
+  // Dataset guru PENUH (bawaan + tambahan + edit − terhapus), bukan
+  // hanya contoh bawaan — guru yang ditambahkan admin pun bernama.
+  const guru = gabungGuru(
+    bacaGuruTambahan(),
+    bacaGuruEdit(),
+    bacaGuruTerhapus(),
+  ).find((g) => g.email.toLowerCase() === target);
   if (guru) return guru.nama;
   return "—";
 }
@@ -130,13 +142,17 @@ export function bangunAntrean(): ItemAntrean[] {
   }
 
   // 2) Pengajuan ubah kata sandi dari akun guru (Pengaturan Guru).
+  //    Identitas pengaju diambil dari record pengajuannya sendiri —
+  //    guru dataset pun tampil dengan nama/emailnya, bukan ditempel
+  //    akun guru dummy. Record lama tanpa email memakai bawaan dummy
+  //    (satu-satunya pengaju yang mungkin pada masa itu).
   const ubah = bacaPengajuanSandi();
   if (ubah && ubah.status !== "Di-ACC" && ubah.status !== "Ditolak") {
     item.push({
       kunci: "ubah:guru",
       jenis: "Ubah",
-      nama: AKUN_DUMMY.nama,
-      email: AKUN_DUMMY.email,
+      nama: ubah.nama?.trim() ? ubah.nama.trim() : AKUN_DUMMY.nama,
+      email: ubah.email?.trim() ? ubah.email.trim() : AKUN_DUMMY.email,
       waktu: formatIso(ubah.diajukanPada),
       sumber: "ubah",
     });
@@ -188,8 +204,9 @@ function tulisBalik(item: ItemAntrean, keputusan: KeputusanSandi) {
     // Hapus id dari daftar permintaan reset yang masih tersisa.
     simpanResetTersisa(bacaResetTersisa().filter((id) => id !== item.idReset));
   } else if (item.sumber === "ubah") {
-    const data = bacaPengajuanSandi();
-    if (data) simpanJson(KUNCI_PENGAJUAN_SANDI, { ...data, status: keputusan });
+    // Delegasikan ke pemilik record: pada ACC, sandi usulan pengaju
+    // diterapkan sebagai sandi efektif akunnya (dummy maupun dataset).
+    putuskanPengajuanSandi(keputusan);
   } else if (item.sumber === "lupa") {
     const semua = bacaLupaSandi().map((p) =>
       p.email.toLowerCase() === item.email.toLowerCase() && p.status === "menunggu"

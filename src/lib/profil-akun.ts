@@ -20,7 +20,16 @@ import {
   profilGuruLogin,
   type AkunDummy,
 } from "./dummy";
-import { inisialDariNama } from "./admin-data";
+import {
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+  bacaMapelGuru,
+  gabungGuru,
+  inisialDariNama,
+  penugasanDari,
+  type PenugasanMapel,
+} from "./admin-data";
 import {
   KUNCI_FOTO_PROFIL,
   bacaFotoProfil,
@@ -40,6 +49,13 @@ export interface ProfilAkun {
   /** Inisial turunan dari nama TERBARU — cadangan avatar bila tak ada foto. */
   inisial: string;
   kontak: { wa: string; alamat: string };
+  /** Penugasan mapel akun ini dari dataset guru admin (kosong bila
+      akun tidak tercatat di dataset). */
+  penugasan: PenugasanMapel[];
+  /** true bila akun berjalan adalah akun guru dummy bawaan — hanya
+      akun itu yang memakai data contoh tampilannya (mis. kartu mapel
+      kaya di Informasi Pribadi); guru dataset melihat datanya sendiri. */
+  guruDummy: boolean;
 }
 
 function akunDasar(): AkunDummy {
@@ -51,15 +67,37 @@ function akunDasar(): AkunDummy {
 /** Baca profil akun login saat ini (sinkron, dari penyimpanan perangkat). */
 export function bacaProfilAkun(): ProfilAkun {
   const akun = akunDasar();
-  const nama = akun.nama?.trim() ? akun.nama : AKUN_DUMMY.nama;
+  /* Record dataset guru admin yang cocok dengan email akun berjalan.
+     Guru yang ditambahkan admin masuk memakai akun dataset — profilnya
+     WAJIB data dirinya sendiri (nama, NIP, penugasan mapel dari
+     dataset), bukan data akun guru dummy. Record dataset juga menjadi
+     rujukan nama/NIP terbaru untuk akun dummy yang tercatat di sana
+     (admin mengelola guru lewat Data Guru). */
+  const guruDataset = gabungGuru(
+    bacaGuruTambahan(),
+    bacaGuruEdit(),
+    bacaGuruTerhapus(),
+  ).find(
+    (g) => g.email.trim().toLowerCase() === akun.email.trim().toLowerCase(),
+  );
+  const nama =
+    guruDataset?.nama?.trim() ||
+    (akun.nama?.trim() ? akun.nama : AKUN_DUMMY.nama);
+  const nip = guruDataset
+    ? guruDataset.nip?.trim()
+      ? guruDataset.nip.trim()
+      : null
+    : (akun.nip ?? null);
   return {
     nama,
     email: akun.email,
-    nip: akun.nip ?? null,
+    nip,
     peran: akun.peran,
     foto: bacaFotoProfil(),
     inisial: inisialDariNama(nama),
     kontak: bacaKontak(),
+    penugasan: guruDataset ? penugasanDari(bacaMapelGuru(), guruDataset) : [],
+    guruDummy: akun.emailAsli === AKUN_DUMMY.email,
   };
 }
 
@@ -195,5 +233,7 @@ export function useProfilAkun(): ProfilAkun {
     foto: null,
     inisial: inisialDariNama(AKUN_DUMMY.nama),
     kontak: bacaKontak(),
+    penugasan: [],
+    guruDummy: true,
   };
 }
