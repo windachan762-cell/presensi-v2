@@ -23,6 +23,16 @@ import {
 } from "../../../../lib/foto-server";
 import { bacaBackupDb, pulihkanBackupDb, validasiBackupDb } from "../../../../lib/backup-db-server";
 import {
+  bacaKonfigCaptcha,
+  simpanKonfigCaptcha,
+  verifikasiTokenTurnstile,
+} from "../../../../lib/captcha-server";
+import {
+  konfigCaptchaAdminDari,
+  konfigCaptchaPublikDari,
+  type KonfigCaptchaPenuh,
+} from "../../../../lib/captcha";
+import {
   ambilFilePedoman,
   ambilMetaPedoman,
   hapusPedoman,
@@ -47,6 +57,15 @@ import {
      POST /api/db/pulihkan            → pulihkan database dari berkas backup
      GET|POST /api/db/cron            → cron hapus foto bukti > 60 hari
                                         (wajib Authorization: Bearer CRON_SECRET)
+     GET  /api/db/captcha/config-publik → config CAPTCHA untuk login
+                                        (TANPA secret; aktif dipaksa
+                                        false bila kredensial tak lengkap)
+     GET  /api/db/captcha/config-admin  → config untuk panel admin
+                                        (secret hanya penanda terdaftar)
+     POST /api/db/captcha/config      → simpan config CAPTCHA (secret
+                                        kosong = pertahankan yang lama)
+     POST /api/db/captcha/verify      → verifikasi token Turnstile ke
+                                        Cloudflare memakai secret server
      GET  /api/db/pedoman?peran=      → metadata pedoman (guru|admin)
      GET  /api/db/pedoman/file?peran= → isi pedoman utuh {namaFile, dataBase64}
      POST /api/db/pedoman/chunk       → simpan satu chunk unggahan pedoman
@@ -547,6 +566,154 @@ async function tanganiPedomanDelete(req: Request) {
   }
 }
 
+/* ---------- captcha (Turnstile di halaman login) ---------- */
+
+async function tanganiCaptchaPublikGet() {
+  if (!tursoTerkonfigurasi()) {
+    /* Server DB belum terhubung: captcha dianggap mati agar halaman
+       login tetap bisa dipakai (perilaku sama seperti config kosong). */
+    return NextResponse.json(
+      { aktif: false, mode: "adaptif", siteKey: "" },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const konfig = await bacaKonfigCaptcha(db);
+    return NextResponse.json(konfigCaptchaPublikDari(konfig), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca pengaturan CAPTCHA." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiCaptchaAdminGet() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const konfig = await bacaKonfigCaptcha(db);
+    return NextResponse.json(konfigCaptchaAdminDari(konfig), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca pengaturan CAPTCHA." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiCaptchaConfigPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: {
+    aktif?: unknown;
+    mode?: unknown;
+    siteKey?: unknown;
+    secretKey?: unknown;
+  };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (isi.aktif !== undefined && typeof isi.aktif !== "boolean") {
+    return NextResponse.json(
+      { ok: false, pesan: "Kolom aktif wajib boolean." },
+      { status: 400 }
+    );
+  }
+  if (isi.mode !== undefined && isi.mode !== "adaptif" && isi.mode !== "selalu") {
+    return NextResponse.json(
+      { ok: false, pesan: "Mode wajib 'adaptif' atau 'selalu'." },
+      { status: 400 }
+    );
+  }
+  if (
+    isi.siteKey !== undefined &&
+    (typeof isi.siteKey !== "string" || isi.siteKey.length > 200)
+  ) {
+    return NextResponse.json(
+      { ok: false, pesan: "Site Key tidak sah." },
+      { status: 400 }
+    );
+  }
+  if (
+    isi.secretKey !== undefined &&
+    isi.secretKey !== null &&
+    (typeof isi.secretKey !== "string" || isi.secretKey.length > 300)
+  ) {
+    return NextResponse.json(
+      { ok: false, pesan: "Secret Key tidak sah." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const lama = await bacaKonfigCaptcha(db);
+    const secretBaru =
+      typeof isi.secretKey === "string" ? isi.secretKey.trim() : "";
+    const baru: KonfigCaptchaPenuh = {
+      aktif: typeof isi.aktif === "boolean" ? isi.aktif : lama.aktif,
+      mode:
+        isi.mode === "selalu" || isi.mode === "adaptif"
+          ? isi.mode
+          : lama.mode,
+      siteKey:
+        typeof isi.siteKey === "string" ? isi.siteKey.trim() : lama.siteKey,
+      /* Secret kosong/tidak dikirim = pertahankan yang tersimpan. */
+      secretKey: secretBaru !== "" ? secretBaru : lama.secretKey,
+    };
+    await simpanKonfigCaptcha(db, baru);
+    return NextResponse.json({ ok: true, konfig: konfigCaptchaAdminDari(baru) });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan pengaturan CAPTCHA." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiCaptchaVerifyPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { token?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, sukses: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const remoteip =
+    (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() ||
+    (req.headers.get("x-real-ip") ?? "").trim() ||
+    undefined;
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await verifikasiTokenTurnstile(db, isi.token, remoteip);
+    return NextResponse.json(
+      { ok: true, sukses: hasil.sukses },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, sukses: false, pesan: e instanceof Error ? e.message : "Verifikasi CAPTCHA gagal." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -566,6 +733,8 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilGet(j[2]);
   if (j.length === 1 && j[0] === "backup") return tanganiBackupGet();
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "config-publik") return tanganiCaptchaPublikGet();
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") return tanganiCaptchaAdminGet();
   if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanMetaGet(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   return jalurTidakDikenal();
@@ -578,6 +747,8 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilPost(req);
   if (j.length === 1 && j[0] === "pulihkan") return tanganiPulihkanPost(req);
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "config") return tanganiCaptchaConfigPost(req);
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") return tanganiCaptchaVerifyPost(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
   return jalurTidakDikenal();
 }

@@ -26,6 +26,20 @@ import {
   sisaKodePemulihan,
   sisaSetelahGagal,
 } from "../lib/kode-pemulihan";
+import {
+  ambilKonfigCaptchaPublik,
+  bacaPetaGagal,
+  captchaWajib as hitungCaptchaWajib,
+  catatGagal,
+  jumlahGagalBerlaku,
+  kosongkanGagal,
+  kunciAkunGagal,
+  verifikasiCaptchaDiServer,
+  type KonfigCaptchaPublik,
+} from "../lib/captcha";
+import TurnstileWidget, {
+  type PeganganTurnstile,
+} from "../components/TurnstileWidget";
 
 function GraduationCapIcon() {
   return (
@@ -211,6 +225,44 @@ export default function HomePage() {
      tombol aktif lagi + catatan bahwa kode baru sudah dikirim. */
   const [sisaKirimUlang, setSisaKirimUlang] = useState(0);
   const [pesanKirimUlang, setPesanKirimUlang] = useState("");
+  /* CAPTCHA Turnstile: config publik dari server (null = belum
+     terbaca / tak terjangkau → halaman berperilaku seperti biasa),
+     token sekali pakai dari widget, dan jumlah gagal sandi akun yang
+     sedang diketik untuk mode adaptif. */
+  const [konfigCaptcha, setKonfigCaptcha] =
+    useState<KonfigCaptchaPublik | null>(null);
+  const [tokenCaptcha, setTokenCaptcha] = useState("");
+  const [jumlahGagal, setJumlahGagal] = useState(0);
+  const [sedangVerifikasi, setSedangVerifikasi] = useState(false);
+  const turnstileRef = useRef<PeganganTurnstile>(null);
+
+  // Config CAPTCHA publik dibaca sekali saat halaman dimuat. Sesi
+  // yang masih sah tetap langsung masuk (efek sesi di bawah) —
+  // config ini hanya memengaruhi formulir yang memang tampil.
+  useEffect(() => {
+    let hidup = true;
+    ambilKonfigCaptchaPublik().then((k) => {
+      if (hidup) setKonfigCaptcha(k);
+    });
+    return () => {
+      hidup = false;
+    };
+  }, []);
+
+  // Jumlah gagal mengikuti identitas yang sedang diketik (per akun).
+  useEffect(() => {
+    const kunci = kunciAkunGagal(identitas);
+    if (!kunci) {
+      setJumlahGagal(0);
+      return;
+    }
+    const peta = bacaPetaGagal(window.localStorage);
+    setJumlahGagal(jumlahGagalBerlaku(peta, kunci, Date.now()));
+  }, [identitas]);
+
+  const wajibCaptcha = konfigCaptcha
+    ? hitungCaptchaWajib(konfigCaptcha, jumlahGagal)
+    : false;
 
   useEffect(() => {
     if (sisaKirimUlang <= 0) return;
@@ -597,9 +649,37 @@ export default function HomePage() {
 
       <form
         className="login-card"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
+          if (sedangVerifikasi) return;
           const id = identitas.trim();
+          /* Gerbang CAPTCHA: bila config server mewajibkannya (mode
+             selalu, atau ambang gagal adaptif tercapai), token wajib
+             ada dan lolos verifikasi server SEBELUM sandi dinilai.
+             Percobaan yang berhenti di gerbang ini tidak dihitung
+             sebagai gagal sandi. Token sekali pakai — widget selalu
+             direset sesudah satu percobaan verifikasi. */
+          if (wajibCaptcha) {
+            if (!tokenCaptcha) {
+              setLoginError("Selesaikan verifikasi CAPTCHA dulu.");
+              return;
+            }
+            setSedangVerifikasi(true);
+            const hasil = await verifikasiCaptchaDiServer(tokenCaptcha);
+            setSedangVerifikasi(false);
+            setTokenCaptcha("");
+            turnstileRef.current?.reset();
+            if (hasil.keadaan === "tak-terjangkau") {
+              setLoginError(
+                "Verifikasi tidak dapat dihubungi, periksa koneksi dan coba lagi."
+              );
+              return;
+            }
+            if (hasil.keadaan === "gagal") {
+              setLoginError("Verifikasi CAPTCHA gagal, coba lagi.");
+              return;
+            }
+          }
           // Kredensial efektif: ganti email/sandi yang disimpan panel
           // langsung berlaku di sini. NIP hanya milik akun guru.
           const viaNip = akunEfektif().find((a) => a.nip && a.nip === id);
@@ -608,6 +688,11 @@ export default function HomePage() {
             ? cocokkanLogin(calon.email, kataSandi)
             : undefined;
           if (cocok) {
+            // Masuk berhasil: penghitung gagal akun ini dikosongkan
+            // (kunci identitas yang diketik maupun email akunnya).
+            kosongkanGagal(window.localStorage, kunciAkunGagal(id));
+            kosongkanGagal(window.localStorage, kunciAkunGagal(cocok.email));
+            setJumlahGagal(0);
             const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
             /* 2FA nonaktif untuk akun ini (diatur di Pengaturan):
                sandi benar = langsung masuk, langkah OTP dilewati. */
@@ -638,6 +723,14 @@ export default function HomePage() {
             setKodePemulihan("");
             setStep("otp");
           } else {
+            // Gagal sandi dicatat per akun (jendela 15 menit) —
+            // mencapai ambang membuat CAPTCHA wajib pada mode adaptif.
+            const jumlah = catatGagal(
+              window.localStorage,
+              kunciAkunGagal(id),
+              Date.now()
+            );
+            setJumlahGagal(jumlah);
             setLoginError("NIP/Email atau kata sandi salah.");
           }
         }}
@@ -690,6 +783,29 @@ export default function HomePage() {
           </div>
         </div>
 
+        {wajibCaptcha && konfigCaptcha && (
+          <div className="field-group-spaced">
+            {konfigCaptcha.mode === "adaptif" && (
+              <p
+                role="status"
+                style={{
+                  margin: "0 0 8px",
+                  color: "#5b6b66",
+                  fontSize: "clamp(12.5px, 3.6vw, 13.5px)",
+                  lineHeight: 1.5,
+                }}
+              >
+                Untuk keamanan, selesaikan verifikasi berikut.
+              </p>
+            )}
+            <TurnstileWidget
+              ref={turnstileRef}
+              siteKey={konfigCaptcha.siteKey}
+              onToken={setTokenCaptcha}
+            />
+          </div>
+        )}
+
         <div className="ingat-row">
           <label className="ingat-label" htmlFor="ingat-saya">
             <input
@@ -733,8 +849,8 @@ export default function HomePage() {
           </p>
         )}
 
-        <button type="submit" className="submit-btn">
-          Masuk <LoginArrowIcon />
+        <button type="submit" className="submit-btn" disabled={sedangVerifikasi}>
+          {sedangVerifikasi ? "Memverifikasi…" : "Masuk"} <LoginArrowIcon />
         </button>
       </form>
 

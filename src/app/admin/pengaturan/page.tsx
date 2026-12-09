@@ -269,6 +269,7 @@ export default function PengaturanAdminPage() {
 
   const grupDataAkun: ItemMenu[] = [
     { href: "/admin/keamanan", judul: "Akun & Keamanan", sub: "Antrean pengajuan kata sandi & sandi saya", ikon: <ShieldIcon /> },
+    { href: "/admin/pengaturan/captcha", judul: "Keamanan Login — CAPTCHA", sub: "Verifikasi Cloudflare Turnstile di halaman masuk", ikon: <ShieldIcon /> },
     { href: "/admin/pengaturan/ttd", judul: "Tanda Tangan Admin", sub: "TTD penanda tangan slip gaji", ikon: <PenIcon /> },
     { href: "/admin/pengaturan/backup", judul: "Backup & Data", sub: "Unduh, pulihkan, hapus & reset data", ikon: <DatabaseIcon /> },
     { href: "/admin/pengaturan/database", judul: "Database Turso", sub: "Status koneksi & sisa kuota database", ikon: <DatabaseIcon /> },
