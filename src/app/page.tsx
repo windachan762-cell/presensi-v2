@@ -21,6 +21,7 @@ import {
 } from "../lib/sesi-login";
 import LoadingScreen from "../components/LoadingScreen";
 import { bacaStatus2FA } from "../lib/pengaturan";
+import { totpTerdaftar, verifikasiMasukTotp } from "../lib/totp";
 import {
   MAKS_PERCOBAAN_VERIFIKASI,
   bacaCatatanKodePemulihan,
@@ -301,12 +302,17 @@ export default function HomePage() {
     tujuan: string;
     peran: string;
     nama: string;
+    /** true bila akun punya autentikator TOTP terkonfirmasi —
+        verifikasi memakai kode sungguhan dari aplikasi, BUKAN
+        kode contoh. */
+    totp: boolean;
   }>({
     email: AKUN_DUMMY.email,
     kodeOtp: AKUN_DUMMY.kodeOtp,
     tujuan: "/beranda",
     peran: AKUN_DUMMY.peran,
     nama: AKUN_DUMMY.nama,
+    totp: false,
   });
   // Mode langkah verifikasi: kode autentikator (6 kotak OTP) atau
   // kode pemulihan (satu isian — kode cadangan dari Pengaturan).
@@ -497,12 +503,21 @@ export default function HomePage() {
                   }
                   return;
                 }
-                if (otp.join("") === akunAktif.kodeOtp) {
+                /* Akun TOTP: kode diverifikasi sungguhan terhadap
+                   secret autentikatornya — kode contoh 123456 tidak
+                   lagi diterima. Akun tanpa secret: perilaku lama. */
+                const lolos = akunAktif.totp
+                  ? verifikasiMasukTotp(akunAktif.email, otp.join(""))
+                  : otp.join("") === akunAktif.kodeOtp;
+                if (lolos) {
                   setOtpError("");
                   berhasilMasuk();
                 } else {
                   gagalVerifikasi(
-                    (sisa) => `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`,
+                    (sisa) =>
+                      akunAktif.totp
+                        ? `Kode autentikator salah, coba lagi. Sisa percobaan: ${sisa}.`
+                        : `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`,
                   );
                 }
               }}
@@ -535,19 +550,28 @@ export default function HomePage() {
                       {otpError}
                     </p>
                   )}
-                  <div className="otp-help-row">
-                    <span className="otp-help-text">Tidak menerima kode?</span>
-                    <button
-                      type="button"
-                      className="resend-link"
-                      onClick={kirimUlangKode}
-                      disabled={sisaKirimUlang > 0}
-                    >
-                      {sisaKirimUlang > 0
-                        ? `Kirim Ulang (${sisaKirimUlang})`
-                        : "Kirim Ulang Kode"}
-                    </button>
-                  </div>
+                  {akunAktif.totp ? (
+                    <div className="otp-help-row">
+                      <span className="otp-help-text">
+                        Kode berubah setiap 30 detik di aplikasi
+                        autentikator Anda.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="otp-help-row">
+                      <span className="otp-help-text">Tidak menerima kode?</span>
+                      <button
+                        type="button"
+                        className="resend-link"
+                        onClick={kirimUlangKode}
+                        disabled={sisaKirimUlang > 0}
+                      >
+                        {sisaKirimUlang > 0
+                          ? `Kirim Ulang (${sisaKirimUlang})`
+                          : "Kirim Ulang Kode"}
+                      </button>
+                    </div>
+                  )}
                   {pesanKirimUlang && !otpError && (
                     <p className="otp-help-text" role="status">
                       {pesanKirimUlang}
@@ -706,9 +730,13 @@ export default function HomePage() {
             kosongkanGagal(window.localStorage, kunciAkunGagal(cocok.email));
             setJumlahGagal(0);
             const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
-            /* 2FA nonaktif untuk akun ini (diatur di Pengaturan):
-               sandi benar = langsung masuk, langkah OTP dilewati. */
-            if (!bacaStatus2FA()) {
+            /* Akun dengan autentikator TOTP terkonfirmasi SELALU
+               melewati langkah verifikasi kode sungguhan. Akun tanpa
+               secret mengikuti perilaku lama: saklar 2FA mati di
+               Pengaturan = langkah OTP dilewati; saklar menyala =
+               kode contoh tahap ini (belum ada yang terkunci). */
+            const pakaiTotp = totpTerdaftar(cocok.email);
+            if (!pakaiTotp && !bacaStatus2FA()) {
               mulaiSesiLogin(
                 {
                   email: cocok.email,
@@ -726,6 +754,7 @@ export default function HomePage() {
               tujuan,
               peran: cocok.peran,
               nama: cocok.nama,
+              totp: pakaiTotp,
             });
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);
