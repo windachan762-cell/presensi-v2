@@ -103,7 +103,7 @@ export interface FotoBuktiProps {
   photoAlt: string;
   photoDate: string;
   /** Id foto bukti di server (Turso). Bila terisi, foto dimuat dari
-   *  /api/foto/bukti/<id>; bila server menjawab 404 berarti foto
+   *  /api/db/foto/bukti/<id>; bila server menjawab 404 berarti foto
    *  sudah otomatis terhapus setelah 60 hari → placeholder khusus. */
   fotoId?: string;
 }
@@ -116,7 +116,7 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: Fot
   /* Foto server tidak ditemukan lagi = sudah terhapus (>60 hari). */
   const [terhapus, setTerhapus] = useState(false);
 
-  const srcEfektif = fotoId ? `/api/foto/bukti/${encodeURIComponent(fotoId)}` : photoSrc;
+  const srcEfektif = fotoId ? `/api/db/foto/bukti/${encodeURIComponent(fotoId)}` : photoSrc;
 
   useEffect(() => {
     setGagalMuat(false);

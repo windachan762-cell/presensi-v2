@@ -98,7 +98,7 @@ export const SKEMA_DDL: string[] = [
   )`,
   /* Foto bukti presensi/piket: data base64 foto terkompresi (tanpa
      awalan data URL). Baris tabel ini OTOMATIS DIHAPUS setelah 60 hari
-     oleh cron /api/cron/hapus-foto-bukti — lihat lib/foto-retensi.ts. */
+     oleh cron /api/db/cron — lihat lib/foto-retensi.ts. */
   `CREATE TABLE IF NOT EXISTS foto_bukti (
     id TEXT PRIMARY KEY,
     sesi_id TEXT NOT NULL DEFAULT '',

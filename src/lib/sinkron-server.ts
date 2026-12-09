@@ -1,4 +1,4 @@
-/* Sinkronisasi domain data ke server (Turso lewat /api/data/<domain>) —
+/* Sinkronisasi domain data ke server (Turso lewat /api/db/data/<domain>) —
    TAHAP MIGRASI 1: jadwal guru, sesi presensi, izin, libur.
 
    Pola: localStorage tetap CERMIN/cache yang dibaca semua halaman
@@ -59,7 +59,7 @@ function state(domain: DomainData): KeadaanDomain {
 
 async function kirimIsi(domain: DomainData, items: unknown[]): Promise<boolean> {
   try {
-    const r = await fetch(`/api/data/${domain}`, {
+    const r = await fetch(`/api/db/data/${domain}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(items),
@@ -141,7 +141,7 @@ export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void
   const versiAwal = s.versiTulis;
   void (async () => {
     try {
-      const r = await fetch(`/api/data/${domain}`, { cache: "no-store" });
+      const r = await fetch(`/api/db/data/${domain}`, { cache: "no-store" });
       if (!r.ok) return;
       const data = (await r.json()) as unknown;
       if (!Array.isArray(data)) return;

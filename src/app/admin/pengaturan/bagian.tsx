@@ -1309,7 +1309,7 @@ export function KartuBackup() {
     const berkas: Record<string, unknown> = { ...data };
     let infoDbBagian: string;
     try {
-      const r = await fetch("/api/backup-db", { cache: "no-store" });
+      const r = await fetch("/api/db/backup", { cache: "no-store" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const dump = (await r.json()) as {
         versiSkema?: string;
@@ -1442,7 +1442,7 @@ export function KartuBackup() {
     let dbJumlahTabel = 0;
     if (pulihDb) {
       try {
-        const r = await fetch("/api/pulihkan-db", {
+        const r = await fetch("/api/db/pulihkan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1800,7 +1800,7 @@ export function KartuCron() {
   }, []);
 
   const urlCron = `https://presensi-v2-normabs-projects.vercel.app/api/cron/selesaikan-sesi?kunci=${kunciCron || "…"}`;
-  const urlCronFoto = "https://presensi-v2-normabs-projects.vercel.app/api/cron/hapus-foto-bukti";
+  const urlCronFoto = "https://presensi-v2-normabs-projects.vercel.app/api/db/cron";
 
   function buatUlangKunciCron() {
     const kc = buatKunciCron();
@@ -1976,7 +1976,7 @@ export function KartuDatabase() {
     setMemuat(true);
     setGagalMuat(false);
     try {
-      const r = await fetch("/api/turso-status", { cache: "no-store" });
+      const r = await fetch("/api/db/status", { cache: "no-store" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = (await r.json()) as StatusTurso;
       setStatus(data);

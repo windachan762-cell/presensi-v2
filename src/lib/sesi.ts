@@ -60,7 +60,7 @@ export interface SesiPresensi {
   fotoDataUrl?: string;
   fotoNama?: string;
   /** Id foto bukti di server (Turso, tabel foto_bukti). Bila terisi,
-   *  tampilan memakai /api/foto/bukti/<id>; foto server otomatis
+   *  tampilan memakai /api/db/foto/bukti/<id>; foto server otomatis
    *  terhapus setelah 60 hari — fotoDataUrl lokal tetap cadangan. */
   fotoId?: string;
   /** Lokasi perangkat saat presensi dikirim; null = tidak tersedia
@@ -136,7 +136,7 @@ function simpanSemuaSesiMentah(daftar: SesiPresensi[]): void {
 /**
  * Salinan sesi untuk server: foto bukti yang SUDAH tersimpan di
  * server (fotoId terisi, tabel foto_bukti) tidak diduplikasi sebagai
- * data URL di payload sesi — tampilannya memakai /api/foto/bukti.
+ * data URL di payload sesi — tampilannya memakai /api/db/foto/bukti.
  * Sesi tanpa fotoId mempertahankan fotoDataUrl-nya agar foto yang
  * hanya ada di perangkat ini tidak hilang dari salinan server.
  */

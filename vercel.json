@@ -1,1 +1,1 @@
-{"crons":[{"path":"/api/cron/hapus-foto-bukti","schedule":"30 2 * * *"}]}
+{"crons":[{"path":"/api/db/cron","schedule":"30 2 * * *"}]}

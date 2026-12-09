@@ -7,7 +7,7 @@
 
 /** URL tampil foto bukti dari server. */
 export function urlFotoBukti(fotoId: string): string {
-  return `/api/foto/bukti/${encodeURIComponent(fotoId)}`;
+  return `/api/db/foto/bukti/${encodeURIComponent(fotoId)}`;
 }
 
 /** Unggah foto bukti satu sesi; mengembalikan fotoId atau null. */
@@ -16,7 +16,7 @@ export async function unggahFotoBukti(
   dataUrl: string
 ): Promise<string | null> {
   try {
-    const r = await fetch("/api/foto/bukti", {
+    const r = await fetch("/api/db/foto/bukti", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sesiId, dataUrl }),
@@ -32,7 +32,7 @@ export async function unggahFotoBukti(
 /** Unggah foto profil ke server (fire-and-forget dari simpan profil). */
 export async function unggahFotoProfil(email: string, dataUrl: string): Promise<boolean> {
   try {
-    const r = await fetch("/api/foto/profil", {
+    const r = await fetch("/api/db/foto/profil", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, dataUrl }),
@@ -46,7 +46,7 @@ export async function unggahFotoProfil(email: string, dataUrl: string): Promise<
 /** Ambil foto profil versi server sebagai data URL; null bila belum ada. */
 export async function ambilFotoProfilServer(email: string): Promise<string | null> {
   try {
-    const r = await fetch(`/api/foto/profil/${encodeURIComponent(email)}`, {
+    const r = await fetch(`/api/db/foto/profil/${encodeURIComponent(email)}`, {
       cache: "no-store",
     });
     if (!r.ok) return null;
