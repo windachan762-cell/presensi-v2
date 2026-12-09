@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
@@ -255,7 +256,7 @@ export default function RiwayatAdminPage() {
           <LogoIcon />
         </span>
         <div>
-          <h1>YPP Iqomatur Risalah</h1>
+          <h1><NamaSekolah /></h1>
           <div className="a-sub">Panel Admin · SMP &amp; SMA</div>
         </div>
         <div className="ms-wadah">

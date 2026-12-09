@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import Link from "next/link";
 import AdminNav from "../../../components/AdminNav";
 import PdfViewer from "../../../components/PdfViewer";
@@ -294,7 +295,7 @@ export default function AdminGajiPage() {
           </span>
           <div>
             <h1>Kelola Gaji &amp; Honor</h1>
-            <p className="a-sub">YPP Iqomatur Risalah (SMP &amp; SMA)</p>
+            <p className="a-sub"><NamaSekolah /> (SMP &amp; SMA)</p>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />

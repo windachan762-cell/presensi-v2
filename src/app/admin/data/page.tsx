@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import "../admin.css";
 import "./data.css";
 import AdminNav from "../../../components/AdminNav";
@@ -598,7 +599,7 @@ export default function DataGuruPage() {
       <header className="a-header">
         <span className="a-logo">{IkonTopi}</span>
         <div>
-          <p className="d-sub-atas">YPP Iqomatur Risalah</p>
+          <p className="d-sub-atas"><NamaSekolah /></p>
           <h1>Data Guru &amp; Mapel</h1>
         </div>
         <div className="ms-wadah">

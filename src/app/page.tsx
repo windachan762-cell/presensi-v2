@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NamaSekolah from "../components/NamaSekolah";
 import { useRouter } from "next/navigation";
 import {
   AKUN_DUMMY,
@@ -639,7 +640,7 @@ export default function HomePage() {
         <GraduationCapIcon />
       </div>
       <h1 className="login-title">Masuk Akun Guru</h1>
-      <p className="login-subtitle">YPP Iqomatur Risalah · SMP &amp; SMA</p>
+      <p className="login-subtitle"><NamaSekolah /> · SMP &amp; SMA</p>
 
       {catatan && (
         <p className="login-note" role="status">

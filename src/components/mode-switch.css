@@ -80,11 +80,18 @@
 .ms-rel-admin .ms-kenop { color: #c0392b; transform: translateX(0); }
 
 /* ===== Varian ringkas di layar HP (<=430px) =====
-   Rel menyusut dan label teks disembunyikan (ikon kenop + warna tetap
-   menunjukkan mode) agar saklar + lonceng selalu muat di kepala halaman;
-   area ketuk tetap >=48px lewat padding tombol. */
+   Rel & kenop menyusut dan huruf label mengecil, tetapi teks
+   "GURU"/"ADMIN" WAJIB selalu terlihat di semua lebar layar
+   (permintaan user) — tidak pernah disembunyikan. Zona bebas label:
+   rel 60px, kenop 28px di tepi 3px → ±28px; huruf 7.5px membuat
+   "ADMIN" (5 huruf) muat penuh tanpa tertutup kenop.
+   Area ketuk tetap >=48px lewat padding tombol. */
 @media (max-width: 430px) {
-  .ms-rel { width: 54px; }
-  .ms-label { display: none; }
-  .ms-rel-guru .ms-kenop { transform: translateX(16px); }
+  .ms-rel { width: 60px; height: 36px; }
+  .ms-label { font-size: 7.5px; }
+  .ms-label-kiri { left: 1px; right: 31px; }
+  .ms-label-kanan { left: 31px; right: 1px; }
+  .ms-kenop { width: 28px; height: 28px; top: 4px; left: 3px; }
+  .ms-kenop svg { width: 16px; height: 16px; }
+  .ms-rel-guru .ms-kenop { transform: translateX(26px); }
 }

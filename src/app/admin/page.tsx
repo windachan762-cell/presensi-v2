@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NamaSekolah from "../../components/NamaSekolah";
 import Link from "next/link";
 import AdminNav from "../../components/AdminNav";
 import NotifBell from "../../components/NotifBell";
@@ -342,7 +343,7 @@ export default function BerandaAdminPage() {
           <CapIcon />
         </div>
         <div>
-          <h1>YPP Iqomatur Risalah</h1>
+          <h1><NamaSekolah /></h1>
           <span className="a-pill a-pill-peach">Admin Sekolah</span>
         </div>
         <div className="ms-wadah">

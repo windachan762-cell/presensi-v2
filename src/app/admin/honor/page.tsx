@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import { useRouter } from "next/navigation";
 import "../admin.css";
 import "../lain.css";
@@ -308,7 +309,7 @@ export default function HonorPenyesuaianPage() {
           </button>
           <div>
             <h1>Honor &amp; Penyesuaian</h1>
-            <div className="l-sub">Admin Sekolah · YPP Iqomatur Risalah</div>
+            <div className="l-sub">Admin Sekolah · <NamaSekolah /></div>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />

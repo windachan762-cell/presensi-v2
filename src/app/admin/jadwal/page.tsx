@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import Link from "next/link";
 import "../admin.css";
 import "../lain.css";
@@ -206,7 +207,7 @@ export default function KelolaJadwalPage() {
           </span>
           <div>
             <h1>Kelola Jadwal (PDF)</h1>
-            <div className="a-sub">YPP Iqomatur Risalah • SMP &amp; SMA</div>
+            <div className="a-sub"><NamaSekolah /> • SMP &amp; SMA</div>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />

@@ -26,6 +26,14 @@ import {
   gabungGuru,
   type GuruAdmin,
 } from "../../../lib/admin-data";
+import {
+  NAMA_SEKOLAH_BAWAAN,
+  PANJANG_MAKS_NAMA_SEKOLAH,
+  ambilNamaSekolahPublik,
+  bacaNamaSekolahCermin,
+  simpanNamaSekolahKeServer,
+  validasiNamaSekolah,
+} from "../../../lib/nama-sekolah";
 
 /* ---------- Konstanta ---------- */
 
@@ -380,6 +388,95 @@ export function KartuModeGajian() {
           Simpan
         </button>
         {tandaMode && (
+          <span className="a-pill a-pill-mint" role="status">
+            Tersimpan
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Kartu Nama Sekolah / Yayasan ---------- */
+
+export function KartuNamaSekolah() {
+  const [namaTersimpan, setNamaTersimpan] = useState(NAMA_SEKOLAH_BAWAAN);
+  const [drafNama, setDrafNama] = useState(NAMA_SEKOLAH_BAWAAN);
+  const [tandaNama, setTandaNama] = useState(false);
+  const [sibukNama, setSibukNama] = useState(false);
+  const [galatNama, setGalatNama] = useState<string | null>(null);
+
+  useEffect(() => {
+    const awal = bacaNamaSekolahCermin();
+    setNamaTersimpan(awal);
+    setDrafNama(awal);
+    /* Segarkan dari server: nilai server yang menang. */
+    void ambilNamaSekolahPublik().then((nama) => {
+      setNamaTersimpan(nama);
+      setDrafNama(nama);
+    });
+  }, []);
+
+  async function simpanNama() {
+    const galat = validasiNamaSekolah(drafNama);
+    if (galat) {
+      setGalatNama(galat);
+      return;
+    }
+    setGalatNama(null);
+    setSibukNama(true);
+    try {
+      const tersimpan = await simpanNamaSekolahKeServer(drafNama);
+      setNamaTersimpan(tersimpan);
+      setDrafNama(tersimpan);
+      tandaiTersimpan(setTandaNama);
+    } catch (e) {
+      setGalatNama(
+        e instanceof Error ? e.message : "Gagal menyimpan nama sekolah / yayasan."
+      );
+    } finally {
+      setSibukNama(false);
+    }
+  }
+
+  return (
+    <section className="a-card">
+      <h2 style={GAYA_JUDUL}>Nama Sekolah / Yayasan</h2>
+      <p style={{ margin: "10px 0 0", color: "#5b6b66", fontSize: "clamp(13px, 3.7vw, 14.5px)", lineHeight: 1.55 }}>
+        Nama ini tampil penuh di kepala halaman guru &amp; admin serta di
+        halaman masuk. Perubahan berlaku untuk semua perangkat.
+      </p>
+      <label className="a-label" htmlFor="nama-sekolah">
+        Nama Sekolah / Yayasan
+      </label>
+      <input
+        id="nama-sekolah"
+        type="text"
+        className="a-input"
+        value={drafNama}
+        maxLength={PANJANG_MAKS_NAMA_SEKOLAH + 10}
+        onChange={(e) => setDrafNama(e.target.value)}
+        placeholder={NAMA_SEKOLAH_BAWAAN}
+        autoComplete="off"
+      />
+      <p className="l-catatan">
+        Tidak boleh kosong, maksimal {PANJANG_MAKS_NAMA_SEKOLAH} karakter.
+      </p>
+      {galatNama && (
+        <p className="l-catatan" role="alert" style={{ color: "#b3261e" }}>
+          {galatNama}
+        </p>
+      )}
+      <div className="l-aksi-row">
+        <button
+          type="button"
+          className="a-btn a-btn-hijau"
+          onClick={simpanNama}
+          disabled={sibukNama || drafNama.trim() === namaTersimpan}
+        >
+          {sibukNama ? "Menyimpan…" : "Simpan"}
+        </button>
+        {tandaNama && (
           <span className="a-pill a-pill-mint" role="status">
             Tersimpan
           </span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NamaSekolah from "../../components/NamaSekolah";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -763,7 +764,7 @@ export default function PresensiPage() {
             <CapOutlineIcon />
             <div className="p-head-text">
               <h1 className="p-title">Presensi Mengajar</h1>
-              <p className="p-subtitle">YPP Iqomatur Risalah</p>
+              <p className="p-subtitle"><NamaSekolah /></p>
             </div>
           </div>
           <NotifBell />

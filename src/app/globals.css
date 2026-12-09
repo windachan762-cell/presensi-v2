@@ -571,6 +571,7 @@ input {
   align-items: center;
   gap: clamp(10px, 3vw, 14px);
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .b-brand-box {
@@ -595,12 +596,13 @@ input {
   font-weight: 800;
   letter-spacing: -0.4px;
   color: #0b5340;
-  white-space: nowrap;
-  /* Judul yang mengalah bila sempit: bisa menyusut + ellipsis,
-     saklar & lonceng di kanan tidak pernah terdorong keluar layar. */
+  line-height: 1.15;
+  /* Nama sekolah/yayasan tampil PENUH di lebar berapa pun: membungkus
+     wajar (maks ±2 baris pada nama wajar), TIDAK pernah dipotong
+     ellipsis. Kelompok kanan (saklar + lonceng) flex:none sehingga
+     tidak pernah terdorong keluar layar. */
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .b-bell {

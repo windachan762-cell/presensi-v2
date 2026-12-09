@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
@@ -588,7 +589,7 @@ export default function RekapPage() {
         </span>
         <div>
           <h1>Rekap Kehadiran Guru</h1>
-          <div className="a-sub">YPP Iqomatur Risalah</div>
+          <div className="a-sub"><NamaSekolah /></div>
         </div>
         <div className="ms-wadah">
           <ModeSwitch />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NamaSekolah from "../../components/NamaSekolah";
 import Link from "next/link";
 import {
   formatTanggalInput,
@@ -371,7 +372,7 @@ export default function BerandaPage() {
             <span className="b-brand-box">
               <CapIcon />
             </span>
-            <span className="b-brand-name">YPP Iqomatur Risalah</span>
+            <span className="b-brand-name"><NamaSekolah /></span>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />

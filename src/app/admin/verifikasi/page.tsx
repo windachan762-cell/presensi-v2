@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import Link from "next/link";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
@@ -371,7 +372,7 @@ export default function VerifikasiPage() {
           <LogoIcon />
         </span>
         <div>
-          <h1>YPP Iqomatur Risalah</h1>
+          <h1><NamaSekolah /></h1>
           <div className="a-sub">Panel Admin · SMP &amp; SMA</div>
         </div>
         <div className="ms-wadah">

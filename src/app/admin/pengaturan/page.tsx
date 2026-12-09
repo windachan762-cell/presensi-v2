@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "../admin.css";
@@ -261,7 +262,7 @@ export default function PengaturanAdminPage() {
 
   const grupAplikasi: ItemMenu[] = [
     { href: "/admin/pengaturan/mode-gajian", judul: "Mode Gajian", sub: subMode, ikon: <WalletIcon /> },
-    { href: "/admin/pengaturan/logo", judul: "Logo Sekolah", sub: "Logo di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
+    { href: "/admin/pengaturan/logo", judul: "Logo & Nama Sekolah", sub: "Logo dan nama di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
     { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Notifikasi otomatis & kirim notifikasi khusus", ikon: <BellIcon /> },
     { href: "/admin/pengaturan/firebase", judul: "Firebase — Notifikasi Push", sub: subFb, ikon: <FlameIcon /> },
     { href: "/admin/pengaturan/cron", judul: "Cron Eksternal", sub: "Selesai sesi otomatis lewat cron eksternal", ikon: <RefreshIcon /> },
@@ -299,7 +300,7 @@ export default function PengaturanAdminPage() {
           </span>
           <div>
             <h1>Pengaturan Admin</h1>
-            <div className="a-sub">YPP Iqomatur Risalah</div>
+            <div className="a-sub"><NamaSekolah /></div>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />

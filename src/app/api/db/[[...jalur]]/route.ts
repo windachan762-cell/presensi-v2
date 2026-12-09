@@ -43,6 +43,14 @@ import {
   UKURAN_CHUNK_PEDOMAN,
   peranPedomanSah,
 } from "../../../../lib/pedoman";
+import {
+  bacaNamaSekolahServer,
+  simpanNamaSekolahServer,
+} from "../../../../lib/nama-sekolah-server";
+import {
+  NAMA_SEKOLAH_BAWAAN,
+  validasiNamaSekolah,
+} from "../../../../lib/nama-sekolah";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -70,6 +78,10 @@ import {
      GET  /api/db/pedoman/file?peran= → isi pedoman utuh {namaFile, dataBase64}
      POST /api/db/pedoman/chunk       → simpan satu chunk unggahan pedoman
      DELETE /api/db/pedoman?peran=    → hapus pedoman satu peran
+     GET  /api/db/nama-sekolah        → nama sekolah/yayasan (publik,
+                                        untuk judul aplikasi)
+     POST /api/db/nama-sekolah        → simpan nama sekolah/yayasan
+                                        (dari Pengaturan Admin)
    Alasan arsitektur (terbukti di produksi): konsistensi baca Turso
    mengikuti fungsi yang melayani — route yang menulis membaca
    tulisannya sendiri seketika, route lain bisa menyajikan potret
@@ -714,6 +726,62 @@ async function tanganiCaptchaVerifyPost(req: Request) {
   }
 }
 
+/* ---------- nama sekolah/yayasan (setelan identitas aplikasi) ---------- */
+
+async function tanganiNamaSekolahGet() {
+  if (!tursoTerkonfigurasi()) {
+    /* Server DB belum terhubung: sajikan nilai bawaan agar judul
+       aplikasi tetap tampil benar. */
+    return NextResponse.json(
+      { nama: NAMA_SEKOLAH_BAWAAN },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const nama = await bacaNamaSekolahServer(db);
+    return NextResponse.json(
+      { nama },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca nama sekolah." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiNamaSekolahPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { nama?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const galat = validasiNamaSekolah(isi.nama);
+  if (galat) {
+    return NextResponse.json({ ok: false, pesan: galat }, { status: 400 });
+  }
+  const nama = (isi.nama as string).trim();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanNamaSekolahServer(db, nama);
+    return NextResponse.json({ ok: true, nama });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan nama sekolah." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -737,6 +805,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") return tanganiCaptchaAdminGet();
   if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanMetaGet(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
+  if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   return jalurTidakDikenal();
 }
 
@@ -750,6 +819,7 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config") return tanganiCaptchaConfigPost(req);
   if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") return tanganiCaptchaVerifyPost(req);
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
+  if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahPost(req);
   return jalurTidakDikenal();
 }
 

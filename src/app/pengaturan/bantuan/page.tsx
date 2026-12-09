@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import NamaSekolah from "../../../components/NamaSekolah";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon } from "../../../components/PengaturanBersama";
 import PdfViewer from "../../../components/PdfViewer";
@@ -359,7 +360,7 @@ export default function BantuanPage() {
         </button>
         <div className="s-subheader-text s-subheader-text-left">
           <h1 className="s-subheader-title">Bantuan &amp; Panduan</h1>
-          <p className="s-subheader-sub">YPP Iqomatur Risalah</p>
+          <p className="s-subheader-sub"><NamaSekolah /></p>
         </div>
         <span className="s-headset-box">
           <HeadsetIcon />
