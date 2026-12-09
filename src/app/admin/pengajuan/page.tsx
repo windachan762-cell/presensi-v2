@@ -19,6 +19,7 @@ import {
 } from "../../../lib/admin-lain";
 import { hitungHariKerja, sesiById } from "../../../lib/izin";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Ikon ---------- */
 
@@ -97,7 +98,14 @@ export default function PengajuanPage() {
 
   function putuskan(pengajuan: IzinAdmin, status: StatusPengajuan) {
     const hasil = putuskanIzin(pengajuan.id, status);
-    if (!hasil) return;
+    if (!hasil) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Keputusan Gagal Disimpan",
+        pesan: "Pengajuan izin tidak ditemukan lagi di daftar (mungkin sudah diputuskan atau dihapus). Muat ulang halaman lalu coba lagi.",
+      });
+      return;
+    }
     kirimNotif(
       { tipe: "nama", nama: pengajuan.guru },
       "izin",
@@ -107,6 +115,11 @@ export default function PengajuanPage() {
     setDaftarIzin((lama) =>
       lama.map((p) => (p.id === pengajuan.id ? { ...p, status } : p))
     );
+    mintaPopupHasil({
+      sukses: true,
+      judul: status === "Di-ACC" ? "Izin Di-ACC" : "Izin Ditolak",
+      pesan: `Pengajuan izin ${pengajuan.kategori} dari ${pengajuan.guru} ${status === "Di-ACC" ? "telah disetujui" : "telah ditolak"}.`,
+    });
   }
 
   function kartuIzin(izin: IzinAdmin) {

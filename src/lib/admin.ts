@@ -1,6 +1,7 @@
 // Data & helper bersama sisi Admin Presensi V2 (tahap frontend: data contoh + localStorage).
 
 import { bacaSesi } from "./sesi";
+import { dataSudahDikosongkan } from "./data-dikosongkan";
 
 /** "Rp100.000" — format rupiah seragam (tanpa spasi sesudah Rp),
  *  identik dengan formatRp di lib/pengaturan-honor. */
@@ -78,9 +79,12 @@ export function simpanStatusVerifikasi(id: string, status: StatusVerif, alasanTo
  */
 export function hitungMenungguVerifikasi(): number {
   const status = bacaStatusVerifikasi();
-  const dariContoh = VERIFIKASI_AWAL.filter(
-    (v) => (status[v.id] ?? "menunggu") === "menunggu"
-  ).length;
+  // Penanda dikosongkan (Reset Total): item contoh tidak dihitung lagi.
+  const dariContoh = dataSudahDikosongkan()
+    ? 0
+    : VERIFIKASI_AWAL.filter(
+        (v) => (status[v.id] ?? "menunggu") === "menunggu"
+      ).length;
   const dariSesi = bacaSesi().filter((s) => s.statusVerifikasi === "menunggu").length;
   return dariContoh + dariSesi;
 }

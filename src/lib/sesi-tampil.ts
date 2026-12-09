@@ -12,6 +12,7 @@
 import { bacaSesi, type SesiPresensi } from "./sesi";
 import { AKUN_DUMMY } from "./dummy";
 import { hariIniWIB, NAMA_BULAN_SINGKAT } from "./periode";
+import { dataSudahDikosongkan } from "./data-dikosongkan";
 
 /* ---------- Data contoh tampilan (benih) ---------- */
 
@@ -80,24 +81,27 @@ export const SESI_CONTOH: SesiPresensi[] = [
 
 /**
  * Daftar tampil Riwayat: record store (terbaru dulu) + contoh yang
- * id-nya belum ada di store.
+ * id-nya belum ada di store. Sesudah Reset Total (penanda
+ * dikosongkan aktif), kartu contoh TIDAK digabungkan lagi — daftar
+ * murni isi store, kosong berarti memang kosong.
  */
 export function bacaSesiGabungan(): SesiPresensi[] {
   const store = [...bacaSesi()].sort((a, b) => {
     if (a.tanggal !== b.tanggal) return b.tanggal.localeCompare(a.tanggal);
     return (b.diajukanPada ?? "").localeCompare(a.diajukanPada ?? "");
   });
+  if (dataSudahDikosongkan()) return store;
   const idStore = new Set(store.map((s) => s.id));
   return [...store, ...SESI_CONTOH.filter((c) => !idStore.has(c.id))];
 }
 
-/** Cari record untuk halaman Detail: store dulu, lalu contoh. */
+/** Cari record untuk halaman Detail: store dulu, lalu contoh
+    (contoh hanya sebelum Reset Total). */
 export function cariSesiGabungan(id: string): SesiPresensi | null {
-  return (
-    bacaSesi().find((s) => s.id === id) ??
-    SESI_CONTOH.find((s) => s.id === id) ??
-    null
-  );
+  const dariStore = bacaSesi().find((s) => s.id === id);
+  if (dariStore) return dariStore;
+  if (dataSudahDikosongkan()) return null;
+  return SESI_CONTOH.find((s) => s.id === id) ?? null;
 }
 
 export function contohById(id: string): SesiPresensi {

@@ -10,6 +10,7 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import RiwayatLogin from "../../../components/RiwayatLogin";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bacaSemuaRiwayatLogin,
   type RiwayatPerAkun,
@@ -117,27 +118,28 @@ export default function KeamananAdminPage() {
     const akun = akunSaya ?? akunDariSesi();
     if (!akun) return;
     const baru = emailBaru.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(baru)) {
-      setErrorEmail("Masukkan alamat email baru yang valid.");
+    const gagalEmail = (pesan: string) => {
+      setErrorEmail(pesan);
       setSuksesEmail("");
+      mintaPopupHasil({ sukses: false, judul: "Email Gagal Diubah", pesan });
+    };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(baru)) {
+      gagalEmail("Masukkan alamat email baru yang valid.");
       return;
     }
     if (sandiUntukEmail !== akun.kataSandi) {
-      setErrorEmail("Kata sandi saat ini salah.");
-      setSuksesEmail("");
+      gagalEmail("Kata sandi saat ini salah.");
       return;
     }
     if (baru === akun.email.toLowerCase()) {
-      setErrorEmail("Email baru sama dengan email yang sekarang dipakai.");
-      setSuksesEmail("");
+      gagalEmail("Email baru sama dengan email yang sekarang dipakai.");
       return;
     }
     const terpakai = akunEfektif().find(
       (a) => a.emailAsli !== akun.emailAsli && a.email.toLowerCase() === baru,
     );
     if (terpakai) {
-      setErrorEmail("Email itu sudah dipakai akun lain.");
-      setSuksesEmail("");
+      gagalEmail("Email itu sudah dipakai akun lain.");
       return;
     }
     simpanKredensialUbah(akun.emailAsli, { emailBaru: baru });
@@ -160,28 +162,34 @@ export default function KeamananAdminPage() {
     setSuksesEmail("Email berubah. Gunakan email baru saat masuk berikutnya.");
     setEmailBaru("");
     setSandiUntukEmail("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Email Berhasil Diubah",
+      pesan: "Email berubah. Gunakan email baru saat masuk berikutnya.",
+    });
   }
 
   function ubahSandiSaya() {
     const akun = akunSaya ?? akunDariSesi();
-    if (!akun || sandiLama !== akun.kataSandi) {
-      setErrorSandi("Kata sandi lama salah.");
+    const gagalSandi = (pesan: string) => {
+      setErrorSandi(pesan);
       setSuksesSandi("");
+      mintaPopupHasil({ sukses: false, judul: "Kata Sandi Gagal Diubah", pesan });
+    };
+    if (!akun || sandiLama !== akun.kataSandi) {
+      gagalSandi("Kata sandi lama salah.");
       return;
     }
     if (sandiBaru.length < 8) {
-      setErrorSandi("Kata sandi baru minimal 8 karakter.");
-      setSuksesSandi("");
+      gagalSandi("Kata sandi baru minimal 8 karakter.");
       return;
     }
     if (sandiBaru === sandiLama) {
-      setErrorSandi("Kata sandi baru harus berbeda dari kata sandi lama.");
-      setSuksesSandi("");
+      gagalSandi("Kata sandi baru harus berbeda dari kata sandi lama.");
       return;
     }
     if (konfirmasi !== sandiBaru) {
-      setErrorSandi("Konfirmasi kata sandi baru tidak sama.");
-      setSuksesSandi("");
+      gagalSandi("Konfirmasi kata sandi baru tidak sama.");
       return;
     }
     // Override sandi: langsung berlaku pada login berikutnya.
@@ -200,6 +208,11 @@ export default function KeamananAdminPage() {
     setSandiLama("");
     setSandiBaru("");
     setKonfirmasi("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Kata Sandi Diubah",
+      pesan: "Kata sandi Anda berhasil diubah dan berlaku pada masuk berikutnya.",
+    });
   }
 
   return (

@@ -9,6 +9,7 @@ import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import type { MasukanSlipAdmin } from "../../../lib/slip-pdf";
 import { formatRp } from "../../../lib/admin";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bacaPengaturanHonor,
   bacaPenyesuaianPeriode,
@@ -278,12 +279,22 @@ export default function AdminGajiPage() {
     filter === "semua" ? GAJI_GURU : filter === "belum" ? daftarBelum : daftarCair;
 
   function cairkan(ids: string[]) {
+    const namaCair = GAJI_GURU.filter((g) => ids.includes(g.id));
+    const totalCair = namaCair.reduce((s, g) => s + bersihAkhir(g), 0);
     setIdCair((prev) => {
       const baru = Array.from(new Set([...prev, ...ids]));
       simpanIdCair(baru);
       return baru;
     });
     setModal(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Gaji Dicairkan",
+      pesan:
+        ids.length === 1 && namaCair[0]
+          ? `Gaji ${namaCair[0].nama} sebesar ${formatRp(totalCair)} telah ditandai sudah cair untuk periode ini.`
+          : `${ids.length} guru telah ditandai sudah cair dengan total ${formatRp(totalCair)} untuk periode ini.`,
+    });
   }
 
   return (

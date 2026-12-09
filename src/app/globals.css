@@ -6169,3 +6169,83 @@ a.r-card {
   line-height: 1.55;
   margin-bottom: clamp(14px, 4vw, 18px);
 }
+
+/* ---------- Popup Hasil proses (global) ----------
+   Modal hasil akhir proses: ikon ✓ hijau / ✕ merah besar, judul,
+   pesan penyebab, tombol "Mengerti". Dipasang di layout akar lewat
+   komponen PopupHasilGlobal; antrean diatur lib/popup-hasil. */
+.ph-latar {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(10, 24, 19, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: ph-latar-masuk 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ph-kartu {
+  background: #ffffff;
+  color: #14201c;
+  border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(6, 30, 21, 0.35);
+  width: 100%;
+  max-width: 380px;
+  padding: 26px 22px 22px;
+  text-align: center;
+  animation: ph-kartu-masuk 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ph-ikon {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ph-ikon-sukses {
+  background: #dcf5e6;
+  color: #0a7a4b;
+}
+.ph-ikon-gagal {
+  background: #fde3e1;
+  color: #c22f24;
+}
+.ph-judul {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #14201c;
+}
+.ph-pesan {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #44534c;
+  overflow-wrap: break-word;
+}
+.ph-tombol {
+  width: 100%;
+  min-height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: #0a5f45;
+  color: #ffffff;
+  font-size: 15.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ph-tombol:active {
+  opacity: 0.88;
+}
+@keyframes ph-latar-masuk {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ph-kartu-masuk {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}

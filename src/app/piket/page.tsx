@@ -42,6 +42,7 @@ import KartuLokasi from "../../components/KartuLokasi";
 import AvatarAkun from "../../components/AvatarAkun";
 import { useProfilAkun } from "../../lib/profil-akun";
 import { kirimNotif } from "../../lib/notifikasi";
+import { mintaPopupHasil } from "../../lib/popup-hasil";
 import {
   bacaPengaturanHonor,
   hitungJpEfektif,
@@ -322,7 +323,19 @@ export default function PiketPage() {
   const [cariGuru, setCariGuru] = useState("");
   const [pilihanJadwalId, setPilihanJadwalId] = useState<string | null>(null);
   const [alasan, setAlasan] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorMentah] = useState("");
+  /* Galat proses piket juga tampil sebagai popup hasil beserta
+     penyebabnya (permintaan user); membersihkan galat tidak popup. */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Piket Gagal Dikirim",
+        pesan: teks,
+      });
+    }
+  }
   const [klaimSaya, setKlaimSaya] = useState<string[]>([]);
   const [izin, setIzin] = useState<PengajuanIzin | null>(null);
   const [pilihanIzinId, setPilihanIzinId] = useState<string | null>(null);
@@ -609,6 +622,11 @@ export default function PiketPage() {
         jamSelesai: jamIzin.selesai,
         jp: jumlahJp(izinTerpilih.jp),
       });
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Piket Terkirim",
+        pesan: `Menggantikan ${guru.nama} · ${izinTerpilih.mapel} · Kelas ${izinTerpilih.kelas}. Menunggu verifikasi Admin Sekolah.`,
+      });
       router.push(`/detail-piket?id=${recordIzin.id}`);
       return;
     }
@@ -652,6 +670,11 @@ export default function PiketPage() {
       jamMulai: entri.jamMulai,
       jamSelesai: selesaiEntri,
       jp: entri.jp,
+    });
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Piket Terkirim",
+      pesan: `Menggantikan ${guru.nama} · ${entri.mapel} · Kelas ${entri.kelas} · ${entri.jp} JP. Menunggu verifikasi Admin Sekolah.`,
     });
     router.push(`/detail-piket?id=${recordReguler.id}`);
   }

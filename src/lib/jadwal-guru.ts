@@ -19,6 +19,7 @@ import {
   PENGATURAN_HONOR_BAWAAN,
 } from "./pengaturan-honor";
 import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import { dataSudahDikosongkan } from "./data-dikosongkan";
 
 export type HariJadwal = "Senin" | "Selasa" | "Rabu" | "Kamis" | "Jumat" | "Sabtu";
 
@@ -359,13 +360,23 @@ export function bacaJadwalGuru(): EntriJadwalGuru[] {
   tarikDariServerSekali("jadwal", {
     bacaLokal: () => {
       const data = bacaJSON<EntriJadwalGuru[]>(KUNCI_JADWAL_GURU);
-      return Array.isArray(data) ? data : JADWAL_AWAL;
+      // Penanda dikosongkan (Reset Total): store kosong = memang
+      // kosong, JANGAN bangkitkan benih contoh.
+      return Array.isArray(data)
+        ? data
+        : dataSudahDikosongkan()
+          ? []
+          : JADWAL_AWAL;
     },
     tulisCermin: (items) => simpanJSON(KUNCI_JADWAL_GURU, items),
   });
   const mpj = bacaPengaturanHonor().menitPerJp;
   const data = bacaJSON<EntriJadwalGuru[]>(KUNCI_JADWAL_GURU);
-  const sumber = Array.isArray(data) ? data : JADWAL_AWAL;
+  const sumber = Array.isArray(data)
+    ? data
+    : dataSudahDikosongkan()
+      ? []
+      : JADWAL_AWAL;
   return sumber.map((e) => normalisasiEntri(e, mpj));
 }
 

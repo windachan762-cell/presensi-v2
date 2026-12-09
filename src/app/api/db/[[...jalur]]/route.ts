@@ -70,6 +70,10 @@ import {
   simpanKontakBantuanServer,
 } from "../../../../lib/kontak-bantuan-server";
 import { validasiKontakBantuan } from "../../../../lib/kontak-bantuan";
+import {
+  bacaPenandaDikosongkanServer,
+  simpanPenandaDikosongkanServer,
+} from "../../../../lib/data-dikosongkan-server";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -106,6 +110,11 @@ import { validasiKontakBantuan } from "../../../../lib/kontak-bantuan";
      POST /api/db/sumber-peta         → simpan provider peta
                                         ("google"|"osm", dari
                                         Pengaturan Admin)
+     GET  /api/db/data-dikosongkan    → penanda Reset Total {pada}
+                                        (publik; null bila belum
+                                        pernah dikosongkan) — pembaca
+                                        lokal memakainya untuk TIDAK
+                                        menampilkan data bawaan lagi
    Alasan arsitektur (terbukti di produksi): konsistensi baca Turso
    mengikuti fungsi yang melayani — route yang menulis membaca
    tulisannya sendiri seketika, route lain bisa menyajikan potret
@@ -424,10 +433,51 @@ async function tanganiResetPost(req: Request) {
       db,
       isi.cakupan as CakupanResetDb
     );
-    return NextResponse.json({ ok: true, cakupan: isi.cakupan, terhapus });
+    /* Reset Total juga MENGATUR penanda "data sudah dikosongkan"
+       (2026-12-10): tanpa penanda ini, pembaca lokal yang store-nya
+       kosong mengembalikan konstanta bawaan (jadwal/libur/guru/
+       antrean contoh) sehingga data bawaan tampil lagi seolah tidak
+       terhapus. Cakupan "presensi" TIDAK mengatur penanda — cakupan
+       itu hanya menghapus sesi, bukan seluruh data aplikasi. */
+    let penandaDikosongkan: string | null = null;
+    if (isi.cakupan === "total") {
+      penandaDikosongkan = new Date().toISOString();
+      await simpanPenandaDikosongkanServer(db, penandaDikosongkan);
+    }
+    return NextResponse.json({
+      ok: true,
+      cakupan: isi.cakupan,
+      terhapus,
+      penandaDikosongkan,
+    });
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Reset data server gagal." },
+      { status: 500 }
+    );
+  }
+}
+
+/* ---------- penanda data dikosongkan (Reset Total) ---------- */
+
+async function tanganiDataDikosongkanGet() {
+  if (!tursoTerkonfigurasi()) {
+    return NextResponse.json(
+      { pada: null },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const pada = await bacaPenandaDikosongkanServer(db);
+    return NextResponse.json(
+      { pada },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca penanda data dikosongkan." },
       { status: 500 }
     );
   }
@@ -991,6 +1041,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
   if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanGet();
+  if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();
   return jalurTidakDikenal();
 }
 

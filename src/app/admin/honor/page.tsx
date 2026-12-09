@@ -32,6 +32,7 @@ import {
   type GuruAdmin,
 } from "../../../lib/admin-data";
 import { NAMA_BULAN_SINGKAT, hariIniWIB, ymdValid } from "../../../lib/periode";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Pembantu ---------- */
 
@@ -122,14 +123,36 @@ export default function HonorPenyesuaianPage() {
   const [katalog, setKatalog] = useState<JenisPenyesuaian[]>([]);
   const [namaJenisBaru, setNamaJenisBaru] = useState("");
   const [arahJenisBaru, setArahJenisBaru] = useState<ArahPenyesuaian>("tambah");
-  const [pesanKatalog, setPesanKatalog] = useState<{ jenis: "sukses" | "error"; teks: string } | null>(null);
+  const [pesanKatalog, setPesanKatalogMentah] = useState<{ jenis: "sukses" | "error"; teks: string } | null>(null);
+  /* Pesan hasil proses katalog & penyesuaian juga tampil sebagai
+     popup hasil beserta penyebabnya (permintaan user). */
+  function setPesanKatalog(p: { jenis: "sukses" | "error"; teks: string } | null) {
+    setPesanKatalogMentah(p);
+    if (p) {
+      mintaPopupHasil({
+        sukses: p.jenis === "sukses",
+        judul: p.jenis === "sukses" ? "Katalog Diperbarui" : "Katalog Gagal Diubah",
+        pesan: p.teks,
+      });
+    }
+  }
 
   /* Penyesuaian per guru */
   const [daftarGuru, setDaftarGuru] = useState<GuruAdmin[]>([]);
   const [guruId, setGuruId] = useState("");
   const [entriGuru, setEntriGuru] = useState<PenyesuaianGuru[]>([]);
   const [baris, setBaris] = useState<BarisForm[]>([barisKosong()]);
-  const [pesanPenyesuaian, setPesanPenyesuaian] = useState<{ jenis: "sukses" | "error"; teks: string } | null>(null);
+  const [pesanPenyesuaian, setPesanPenyesuaianMentah] = useState<{ jenis: "sukses" | "error"; teks: string } | null>(null);
+  function setPesanPenyesuaian(p: { jenis: "sukses" | "error"; teks: string } | null) {
+    setPesanPenyesuaianMentah(p);
+    if (p) {
+      mintaPopupHasil({
+        sukses: p.jenis === "sukses",
+        judul: p.jenis === "sukses" ? "Penyesuaian Tersimpan" : "Penyesuaian Gagal Disimpan",
+        pesan: p.teks,
+      });
+    }
+  }
 
   function muatKatalog() {
     setKatalog(bacaKatalogPenyesuaian());
@@ -182,6 +205,11 @@ export default function HonorPenyesuaianPage() {
     });
     setTandaHonor(true);
     window.setTimeout(() => setTandaHonor(false), 2600);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Pengaturan Honor Tersimpan",
+      pesan: `Tarif ${formatRp(efektif.tarifJp)}/JP · ${efektif.menitPerJp} menit/JP · toleransi ${efektif.toleransiMenit} menit.`,
+    });
   }
 
   /* ----- Katalog ----- */
@@ -284,6 +312,11 @@ export default function HonorPenyesuaianPage() {
   function hapusEntri(p: PenyesuaianGuru) {
     hapusPenyesuaian(p.id);
     muatEntriGuru(guruId);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Penyesuaian Dihapus",
+      pesan: `${p.alasan} sebesar ${formatRp(p.nominal)} telah dihapus.`,
+    });
   }
 
   const totalEntriGuru = useMemo(

@@ -10,6 +10,7 @@ import {
   cocokkanLogin,
 } from "../lib/dummy";
 import { tambahLupaSandi } from "../lib/keamanan";
+import { mintaPopupHasil } from "../lib/popup-hasil";
 import { kirimNotif } from "../lib/notifikasi";
 import {
   akhiriSesiLogin,
@@ -934,7 +935,13 @@ export default function HomePage() {
                     e.preventDefault();
                     const email = emailLupa.trim().toLowerCase();
                     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                      setErrorLupa("Masukkan alamat email yang valid.");
+                      const pesan = "Masukkan alamat email yang valid.";
+                      setErrorLupa(pesan);
+                      mintaPopupHasil({
+                        sukses: false,
+                        judul: "Pengajuan Gagal Dikirim",
+                        pesan,
+                      });
                       return;
                     }
                     // Satu pengajuan menunggu per email; bila sudah ada,
@@ -949,6 +956,11 @@ export default function HomePage() {
                     }
                     setErrorLupa("");
                     setLupaTerkirim(true);
+                    mintaPopupHasil({
+                      sukses: true,
+                      judul: "Pengajuan Terkirim",
+                      pesan: "Pengajuan lupa kata sandi diteruskan ke Admin Sekolah. Kata sandi lama tetap berlaku sampai pengajuan di-ACC.",
+                    });
                   }}
                 >
                   <label className="field-label" htmlFor="email-lupa">

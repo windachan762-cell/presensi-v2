@@ -39,6 +39,11 @@ import {
   lupakanSinkronDomain,
   type DomainData,
 } from "../../../lib/sinkron-server";
+import {
+  ambilPenandaDikosongkan,
+  tulisPenandaDikosongkanCermin,
+} from "../../../lib/data-dikosongkan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Konstanta ---------- */
 
@@ -49,6 +54,19 @@ const KUNCI_TTD_ADMIN = "presensi-v2:ttd-admin";
 const KUNCI_TTD_ADMIN_NAMA = "presensi-v2:ttd-admin-nama";
 const KUNCI_AKUN_AKTIF = "presensi-v2:akun-aktif";
 const KUNCI_ADMIN_DAFTAR = "presensi-v2:admin-daftar";
+/* Kunci yang DIPERTAHANKAN Reset Total: sesi login admin yang
+   menjalankan reset, kredensial akun, daftar admin, dan penanda
+   dikosongkan itu sendiri. Semua kunci data lain dihapus. */
+const KUNCI_DIPERTAHANKAN_RESET: ReadonlySet<string> = new Set([
+  KUNCI_AKUN_AKTIF,
+  KUNCI_ADMIN_DAFTAR,
+  "presensi-v2:sesi-login",
+  "presensi-v2:sesi-aktif",
+  "presensi-v2:tab-sesi",
+  "presensi-v2:id-perangkat",
+  "presensi-v2:kredensial-ubah",
+  "presensi-v2:data-dikosongkan",
+]);
 const KUNCI_NOTIF_SETELAN = "presensi-v2:notif-setelan";
 const KUNCI_NOTIF_TERKIRIM = "presensi-v2:notif-terkirim";
 const KUNCI_BACKUP_PENGAMAN = "presensi-v2:backup-pengaman";
@@ -342,11 +360,21 @@ export function KartuModeGajian() {
       window.localStorage.setItem(KUNCI_MODE, mode);
       if (jangkar) window.localStorage.setItem(KUNCI_JANGKAR, jangkar);
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Mode Gajian Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setModeTersimpan(mode);
     setJangkarTersimpan(jangkar);
     tandaiTersimpan(setTandaMode);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Mode Gajian Tersimpan",
+      pesan: `Mode gajian kini ${mode === "bulan" ? "Per Bulan" : "Per 2 Minggu"}${jangkar ? `, periode pertama dimulai ${jangkar}` : ""}.`,
+    });
   }
 
   return (
@@ -426,6 +454,11 @@ export function KartuNamaSekolah() {
     const galat = validasiNamaSekolah(drafNama);
     if (galat) {
       setGalatNama(galat);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Nama Gagal Disimpan",
+        pesan: galat,
+      });
       return;
     }
     setGalatNama(null);
@@ -435,10 +468,16 @@ export function KartuNamaSekolah() {
       setNamaTersimpan(tersimpan);
       setDrafNama(tersimpan);
       tandaiTersimpan(setTandaNama);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Nama Sekolah Tersimpan",
+        pesan: `Nama sekolah / yayasan kini "${tersimpan}" dan berlaku untuk semua perangkat.`,
+      });
     } catch (e) {
-      setGalatNama(
-        e instanceof Error ? e.message : "Gagal menyimpan nama sekolah / yayasan."
-      );
+      const pesan =
+        e instanceof Error ? e.message : "Gagal menyimpan nama sekolah / yayasan.";
+      setGalatNama(pesan);
+      mintaPopupHasil({ sukses: false, judul: "Nama Gagal Disimpan", pesan });
     } finally {
       setSibukNama(false);
     }
@@ -534,11 +573,21 @@ export function KartuLogo() {
     try {
       window.localStorage.setItem(KUNCI_LOGO, logoBaru);
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Logo Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setLogo(logoBaru);
     setLogoBaru(null);
     tandaiTersimpan(setTandaLogo);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Logo Tersimpan",
+      pesan: "Logo sekolah baru telah diterapkan.",
+    });
   }
 
   const logoTampil = logoBaru ?? logo;
@@ -631,12 +680,22 @@ export function KartuTtdAdmin() {
       window.localStorage.setItem(KUNCI_TTD_ADMIN, ttdHasil);
       window.localStorage.setItem(KUNCI_TTD_ADMIN_NAMA, namaTtd.trim());
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "TTD Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setTtdAdmin(ttdHasil);
     setTtdHasil(null);
     setModeGambarTtd(false);
     setPesanTtd("TTD admin berhasil disimpan.");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "TTD Admin Tersimpan",
+      pesan: "TTD admin berhasil disimpan.",
+    });
   }
 
   function hapusTtdAdmin() {
@@ -650,6 +709,11 @@ export function KartuTtdAdmin() {
     setModalHapusTtd(false);
     setModeGambarTtd(true);
     setPesanTtd("TTD admin telah dihapus.");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "TTD Admin Dihapus",
+      pesan: "TTD admin telah dihapus.",
+    });
   }
 
   return (
@@ -901,10 +965,20 @@ export function KartuNotifikasi() {
     try {
       window.localStorage.setItem(KUNCI_NOTIF_SETELAN, JSON.stringify(setelan));
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Setelan Notifikasi Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setSetelanTersimpan(setelan);
     tandaiTersimpan(setTandaNotif);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Setelan Notifikasi Tersimpan",
+      pesan: "Setelan notifikasi telah diperbarui.",
+    });
   }
 
   function catatNotif(target: string, judul: string, isi: string) {
@@ -920,8 +994,14 @@ export function KartuNotifikasi() {
 
   function kirimNotif() {
     if (!judulNotif.trim() || !isiNotif.trim()) {
-      setErrorNotif("Judul dan isi pesan wajib diisi.");
+      const pesan = "Judul dan isi pesan wajib diisi.";
+      setErrorNotif(pesan);
       setSuksesNotif("");
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Notifikasi Gagal Dikirim",
+        pesan,
+      });
       return;
     }
     const target = targetMode === "semua" ? "Semua Guru" : guruTarget || "Guru Tertentu";
@@ -945,6 +1025,11 @@ export function KartuNotifikasi() {
     setSuksesNotif(`Notifikasi berhasil dikirim ke ${target}.`);
     setJudulNotif("");
     setIsiNotif("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Notifikasi Terkirim",
+      pesan: `Notifikasi berhasil dikirim ke ${target}.`,
+    });
   }
 
   function kirimUji() {
@@ -964,6 +1049,11 @@ export function KartuNotifikasi() {
     kirimNotifInbox({ tipe: "nama", nama: namaAdmin }, "umum", judul, isi);
     setErrorNotif("");
     setSuksesNotif("Notifikasi uji berhasil dikirim ke perangkat ini.");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Notifikasi Uji Terkirim",
+      pesan: "Notifikasi uji berhasil dikirim ke perangkat ini.",
+    });
   }
 
   return (
@@ -1108,7 +1198,19 @@ export function KartuNotifikasi() {
 export function KartuFirebase() {
   const [fbInfo, setFbInfo] = useState<{ projectId: string; clientEmail: string } | null>(null);
   const [fbTeks, setFbTeks] = useState("");
-  const [fbError, setFbError] = useState("");
+  const [fbError, setFbErrorMentah] = useState("");
+  /* Galat validasi Service Account juga tampil sebagai popup hasil
+     beserta penyebabnya; membersihkan galat tidak memunculkan popup. */
+  function setFbError(teks: string) {
+    setFbErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Service Account Gagal Disimpan",
+        pesan: teks,
+      });
+    }
+  }
   const [fbEdit, setFbEdit] = useState(true);
   const [tandaFb, setTandaFb] = useState(false);
   const fbRef = useRef<HTMLInputElement>(null);
@@ -1181,13 +1283,19 @@ export function KartuFirebase() {
     try {
       window.localStorage.setItem(KUNCI_FIREBASE_SA, teks);
     } catch {
-      /* abaikan */
+      setFbError("Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).");
+      return;
     }
     setFbInfo({ projectId: obj.project_id, clientEmail: obj.client_email });
     setFbTeks("");
     setFbError("");
     setFbEdit(false);
     tandaiTersimpan(setTandaFb);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Service Account Tersimpan",
+      pesan: `Terhubung ke proyek ${obj.project_id} (${obj.client_email}).`,
+    });
   }
 
   function hapusFb() {
@@ -1200,6 +1308,11 @@ export function KartuFirebase() {
     setFbTeks("");
     setFbError("");
     setFbEdit(true);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Service Account Dihapus",
+      pesan: "Kunci Service Account Firebase telah dihapus dari perangkat ini.",
+    });
   }
 
   return (
@@ -1448,14 +1561,21 @@ export function KartuBackup() {
     a.click();
     URL.revokeObjectURL(url);
     if (infoDbBagian) {
-      setPesanData({
-        jenis: "sukses",
-        teks: `Backup berhasil diunduh — satu berkas berisi ${Object.keys(data).length} kunci data lokal dan ${infoDbBagian}.`,
+      const teksBackup = `Satu berkas berisi ${Object.keys(data).length} kunci data lokal dan ${infoDbBagian}.`;
+      setPesanData({ jenis: "sukses", teks: `Backup berhasil diunduh — ${teksBackup}` });
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Backup Berhasil Diunduh",
+        pesan: teksBackup,
       });
     } else {
-      setPesanData({
-        jenis: "error",
-        teks: "Backup diunduh HANYA berisi data lokal — bagian database Turso tidak dapat diambil dari server saat ini, jadi foto & tabel server TIDAK ikut di berkas ini. Periksa koneksi database lalu unduh ulang untuk backup lengkap.",
+      const teksBackupSebagian =
+        "Backup diunduh HANYA berisi data lokal — bagian database Turso tidak dapat diambil dari server saat ini, jadi foto & tabel server TIDAK ikut di berkas ini. Periksa koneksi database lalu unduh ulang untuk backup lengkap.";
+      setPesanData({ jenis: "error", teks: teksBackupSebagian });
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Backup Tidak Lengkap",
+        pesan: teksBackupSebagian,
       });
     }
   }
@@ -1584,22 +1704,36 @@ export function KartuBackup() {
     setPulihDb(null);
     setSandiPulih("");
     segarkanInfoDb();
+    // Penanda dikosongkan disamakan lagi dengan server: berkas yang
+    // dipulihkan bisa berasal dari sebelum/sesudah Reset Total, dan
+    // cermin lokal baru saja ditimpa isi berkas.
+    void ambilPenandaDikosongkan();
     if (lokalOk && dbOk) {
-      setPesanData({
-        jenis: "sukses",
-        teks: pulihDb
-          ? `Backup berhasil dipulihkan: ${jumlahKunci} kunci data lokal dan database Turso (${dbJumlahTabel} tabel) diterapkan dalam satu tindakan. Backup pengaman kondisi sebelumnya tersimpan otomatis.`
-          : "Backup berhasil dipulihkan (berkas ini hanya berisi data lokal — tidak ada bagian database). Backup pengaman kondisi sebelumnya tersimpan otomatis. Buka kembali subhalaman pengaturan lain untuk melihat perubahannya.",
+      const teksPulih = pulihDb
+        ? `Backup berhasil dipulihkan: ${jumlahKunci} kunci data lokal dan database Turso (${dbJumlahTabel} tabel) diterapkan dalam satu tindakan. Backup pengaman kondisi sebelumnya tersimpan otomatis.`
+        : "Backup berhasil dipulihkan (berkas ini hanya berisi data lokal — tidak ada bagian database). Backup pengaman kondisi sebelumnya tersimpan otomatis. Buka kembali subhalaman pengaturan lain untuk melihat perubahannya.";
+      setPesanData({ jenis: "sukses", teks: teksPulih });
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Backup Berhasil Dipulihkan",
+        pesan: teksPulih,
       });
     } else if (lokalOk && !dbOk) {
-      setPesanData({
-        jenis: "error",
-        teks: `Data lokal (${jumlahKunci} kunci) BERHASIL dipulihkan, tetapi bagian DATABASE GAGAL diterapkan: ${dbPesan} Database server belum berubah — coba pulihkan lagi setelah masalah server teratasi.`,
+      const teksPulihDbGagal = `Data lokal (${jumlahKunci} kunci) BERHASIL dipulihkan, tetapi bagian DATABASE GAGAL diterapkan: ${dbPesan} Database server belum berubah — coba pulihkan lagi setelah masalah server teratasi.`;
+      setPesanData({ jenis: "error", teks: teksPulihDbGagal });
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pemulihan Database Gagal",
+        pesan: teksPulihDbGagal,
       });
     } else {
-      setPesanData({
-        jenis: "error",
-        teks: "Pemulihan data lokal GAGAL di perangkat ini. Tidak ada klaim sukses — periksa penyimpanan peramban lalu coba lagi.",
+      const teksPulihGagal =
+        "Pemulihan data lokal GAGAL di perangkat ini. Tidak ada klaim sukses — periksa penyimpanan peramban lalu coba lagi.";
+      setPesanData({ jenis: "error", teks: teksPulihGagal });
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pemulihan Gagal",
+        pesan: teksPulihGagal,
       });
     }
   }
@@ -1645,16 +1779,31 @@ export function KartuBackup() {
         body: JSON.stringify({ cakupan: jenisReset }),
       });
       const hasil = (await r.json().catch(() => null)) as
-        | { ok?: boolean; pesan?: string }
+        | { ok?: boolean; pesan?: string; penandaDikosongkan?: string | null }
         | null;
       if (!r.ok || !hasil?.ok) {
         throw new Error(hasil?.pesan ?? `Server menjawab HTTP ${r.status}`);
       }
+      if (jenisReset === "total") {
+        // Samakan penanda dikosongkan di perangkat ini dengan yang
+        // diatur server: pembaca lokal berhenti menampilkan data
+        // bawaan/contoh mulai saat ini juga.
+        tulisPenandaDikosongkanCermin(
+          typeof hasil.penandaDikosongkan === "string" &&
+            hasil.penandaDikosongkan
+            ? hasil.penandaDikosongkan
+            : new Date().toISOString(),
+        );
+      }
     } catch (err) {
       setProsesReset(false);
-      setErrorReset(
-        `Reset DIBATALKAN: data server tidak berhasil dibersihkan (${err instanceof Error ? err.message : "server tidak terjangkau"}). Data di perangkat ini juga belum diubah — periksa koneksi database lalu coba lagi.`
-      );
+      const pesanGagalReset = `Data server tidak berhasil dibersihkan (${err instanceof Error ? err.message : "server tidak terjangkau"}). Data di perangkat ini juga belum diubah — periksa koneksi database lalu coba lagi.`;
+      setErrorReset(`Reset DIBATALKAN: ${pesanGagalReset}`);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Reset Dibatalkan",
+        pesan: pesanGagalReset,
+      });
       return;
     }
 
@@ -1679,12 +1828,20 @@ export function KartuBackup() {
         }
       } else {
         for (const k of semuaKunciTersimpan()) {
-          if (k !== KUNCI_AKUN_AKTIF && k !== KUNCI_ADMIN_DAFTAR) {
+          if (!KUNCI_DIPERTAHANKAN_RESET.has(k)) {
             window.localStorage.removeItem(k);
           }
         }
         // Kunci cron dibuat ulang otomatis saat subhalaman Cron dibuka
         // (perilaku yang sama seperti halaman lama saat dimuat).
+        // Berkas PDF jadwal tersimpan di IndexedDB perangkat —
+        // hapus seluruh basis datanya agar metadata & berkasnya
+        // sama-sama hilang.
+        try {
+          window.indexedDB.deleteDatabase("presensi-v2-pdf");
+        } catch {
+          /* abaikan */
+        }
       }
     } catch {
       /* abaikan */
@@ -1692,12 +1849,18 @@ export function KartuBackup() {
     setProsesReset(false);
     setJenisReset(null);
     segarkanInfoDb();
-    setPesanData({
-      jenis: "sukses",
-      teks:
+    const teksSuksesReset =
+      jenisReset === "presensi"
+        ? "Semua data presensi (sesi, izin, piket, banding) telah dihapus dari perangkat ini DAN dari server — termasuk foto bukti presensi di database."
+        : "Reset total selesai. Data di server dan di perangkat ini telah dihapus (jadwal, sesi, izin, libur, penyesuaian, foto, pedoman, dataset guru, dan riwayat), dan data bawaan/contoh web tidak akan tampil lagi. Akun masuk, kredensial akun, dan daftar admin dipertahankan. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) tetap dipertahankan.";
+    setPesanData({ jenis: "sukses", teks: teksSuksesReset });
+    mintaPopupHasil({
+      sukses: true,
+      judul:
         jenisReset === "presensi"
-          ? "Semua data presensi (sesi, izin, piket, banding) telah dihapus dari perangkat ini DAN dari server — termasuk foto bukti presensi di database."
-          : "Reset total selesai. Data di perangkat ini dan di server telah dihapus — termasuk kredensial ubah (email/sandi kembali bawaan), Service Account Firebase, riwayat login, jadwal, sesi, izin, libur, foto, dan pedoman; akun masuk dan daftar admin dipertahankan. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) tetap dipertahankan.",
+          ? "Semua Presensi Terhapus"
+          : "Reset Total Selesai",
+      pesan: teksSuksesReset,
     });
   }
 
@@ -1851,12 +2014,12 @@ export function KartuBackup() {
         </div>
         <p className="l-catatan">
           Hapus Semua Presensi hanya menghapus sesi, izin, piket, dan banding. Reset Total
-          menghapus seluruh data contoh kecuali akun yang sedang masuk dan daftar admin —
-          termasuk kredensial ubah (email/sandi kembali ke bawaan), Service Account
-          Firebase, dan riwayat login, yang semuanya ikut terhapus. Kedua tindakan kini
-          membersihkan data di SERVER (database Turso) sekaligus — bukan hanya perangkat
-          ini — termasuk foto bukti &amp; foto profil pada Reset Total; setelan aplikasi
-          di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) dipertahankan.
+          menghapus seluruh data aplikasi di SERVER (database Turso) sekaligus — bukan
+          hanya perangkat ini — termasuk jadwal, sesi, izin, libur, foto, pedoman, dataset
+          guru, dan riwayat; sesudahnya data bawaan/contoh web TIDAK akan tampil lagi.
+          Yang dipertahankan hanya akun yang sedang masuk, kredensial akun, dan daftar
+          admin. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak
+          bantuan) juga dipertahankan.
         </p>
       </section>
 
@@ -1875,7 +2038,7 @@ export function KartuBackup() {
             <p className="a-modal-sub">
               {jenisReset === "presensi"
                 ? "Semua record sesi presensi, pengajuan izin, klaim piket, dan banding akan dihapus dari perangkat ini DAN dari server (database), termasuk foto bukti presensi di server. Pengaturan, data guru, jadwal, dan data lain tidak ikut terhapus."
-                : "Seluruh data contoh akan dihapus dari perangkat ini DAN dari server (database) — termasuk jadwal, sesi, izin, libur, foto, dan pedoman di server. Hanya akun yang sedang masuk dan daftar admin yang dipertahankan. Kredensial ubah (email/sandi) kembali ke bawaan, Service Account Firebase terhapus, dan riwayat login ikut terhapus. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) dipertahankan."}{" "}
+                : "Seluruh data aplikasi akan dihapus dari perangkat ini DAN dari server (database) — termasuk jadwal, sesi, izin, libur, penyesuaian, foto, pedoman, dataset guru, dan riwayat di server. Sesudah reset, data bawaan/contoh web tidak akan tampil lagi. Hanya akun yang sedang masuk, kredensial akun, dan daftar admin yang dipertahankan. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) dipertahankan."}{" "}
               Tindakan ini tidak dapat dibatalkan.
             </p>
             <label className="a-label" htmlFor="frasa-reset">
@@ -1980,11 +2143,21 @@ export function KartuCron() {
     try {
       window.localStorage.setItem(KUNCI_KUNCI_CRON, kunciCron);
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Setelan Cron Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setKunciCronTersimpan(kunciCron);
     setPesanCron("Kunci persiapan cron tersimpan di perangkat ini.");
     tandaiTersimpan(setTandaCron);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Setelan Cron Tersimpan",
+      pesan: "Kunci persiapan cron tersimpan di perangkat ini.",
+    });
   }
 
   function salinUrlCron() {

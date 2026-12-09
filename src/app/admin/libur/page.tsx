@@ -15,6 +15,7 @@ import {
   type PeriodeLibur,
 } from "../../../lib/admin-lain";
 import { hariIniWIB } from "../../../lib/periode";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Ikon ---------- */
 
@@ -62,8 +63,22 @@ export default function LiburPage() {
   const [mulai, setMulai] = useState(() => hariIniWIB());
   const [selesai, setSelesai] = useState(() => hariIniWIB());
   const [keterangan, setKeterangan] = useState("");
-  const [error, setError] = useState("");
-  const [sukses, setSukses] = useState("");
+  const [error, setErrorMentah] = useState("");
+  const [sukses, setSuksesMentah] = useState("");
+  /* Hasil proses libur juga tampil sebagai popup hasil beserta
+     penyebabnya (permintaan user). */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Libur Gagal Disimpan", pesan: teks });
+    }
+  }
+  function setSukses(teks: string) {
+    setSuksesMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: true, judul: "Libur Tersimpan", pesan: teks });
+    }
+  }
 
   useEffect(() => {
     setDaftar(bacaLibur());
@@ -99,10 +114,18 @@ export default function LiburPage() {
   }
 
   function hapus(id: string) {
+    const target = daftar.find((p) => p.id === id);
     const daftarBaru = daftar.filter((p) => p.id !== id);
     simpanLibur(daftarBaru);
     setDaftar(daftarBaru);
     setSukses("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Libur Dihapus",
+      pesan: target
+        ? `Periode libur "${target.keterangan}" (${target.mulai} – ${target.selesai}) telah dihapus.`
+        : "Periode libur telah dihapus.",
+    });
   }
 
   return (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import { buatKodeCadanganBaru } from "../../../lib/pengaturan";
 import { profilGuruLogin } from "../../../lib/dummy";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bacaAtauBuatCatatanKodePemulihan,
   buatCatatanKodePemulihan,
@@ -89,6 +90,11 @@ export default function KodeCadanganPage() {
     simpanCatatanKodePemulihan(email, baru);
     setCatatan(baru);
     setBaruDibuat(true);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Kode Cadangan Baru Dibuat",
+      pesan: "Kode cadangan lama tidak berlaku lagi. Simpan kode baru ini di tempat aman.",
+    });
   };
 
   return (

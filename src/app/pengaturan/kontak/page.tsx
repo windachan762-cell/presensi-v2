@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import { bacaKontak, simpanKontak } from "../../../lib/pengaturan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 function InfoIcon() {
   return (
@@ -51,12 +52,19 @@ export default function KontakPage() {
 
   const simpan = () => {
     if (!wa.trim()) {
-      setError("Nomor WhatsApp / HP tidak boleh kosong.");
+      const pesan = "Nomor WhatsApp / HP tidak boleh kosong.";
+      setError(pesan);
+      mintaPopupHasil({ sukses: false, judul: "Kontak Gagal Disimpan", pesan });
       return;
     }
     setError("");
     simpanKontak(wa.trim(), alamat.trim());
     setSukses(true);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Kontak Tersimpan",
+      pesan: "Nomor WhatsApp dan alamat telah diperbarui.",
+    });
     jedaRef.current = setTimeout(() => router.back(), 1200);
   };
 

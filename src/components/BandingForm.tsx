@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { mintaPopupHasil } from "../lib/popup-hasil";
 
 /* Formulir Ajukan Banding di /detail-ditolak — tahap frontend:
    status terkirim disimpan di localStorage (foto tidak disimpan),
@@ -107,7 +108,13 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   const kirim = () => {
     const alasanBersih = alasan.trim();
     if (!alasanBersih && !fotoNama) {
-      setError("Isi alasan banding atau lampirkan foto bukti terlebih dahulu.");
+      const pesan = "Isi alasan banding atau lampirkan foto bukti terlebih dahulu.";
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Banding Gagal Dikirim",
+        pesan,
+      });
       return;
     }
     const data: BandingTerkirim = { alasan: alasanBersih, fotoNama };
@@ -118,6 +125,11 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
     }
     setTerkirim(data);
     setError(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Banding Terkirim",
+      pesan: "Banding Anda tersimpan dan menunggu ditinjau Admin Sekolah.",
+    });
   };
 
   const batalkan = () => {
@@ -130,6 +142,11 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
     setAlasan("");
     hapusFoto();
     setError(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Banding Dibatalkan",
+      pesan: "Pengajuan banding telah dibatalkan.",
+    });
   };
 
   return (

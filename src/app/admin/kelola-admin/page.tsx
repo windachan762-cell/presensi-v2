@@ -8,6 +8,8 @@ import "./kelola.css";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
+import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Ikon ---------- */
 
@@ -59,13 +61,18 @@ const DAFTAR_BENIH: AkunAdmin[] = [
 ];
 
 function bacaDaftar(): AkunAdmin[] {
+  // Penanda dikosongkan (Reset Total): daftar contoh tidak bangkit
+  // lagi bila kunci belum pernah ditulis di perangkat ini. (Reset
+  // Total sendiri mempertahankan kunci daftar admin yang tersimpan.)
+  const kosongAtauBenih = (): AkunAdmin[] =>
+    dataSudahDikosongkan() ? [] : DAFTAR_BENIH;
   try {
     const mentah = window.localStorage.getItem(KUNCI_DAFTAR);
-    if (mentah === null) return DAFTAR_BENIH;
+    if (mentah === null) return kosongAtauBenih();
     const data = JSON.parse(mentah) as unknown;
-    return Array.isArray(data) ? (data as AkunAdmin[]) : DAFTAR_BENIH;
+    return Array.isArray(data) ? (data as AkunAdmin[]) : kosongAtauBenih();
   } catch {
-    return DAFTAR_BENIH;
+    return kosongAtauBenih();
   }
 }
 
@@ -139,16 +146,20 @@ export default function KelolaAdminPage() {
   function tambahAdmin() {
     const nama = namaBaru.trim();
     const email = emailBaru.trim().toLowerCase();
+    const gagal = (pesan: string) => {
+      setErrorTambah(pesan);
+      mintaPopupHasil({ sukses: false, judul: "Admin Gagal Ditambahkan", pesan });
+    };
     if (!nama || !email) {
-      setErrorTambah("Nama dan email wajib diisi.");
+      gagal("Nama dan email wajib diisi.");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setErrorTambah("Format email tidak valid.");
+      gagal("Format email tidak valid.");
       return;
     }
     if (daftar.some((a) => a.email.toLowerCase() === email)) {
-      setErrorTambah("Email ini sudah terdaftar sebagai admin.");
+      gagal("Email ini sudah terdaftar sebagai admin.");
       return;
     }
     const daftarBaru: AkunAdmin[] = [...daftar, { nama, email, peran: "admin" }];
@@ -158,16 +169,28 @@ export default function KelolaAdminPage() {
     setNamaBaru("");
     setEmailBaru("");
     setErrorTambah("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Admin Ditambahkan",
+      pesan: `${nama} (${email}) kini terdaftar sebagai admin.`,
+    });
   }
 
   function cabutAdmin() {
     if (!targetCabut) return;
+    const namaCabut = targetCabut.nama;
+    const emailCabut = targetCabut.email;
     const daftarBaru = daftar.filter(
       (a) => a.email.toLowerCase() !== targetCabut.email.toLowerCase()
     );
     simpanDaftar(daftarBaru);
     setDaftar(daftarBaru);
     setTargetCabut(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Akses Admin Dicabut",
+      pesan: `Akses admin ${namaCabut} (${emailCabut}) telah dicabut.`,
+    });
   }
 
   return (

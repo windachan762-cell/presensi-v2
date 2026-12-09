@@ -10,6 +10,7 @@ import {
 import { hariIniWIB } from "./periode";
 import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
 import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import { dataSudahDikosongkan } from "./data-dikosongkan";
 
 /* ---------- Helper umum ---------- */
 
@@ -105,7 +106,8 @@ export function simpanJadwalAktif(j: JadwalPdf) {
 export function bacaRiwayatJadwal(): JadwalPdf[] {
   const data = bacaJson<JadwalPdf[]>(KUNCI_JADWAL_RIWAYAT);
   if (Array.isArray(data)) return data;
-  return RIWAYAT_JADWAL_BAWAAN;
+  // Penanda dikosongkan (Reset Total): riwayat contoh tidak tampil lagi.
+  return dataSudahDikosongkan() ? [] : RIWAYAT_JADWAL_BAWAAN;
 }
 
 export function simpanRiwayatJadwal(daftar: JadwalPdf[]) {
@@ -162,7 +164,8 @@ export function bacaDaftarJadwal(): EntriJadwal[] {
       (e) => e && typeof e.namaBerkas === "string" && typeof e.judul === "string",
     );
   }
-  return daftarJadwalAwal();
+  // Penanda dikosongkan (Reset Total): daftar contoh tidak tampil lagi.
+  return dataSudahDikosongkan() ? [] : daftarJadwalAwal();
 }
 
 export function simpanDaftarJadwal(daftar: EntriJadwal[]) {
@@ -273,14 +276,19 @@ export const LIBUR_BENIH: PeriodeLibur[] = [
 ];
 
 function bacaLiburMentah(): PeriodeLibur[] {
-  if (typeof window === "undefined") return LIBUR_BENIH;
+  // Penanda dikosongkan (Reset Total): store kosong = memang kosong,
+  // libur benih contoh TIDAK boleh bangkit lagi (ia bahkan menahan
+  // presensi pada rentang tanggalnya).
+  const kosongAtauBenih = (): PeriodeLibur[] =>
+    dataSudahDikosongkan() ? [] : LIBUR_BENIH;
+  if (typeof window === "undefined") return kosongAtauBenih();
   try {
     const mentah = window.localStorage.getItem(KUNCI_LIBUR);
-    if (mentah === null) return LIBUR_BENIH;
+    if (mentah === null) return kosongAtauBenih();
     const data = JSON.parse(mentah) as unknown;
-    return Array.isArray(data) ? (data as PeriodeLibur[]) : LIBUR_BENIH;
+    return Array.isArray(data) ? (data as PeriodeLibur[]) : kosongAtauBenih();
   } catch {
-    return LIBUR_BENIH;
+    return kosongAtauBenih();
   }
 }
 

@@ -23,6 +23,11 @@ import {
   type SesiPresensi,
 } from "../../../lib/sesi";
 import { tautanPeta, teksKoordinat } from "../../../lib/lokasi";
+import {
+  dataSudahDikosongkan,
+  EVT_DATA_DIKOSONGKAN,
+} from "../../../lib/data-dikosongkan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { urlFotoBukti } from "../../../lib/foto-klien";
 import { inisialDariNama } from "../../../lib/admin-data";
 import "../admin.css";
@@ -290,16 +295,23 @@ export default function VerifikasiPage() {
   const [alasanTolak, setAlasanTolak] = useState("");
   const [detail, setDetail] = useState<AntreanItem | null>(null);
   const [siap, setSiap] = useState(false);
+  /* Penanda Reset Total: sesudah aktif, item contoh VERIFIKASI_AWAL
+     tidak lagi digabungkan ke antrean. */
+  const [dikosongkan, setDikosongkan] = useState(false);
 
   function muat() {
     setStatusMap(bacaStatusVerifikasi());
     setAlasanMap(bacaAlasanTolak());
     setDaftarSesi(bacaSesi());
+    setDikosongkan(dataSudahDikosongkan());
   }
 
   useEffect(() => {
     muat();
     setSiap(true);
+    const segarkan = () => muat();
+    window.addEventListener(EVT_DATA_DIKOSONGKAN, segarkan);
+    return () => window.removeEventListener(EVT_DATA_DIKOSONGKAN, segarkan);
   }, []);
 
   /* Modal tolak: tutup dengan tombol Escape. */
@@ -313,7 +325,9 @@ export default function VerifikasiPage() {
   }, [targetTolak]);
 
   const antrean: AntreanItem[] = [
-    ...VERIFIKASI_AWAL.map((v) => dariContoh(v, statusMap, alasanMap)),
+    ...(dikosongkan
+      ? []
+      : VERIFIKASI_AWAL.map((v) => dariContoh(v, statusMap, alasanMap))),
     ...daftarSesi.map(dariSesi),
   ];
 
@@ -351,6 +365,21 @@ export default function VerifikasiPage() {
     setDetail((lama) =>
       lama && lama.kunci === item.kunci ? { ...lama, status: s, alasanTolak: s === "tolak" ? alasan : undefined } : lama
     );
+    mintaPopupHasil({
+      sukses: true,
+      judul:
+        s === "acc"
+          ? "Presensi Di-ACC"
+          : s === "tolak"
+            ? "Presensi Ditolak"
+            : "Proses Dibatalkan",
+      pesan:
+        s === "acc"
+          ? `${item.nama} · ${item.mapel} · ${item.jp} JP — telah disetujui.`
+          : s === "tolak"
+            ? `${item.nama} · ${item.mapel} — ditolak. Alasan: ${alasan?.trim() ? alasan.trim() : "Ditolak tanpa alasan tertulis."}`
+            : `${item.nama} · ${item.mapel} — dikembalikan ke status Menunggu.`,
+    });
   }
 
   function bukaTolak(v: AntreanItem) {

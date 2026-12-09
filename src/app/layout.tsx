@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import NavProgress from "../components/NavProgress";
 import PenjagaSesi from "../components/PenjagaSesi";
+import PopupHasilGlobal from "../components/PopupHasilGlobal";
 
 export const metadata: Metadata = {
   title: "Presensi & Gaji Guru — YPP Iqomatur Risalah",
@@ -25,6 +26,7 @@ export default function RootLayout({
       <body>
         <NavProgress />
         <PenjagaSesi />
+        <PopupHasilGlobal />
         {children}
       </body>
     </html>

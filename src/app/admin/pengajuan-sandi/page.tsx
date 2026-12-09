@@ -9,6 +9,7 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bangunAntrean,
   bacaRiwayatKeamanan,
@@ -233,7 +234,19 @@ export default function PengajuanSandiAdminPage() {
     setAntrean((lama) => lama.filter((i) => i.kunci !== item.kunci));
     segarkanHitunganHariIni();
     if (keputusan === "Di-ACC" && hasil.sandiSementara) {
+      // Hasil ACC + sandi sementara ditampilkan modal hasil khusus
+      // halaman ini (sandi besar + tombol salin) — popup global
+      // tidak ditumpuk di atasnya.
       setHasilAcc(entri);
+    } else {
+      mintaPopupHasil({
+        sukses: true,
+        judul:
+          keputusan === "Di-ACC"
+            ? "Pengajuan Di-ACC"
+            : "Pengajuan Ditolak",
+        pesan: `Pengajuan ${item.jenis.toLowerCase()} kata sandi dari ${item.nama} (${item.email}) ${keputusan === "Di-ACC" ? "telah disetujui" : "telah ditolak"}.`,
+      });
     }
   }
 

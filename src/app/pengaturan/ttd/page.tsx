@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import TtdPad from "../../../components/TtdPad";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 const KUNCI_TTD_GURU = "presensi-v2:ttd-guru";
 
@@ -52,12 +53,19 @@ export default function TtdGuruPage() {
     try {
       window.localStorage.setItem(KUNCI_TTD_GURU, hasil);
     } catch {
-      /* abaikan */
+      mintaPopupHasil({
+        sukses: false,
+        judul: "TTD Gagal Disimpan",
+        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
+      });
+      return;
     }
     setTtd(hasil);
     setHasil(null);
     setModeGambar(false);
-    setPesan("TTD digital berhasil disimpan dan akan tercetak otomatis pada slip gaji.");
+    const teks = "TTD digital berhasil disimpan dan akan tercetak otomatis pada slip gaji.";
+    setPesan(teks);
+    mintaPopupHasil({ sukses: true, judul: "TTD Tersimpan", pesan: teks });
   }
 
   function hapus() {
@@ -70,7 +78,9 @@ export default function TtdGuruPage() {
     setHasil(null);
     setModalHapus(false);
     setModeGambar(true);
-    setPesan("TTD digital telah dihapus. Kolom tanda tangan pada slip akan kosong untuk tanda tangan basah.");
+    const teks = "TTD digital telah dihapus. Kolom tanda tangan pada slip akan kosong untuk tanda tangan basah.";
+    setPesan(teks);
+    mintaPopupHasil({ sukses: true, judul: "TTD Dihapus", pesan: teks });
   }
 
   return (

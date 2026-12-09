@@ -16,6 +16,7 @@ import {
 } from "../../../lib/admin-lain";
 import { hapusPdf, simpanPdf } from "../../../lib/pdf-store";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { ambilAtauBuatPdfJadwal } from "../../../lib/pdf-contoh";
 import PdfViewer from "../../../components/PdfViewer";
 import NotifBell from "../../../components/NotifBell";
@@ -110,8 +111,22 @@ export default function KelolaJadwalPage() {
   const [judul, setJudul] = useState("");
   const [jenjang, setJenjang] = useState(PILIHAN_JENJANG[0]);
   const [berkas, setBerkas] = useState<{ nama: string; ukuranBytes: number; file: File } | null>(null);
-  const [error, setError] = useState("");
-  const [sukses, setSukses] = useState("");
+  const [error, setErrorMentah] = useState("");
+  const [sukses, setSuksesMentah] = useState("");
+  /* Hasil proses jadwal PDF juga tampil sebagai popup hasil beserta
+     penyebabnya (permintaan user). */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Jadwal PDF Gagal Diproses", pesan: teks });
+    }
+  }
+  function setSukses(teks: string) {
+    setSuksesMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: true, judul: "Jadwal PDF Berhasil", pesan: teks });
+    }
+  }
   const [pratinjau, setPratinjau] = useState<{
     judul: string;
     namaUnduh: string;
