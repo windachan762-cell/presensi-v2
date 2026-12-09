@@ -8,6 +8,8 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { formatRp } from "../../../lib/admin";
+import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { slugGuru } from "../../../lib/jadwal-guru";
 import {
   GuruAdmin,
@@ -224,21 +226,55 @@ export default function DataGuruPage() {
   const [filter, setFilter] = useState<FilterJenjang>("Semua");
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("Aktif");
   const [halaman, setHalaman] = useState(1);
-  const [pesanSukses, setPesanSukses] = useState<string | null>(null);
+  const [pesanSukses, setPesanSuksesMentah] = useState<string | null>(null);
+  /* Hasil proses halaman Data juga tampil sebagai popup hasil
+     beserta penyebabnya (permintaan user): pesan sukses lewat
+     setPesanSukses; pesan form/mapel-guru/mapel/jabatan yang terisi
+     selalu berupa penyebab gagal. */
+  function setPesanSukses(teks: string | null) {
+    setPesanSuksesMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: true, judul: "Berhasil", pesan: teks });
+    }
+  }
   const [modalTambah, setModalTambah] = useState(false);
   const [guruEdit, setGuruEdit] = useState<GuruAdmin | null>(null);
   const [guruHapus, setGuruHapus] = useState<GuruAdmin | null>(null);
   const [form, setForm] = useState<FormGuru>(FORM_KOSONG);
-  const [pesanForm, setPesanForm] = useState<string | null>(null);
+  const [pesanForm, setPesanFormMentah] = useState<string | null>(null);
+  function setPesanForm(teks: string | null) {
+    setPesanFormMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Data Guru Gagal Disimpan", pesan: teks });
+    }
+  }
   const [pesanZona, setPesanZona] = useState<string | null>(null);
   const [inputMapel, setInputMapel] = useState<{ smp: string; sma: string }>({ smp: "", sma: "" });
-  const [pesanMapel, setPesanMapel] = useState<string | null>(null);
+  const [pesanMapel, setPesanMapelMentah] = useState<string | null>(null);
+  function setPesanMapel(teks: string | null) {
+    setPesanMapelMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Katalog Mapel Gagal Diubah", pesan: teks });
+    }
+  }
   const [pilihJenjangMapel, setPilihJenjangMapel] = useState<"SMP" | "SMA">("SMP");
   const [pilihMapel, setPilihMapel] = useState("");
-  const [pesanMapelGuru, setPesanMapelGuru] = useState<string | null>(null);
+  const [pesanMapelGuru, setPesanMapelGuruMentah] = useState<string | null>(null);
+  function setPesanMapelGuru(teks: string | null) {
+    setPesanMapelGuruMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Penugasan Mapel Gagal", pesan: teks });
+    }
+  }
   const [pilihJabatan, setPilihJabatan] = useState("");
   const [inputJabatan, setInputJabatan] = useState({ nama: "", tunjangan: "" });
-  const [pesanJabatan, setPesanJabatan] = useState<string | null>(null);
+  const [pesanJabatan, setPesanJabatanMentah] = useState<string | null>(null);
+  function setPesanJabatan(teks: string | null) {
+    setPesanJabatanMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Jabatan Gagal Diubah", pesan: teks });
+    }
+  }
 
   useEffect(() => {
     setTambahan(bacaGuruTambahan());
@@ -249,7 +285,12 @@ export default function DataGuruPage() {
     setMapelGuru(bacaMapelGuru());
     setJabatanList(bacaJabatan());
     // Benih penugasan jabatan contoh (sekali, bila kunci belum pernah ada).
-    if (window.localStorage.getItem(KUNCI_JABATAN_GURU) === null) {
+    // Sesudah Reset Total (penanda dikosongkan aktif) benih ini TIDAK
+    // ditanam lagi — penugasan memang kosong.
+    if (
+      window.localStorage.getItem(KUNCI_JABATAN_GURU) === null &&
+      !dataSudahDikosongkan()
+    ) {
       const benih: Record<string, string> = {};
       const pasang = (nama: string, namaJabatan: string) => {
         const j = JABATAN_AWAL.find((x) => x.nama === namaJabatan);
@@ -364,7 +405,10 @@ export default function DataGuruPage() {
     const nama = form.nama.trim();
     const email = form.email.trim();
     const nip = form.nip.trim();
-    if (!nama || !email || !nip) return;
+    if (!nama || !email || !nip) {
+      setPesanForm("Nama, email, dan NIP wajib diisi.");
+      return;
+    }
     if (form.sandiAwal && form.sandiAwal.length < 8) {
       setPesanForm("Sandi awal minimal 8 karakter bila diisi.");
       return;
@@ -386,6 +430,11 @@ export default function DataGuruPage() {
         inisial: inisialDariNama(nama),
       });
       setGuruEdit(null);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Data Guru Diperbarui",
+        pesan: `Data ${nama} telah disimpan.`,
+      });
     } else {
       const baru: GuruAdmin = {
         id: `guru-${Date.now()}`,
@@ -407,6 +456,11 @@ export default function DataGuruPage() {
       setTambahan(daftarBaru);
       simpanGuruTambahan(daftarBaru);
       setModalTambah(false);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Guru Ditambahkan",
+        pesan: `${nama} telah ditambahkan ke daftar guru.`,
+      });
     }
   }
 
@@ -431,6 +485,11 @@ export default function DataGuruPage() {
     setMapelGuru(petaBaru);
     simpanMapelGuru(petaBaru);
     setPesanMapelGuru(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Mapel Ditugaskan",
+      pesan: `${mapel} ${pilihJenjangMapel} ditugaskan ke ${guruEdit.nama}.`,
+    });
   }
 
   function hapusPenugasanMapel(jenjang: "SMP" | "SMA", mapel: string) {
@@ -442,6 +501,11 @@ export default function DataGuruPage() {
     setMapelGuru(petaBaru);
     simpanMapelGuru(petaBaru);
     setPesanMapelGuru(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Penugasan Mapel Dihapus",
+      pesan: `${mapel} ${jenjang} tidak lagi ditugaskan ke ${guruEdit.nama}.`,
+    });
   }
 
   /* ----- Kelola Jabatan per guru (di modal edit) ----- */
@@ -461,6 +525,11 @@ export default function DataGuruPage() {
     if (!guruEdit.tunjanganJabatan && jabatan.tunjangan > 0) {
       terapkanEdit({ ...guruEdit, tunjanganJabatan: jabatan.tunjangan });
     }
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Jabatan Ditetapkan",
+      pesan: `${guruEdit.nama} kini memegang jabatan ${jabatan.nama}.`,
+    });
   }
 
   function lepaskanJabatanGuru() {
@@ -472,20 +541,33 @@ export default function DataGuruPage() {
     );
     setPenugasanJabatan(petaBaru);
     simpanPenugasanJabatan(petaBaru);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Jabatan Dilepas",
+      pesan: `Jabatan ${guruEdit.nama} telah dilepas.`,
+    });
   }
 
   /* ----- Zona Berbahaya ----- */
 
   function ubahAktif(guru: GuruAdmin, aktif: boolean) {
     terapkanEdit({ ...guru, aktif });
-    setPesanZona(
-      aktif ? `${guru.nama} telah diaktifkan kembali.` : `${guru.nama} telah dinonaktifkan.`,
-    );
+    const teks = aktif
+      ? `${guru.nama} telah diaktifkan kembali.`
+      : `${guru.nama} telah dinonaktifkan.`;
+    setPesanZona(teks);
+    mintaPopupHasil({
+      sukses: true,
+      judul: aktif ? "Guru Diaktifkan" : "Guru Dinonaktifkan",
+      pesan: teks,
+    });
   }
 
   function mintaHapus(guru: GuruAdmin) {
     if (punyaRiwayat(guru)) {
-      setPesanZona("Guru memiliki riwayat presensi dan hanya dapat dinonaktifkan.");
+      const teks = "Guru memiliki riwayat presensi dan hanya dapat dinonaktifkan.";
+      setPesanZona(teks);
+      mintaPopupHasil({ sukses: false, judul: "Guru Tidak Dapat Dihapus", pesan: teks });
       return;
     }
     setPesanZona(null);
@@ -539,6 +621,11 @@ export default function DataGuruPage() {
     simpanKatalogMapel(katalogBaru);
     setInputMapel({ ...inputMapel, [jenjang]: "" });
     setPesanMapel(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Mapel Ditambahkan",
+      pesan: `Mapel ${nama} ditambahkan ke katalog ${label}.`,
+    });
   }
 
   function hapusMapel(jenjang: "smp" | "sma", mapel: string) {
@@ -554,6 +641,11 @@ export default function DataGuruPage() {
     setKatalog(katalogBaru);
     simpanKatalogMapel(katalogBaru);
     setPesanMapel(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Mapel Dihapus",
+      pesan: `Mapel ${mapel} dihapus dari katalog ${jenjang === "smp" ? "SMP" : "SMA"}.`,
+    });
   }
 
   /* ----- Setting Jabatan ----- */
@@ -573,6 +665,11 @@ export default function DataGuruPage() {
     simpanJabatan(daftarBaru);
     setInputJabatan({ nama: "", tunjangan: "" });
     setPesanJabatan(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Jabatan Ditambahkan",
+      pesan: `Jabatan ${hasil.jabatan.nama} ditambahkan ke katalog.`,
+    });
   }
 
   function hapusJabatanDariKatalog(id: string) {
@@ -581,10 +678,16 @@ export default function DataGuruPage() {
       setPesanJabatan(hasil.pesan ?? "Jabatan tidak dapat dihapus.");
       return;
     }
+    const target = jabatanList.find((j) => j.id === id);
     const daftarBaru = jabatanList.filter((j) => j.id !== id);
     setJabatanList(daftarBaru);
     simpanJabatan(daftarBaru);
     setPesanJabatan(null);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Jabatan Dihapus",
+      pesan: `Jabatan ${target?.nama ?? ""} dihapus dari katalog.`,
+    });
   }
 
   const modalTerbuka = modalTambah || guruEdit !== null;

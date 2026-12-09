@@ -3,6 +3,8 @@
 // tunjangan jabatan di repo mengikuti nilai per guru, katalog di sini
 // menyimpan tunjangan bawaan sebagai nilai awal saat jabatan ditetapkan.
 
+import { dataSudahDikosongkan } from "./data-dikosongkan";
+
 export interface Jabatan {
   id: string;
   nama: string;
@@ -56,7 +58,8 @@ export function bacaJabatan(): Jabatan[] {
       (j) => j && typeof j.id === "string" && typeof j.nama === "string",
     ).map((j) => ({ ...j, tunjangan: Number(j.tunjangan) || 0 }));
   }
-  return [...JABATAN_AWAL];
+  // Penanda dikosongkan (Reset Total): katalog contoh tidak tampil lagi.
+  return dataSudahDikosongkan() ? [] : [...JABATAN_AWAL];
 }
 
 export function simpanJabatan(daftar: Jabatan[]) {

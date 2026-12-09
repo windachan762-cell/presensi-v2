@@ -20,6 +20,7 @@ import {
 } from "../../lib/izin";
 import { bacaKlaim, simpanKlaim } from "../../lib/piket";
 import { kirimNotif } from "../../lib/notifikasi";
+import { mintaPopupHasil } from "../../lib/popup-hasil";
 import NotifBell from "../../components/NotifBell";
 
 /* ---------- Ikon ---------- */
@@ -201,7 +202,19 @@ export default function IzinPage() {
   const [bukti, setBukti] = useState<{ nama: string; ukuran: number } | null>(
     null
   );
-  const [error, setError] = useState("");
+  const [error, setErrorMentah] = useState("");
+  /* Galat proses izin juga tampil sebagai popup hasil beserta
+     penyebabnya (permintaan user); membersihkan galat tidak popup. */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pengajuan Izin Gagal",
+        pesan: teks,
+      });
+    }
+  }
 
   /* Pengajuan tersimpan dibaca setelah halaman tampil: bila ada,
      halaman langsung menunjukkan kartu statusnya. */
@@ -267,6 +280,11 @@ export default function IzinPage() {
     );
     setTersimpan(data);
     setError("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Pengajuan Izin Terkirim",
+      pesan: `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""}. Status: Menunggu Verifikasi Admin Sekolah.`,
+    });
   }
 
   function batalkan() {
@@ -290,6 +308,11 @@ export default function IzinPage() {
     setAlasan(ALASAN_AWAL);
     setBukti(null);
     setError("");
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Pengajuan Izin Dibatalkan",
+      pesan: "Pengajuan izin telah dibatalkan dan dihapus.",
+    });
   }
 
   const sesiTerpilihTersimpan = tersimpan

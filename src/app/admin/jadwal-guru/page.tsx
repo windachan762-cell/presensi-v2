@@ -39,6 +39,7 @@ import {
   PENGATURAN_HONOR_BAWAAN,
 } from "../../../lib/pengaturan-honor";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import type { HasilBarisImpor } from "../../../lib/impor-jadwal";
 
 /* ---------- Ikon ---------- */
@@ -205,16 +206,44 @@ export default function SettingJadwalGuruPage() {
   const [mapel, setMapel] = useState("");
   const [kelas, setKelas] = useState("");
   const [ruang, setRuang] = useState("");
-  const [error, setError] = useState("");
-  const [sukses, setSukses] = useState("");
+  const [error, setErrorMentah] = useState("");
+  const [sukses, setSuksesMentah] = useState("");
+  /* Hasil proses jadwal (simpan/hapus/gagal validasi) juga tampil
+     sebagai popup hasil beserta penyebabnya (permintaan user);
+     membersihkan pesan tidak memunculkan popup. */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Jadwal Gagal Disimpan", pesan: teks });
+    }
+  }
+  function setSukses(teks: string) {
+    setSuksesMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: true, judul: "Jadwal Tersimpan", pesan: teks });
+    }
+  }
 
   /* Keadaan Impor Jadwal dari Excel: hasil peninjauan disimpan di
      state dan TIDAK ada yang tersimpan ke lib jadwal-guru sebelum
      admin menekan tombol Simpan pada daftar tinjauan. */
   const [namaBerkasImpor, setNamaBerkasImpor] = useState("");
   const [memprosesImpor, setMemprosesImpor] = useState(false);
-  const [galatImpor, setGalatImpor] = useState("");
-  const [suksesImpor, setSuksesImpor] = useState("");
+  const [galatImpor, setGalatImporMentah] = useState("");
+  const [suksesImpor, setSuksesImporMentah] = useState("");
+  /* Hasil proses impor Excel juga tampil sebagai popup hasil. */
+  function setGalatImpor(teks: string) {
+    setGalatImporMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Impor Jadwal Gagal", pesan: teks });
+    }
+  }
+  function setSuksesImpor(teks: string) {
+    setSuksesImporMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: true, judul: "Impor Jadwal Berhasil", pesan: teks });
+    }
+  }
   const [hasilImpor, setHasilImpor] = useState<HasilBarisImpor[] | null>(null);
   const [pilihanImpor, setPilihanImpor] = useState<Set<number>>(new Set());
 

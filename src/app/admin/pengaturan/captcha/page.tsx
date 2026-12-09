@@ -5,6 +5,7 @@ import "../../admin.css";
 import "../../lain.css";
 import AdminNav from "../../../../components/AdminNav";
 import { KepalaSubPengaturan } from "../bagian";
+import { mintaPopupHasil } from "../../../../lib/popup-hasil";
 import {
   ambilKonfigCaptchaAdmin,
   simpanKonfigCaptchaAdmin,
@@ -136,10 +137,22 @@ function KartuCaptcha() {
       setSiteKey(k.siteKey);
       setSecretInput("");
       tandaiTersimpan(setTanda);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Pengaturan CAPTCHA Tersimpan",
+        pesan: k.aktif
+          ? "CAPTCHA Turnstile aktif dengan konfigurasi baru."
+          : "Konfigurasi CAPTCHA tersimpan (saklar aktif dalam keadaan mati).",
+      });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Gagal menyimpan pengaturan CAPTCHA."
-      );
+      const pesan =
+        e instanceof Error ? e.message : "Gagal menyimpan pengaturan CAPTCHA.";
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pengaturan CAPTCHA Gagal Disimpan",
+        pesan,
+      });
     } finally {
       setMenyimpan(false);
     }

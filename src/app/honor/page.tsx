@@ -47,6 +47,7 @@ import {
   slugDariNama,
 } from "../../lib/jabatan";
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
+import { mintaPopupHasil } from "../../lib/popup-hasil";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
 
@@ -850,6 +851,11 @@ export default function HonorPage() {
       const data = bangunDataSlip();
       const { unduhSlipPdf } = await import("../../lib/slip-pdf");
       await unduhSlipPdf(data);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Slip Gaji Terunduh",
+        pesan: `Slip gaji ${data.namaGuru} periode ${data.periodeLabel ?? data.periodeBerkas} berhasil dibuat dan diunduh.`,
+      });
     } catch (e) {
       // Kegagalan TIDAK boleh senyap: tampilkan sebab singkatnya di
       // halaman (dulu handler ini hanya try/finally — error apa pun
@@ -859,6 +865,11 @@ export default function HonorPage() {
           ? e.message
           : "Terjadi kesalahan tak terduga.";
       setErrorUnduh(`Slip PDF gagal dibuat — ${sebab} Coba lagi.`);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Slip Gaji Gagal Dibuat",
+        pesan: sebab,
+      });
     } finally {
       setMengunduh(false);
     }

@@ -15,6 +15,7 @@ import {
   type EntriJadwalGuru,
 } from "../../lib/jadwal-guru";
 import { AKUN_DUMMY } from "../../lib/dummy";
+import { dataSudahDikosongkan } from "../../lib/data-dikosongkan";
 import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
@@ -229,7 +230,15 @@ export default function JadwalPage() {
 
   useEffect(() => {
     const dariAdmin = bacaDaftarJadwal();
-    setDaftar(dariAdmin.length > 0 ? dariAdmin : [entriJadwalBenih()]);
+    // Penanda dikosongkan (Reset Total): tanpa berkas dari admin,
+    // daftar memang kosong — entri benih contoh tidak ditampilkan.
+    setDaftar(
+      dariAdmin.length > 0
+        ? dariAdmin
+        : dataSudahDikosongkan()
+          ? []
+          : [entriJadwalBenih()],
+    );
     const slugSaya = slugGuru(AKUN_DUMMY.nama);
     setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));
   }, []);

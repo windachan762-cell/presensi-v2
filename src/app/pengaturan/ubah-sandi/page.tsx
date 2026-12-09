@@ -8,6 +8,7 @@ import {
 } from "../../../components/PengaturanBersama";
 import { AKUN_DUMMY } from "../../../lib/dummy";
 import { KUNCI_PENGAJUAN_SANDI } from "../../../lib/pengaturan";
+import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 function ShieldCheckIcon() {
   return (
@@ -111,16 +112,24 @@ export default function UbahSandiPage() {
   }, [sandiBaru]);
 
   const ajukan = () => {
+    const gagal = (pesan: string) => {
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pengajuan Ubah Sandi Gagal",
+        pesan,
+      });
+    };
     if (sandiLama !== AKUN_DUMMY.kataSandi) {
-      setError("Kata sandi saat ini salah.");
+      gagal("Kata sandi saat ini salah.");
       return;
     }
     if (!syaratPanjang || !syaratKombinasi) {
-      setError("Kata sandi baru belum memenuhi syarat.");
+      gagal("Kata sandi baru belum memenuhi syarat (minimal 8 karakter, kombinasi huruf dan angka).");
       return;
     }
     if (konfirmasi !== sandiBaru) {
-      setError("Konfirmasi kata sandi baru tidak sama.");
+      gagal("Konfirmasi kata sandi baru tidak sama.");
       return;
     }
     setError("");
@@ -133,6 +142,11 @@ export default function UbahSandiPage() {
       /* abaikan */
     }
     setTerkirim(true);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Pengajuan Terkirim",
+      pesan: "Pengajuan ubah kata sandi terkirim — menunggu persetujuan Admin Sekolah.",
+    });
   };
 
   return (

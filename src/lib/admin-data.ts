@@ -1,6 +1,8 @@
 // Data & helper Modul Data Guru & Mapel Admin Presensi V2
 // (tahap frontend: data contoh dari desain + localStorage perangkat).
 
+import { dataSudahDikosongkan } from "./data-dikosongkan";
+
 export type Jenjang = "SMP" | "SMA" | "SMP/SMA";
 export type WarnaAvatar = "mint" | "peach" | "pink";
 export type PeranAkun = "guru" | "admin" | "pemilik";
@@ -212,13 +214,17 @@ function normalisasiGuru(g: GuruAdmin): GuruAdmin {
   };
 }
 
-/** Gabungkan guru bawaan + tambahan, terapkan edit, buang yang terhapus. */
+/** Gabungkan guru bawaan + tambahan, terapkan edit, buang yang terhapus.
+    Sesudah Reset Total (penanda dikosongkan aktif), dataset contoh
+    GURU_AWAL TIDAK lagi menjadi alas — daftar hanya berisi guru yang
+    benar-benar ditambahkan admin. */
 export function gabungGuru(
   tambahan: GuruAdmin[],
   edit: Record<string, GuruAdmin>,
   terhapus: string[] = [],
 ): GuruAdmin[] {
-  return [...GURU_AWAL, ...tambahan]
+  const alas = dataSudahDikosongkan() ? [] : GURU_AWAL;
+  return [...alas, ...tambahan]
     .filter((g) => !terhapus.includes(g.id))
     .map((g) => normalisasiGuru(edit[g.id] ?? g));
 }
@@ -262,7 +268,8 @@ function penugasanAwal(): PetaMapelGuru {
 export function bacaMapelGuru(): PetaMapelGuru {
   const data = bacaJSON<PetaMapelGuru>(KUNCI_MAPEL_GURU);
   if (data && typeof data === "object") return data;
-  return penugasanAwal();
+  // Penanda dikosongkan: penugasan contoh tidak dibangun lagi.
+  return dataSudahDikosongkan() ? {} : penugasanAwal();
 }
 
 export function simpanMapelGuru(peta: PetaMapelGuru) {
@@ -293,7 +300,8 @@ export function penugasanDari(
 export function bacaResetTersisa(): string[] {
   const data = bacaJSON<string[]>(KUNCI_RESET_SANDI);
   if (Array.isArray(data)) return data;
-  return RESET_AWAL.map((r) => r.id);
+  // Penanda dikosongkan: permintaan reset contoh tidak tampil lagi.
+  return dataSudahDikosongkan() ? [] : RESET_AWAL.map((r) => r.id);
 }
 
 export function simpanResetTersisa(ids: string[]) {
@@ -342,7 +350,8 @@ function katalogAwal(): KatalogMapel {
 export function bacaKatalogMapel(): KatalogMapel {
   const data = bacaJSON<KatalogMapel>(KUNCI_MAPEL);
   if (data && Array.isArray(data.smp) && Array.isArray(data.sma)) return data;
-  return katalogAwal();
+  // Penanda dikosongkan: katalog contoh tidak dibangun lagi.
+  return dataSudahDikosongkan() ? { smp: [], sma: [] } : katalogAwal();
 }
 
 export function simpanKatalogMapel(katalog: KatalogMapel) {

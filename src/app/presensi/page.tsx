@@ -28,6 +28,7 @@ import {
   type PengajuanIzin,
 } from "../../lib/izin";
 import { kirimNotif } from "../../lib/notifikasi";
+import { mintaPopupHasil } from "../../lib/popup-hasil";
 import {
   bacaSesi,
   buatIdSesi,
@@ -450,7 +451,18 @@ export default function PresensiPage() {
   );
   const [foto, setFoto] = useState<HasilFotoBukti | null>(null);
   const [memprosesFoto, setMemprosesFoto] = useState(false);
-  const [galat, setGalat] = useState("");
+  const [galat, setGalatMentah] = useState("");
+  /* Setiap galat proses (foto gagal diproses, kirim presensi
+     ditolak pengaman) juga tampil sebagai popup hasil beserta
+     penyebabnya — permintaan user: setiap proses ada popup
+     berhasil/gagal + penyebab. Membersihkan galat ("") tidak
+     memunculkan popup. */
+  function setGalat(teks: string) {
+    setGalatMentah(teks);
+    if (teks) {
+      mintaPopupHasil({ sukses: false, judul: "Proses Gagal", pesan: teks });
+    }
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   /* Titik lokasi realtime terbaru dari KartuLokasi; null bila izin
      ditolak / perangkat tidak mendukung (presensi tetap terkirim). */
@@ -753,6 +765,11 @@ export default function PresensiPage() {
       `Presensi masuk — ${AKUN_DUMMY.nama}`,
       `${entriTerpilih.mapel} · Kelas ${entriTerpilih.kelas} · ${entriTerpilih.jamMulai}–${jamSelesaiRencana} WIB (${entriTerpilih.jp} JP)`
     );
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Presensi Terkirim",
+      pesan: `${entriTerpilih.mapel} · Kelas ${entriTerpilih.kelas} · ${entriTerpilih.jamMulai}–${jamSelesaiRencana} WIB (${entriTerpilih.jp} JP). Sesi mengajar dimulai dan menunggu verifikasi Admin Sekolah.`,
+    });
     router.push("/beranda");
   }
 

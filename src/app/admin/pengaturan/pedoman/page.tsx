@@ -6,6 +6,7 @@ import "../../lain.css";
 import AdminNav from "../../../../components/AdminNav";
 import PdfViewer from "../../../../components/PdfViewer";
 import { KepalaSubPengaturan } from "../bagian";
+import { mintaPopupHasil } from "../../../../lib/popup-hasil";
 import { formatTanggalWaktu, formatUkuran } from "../../../../lib/admin-lain";
 import { kirimNotif } from "../../../../lib/notifikasi";
 import {
@@ -87,8 +88,30 @@ function KartuPedoman({ peran }: { peran: PeranPedoman }) {
   const berkasRef = useRef<HTMLInputElement>(null);
   const [meta, setMeta] = useState<MetaPedoman | null | undefined>(undefined);
   const [galatMuat, setGalatMuat] = useState("");
-  const [error, setError] = useState("");
-  const [sukses, setSukses] = useState("");
+  const [error, setErrorMentah] = useState("");
+  const [sukses, setSuksesMentah] = useState("");
+  /* Hasil proses pedoman (unggah/ganti/hapus/gagal) juga tampil
+     sebagai popup hasil beserta penyebabnya (permintaan user). */
+  function setError(teks: string) {
+    setErrorMentah(teks);
+    if (teks) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: `Pedoman ${LABEL_PERAN[peran]} Gagal Diproses`,
+        pesan: teks,
+      });
+    }
+  }
+  function setSukses(teks: string) {
+    setSuksesMentah(teks);
+    if (teks) {
+      mintaPopupHasil({
+        sukses: true,
+        judul: `Pedoman ${LABEL_PERAN[peran]} Berhasil`,
+        pesan: teks,
+      });
+    }
+  }
   const [mengunggah, setMengunggah] = useState(false);
   const [kemajuan, setKemajuan] = useState(0);
   const [memuatLihat, setMemuatLihat] = useState(false);

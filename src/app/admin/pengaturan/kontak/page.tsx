@@ -5,6 +5,7 @@ import "../../admin.css";
 import "../../lain.css";
 import AdminNav from "../../../../components/AdminNav";
 import { KepalaSubPengaturan } from "../bagian";
+import { mintaPopupHasil } from "../../../../lib/popup-hasil";
 import {
   ambilKontakBantuanPublik,
   bacaKontakBantuanCermin,
@@ -52,6 +53,11 @@ function KartuKontakBantuan() {
     const hasil = validasiKontakBantuan(draf);
     if (!hasil.ok) {
       setError(hasil.pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Kontak Bantuan Gagal Disimpan",
+        pesan: hasil.pesan,
+      });
       return;
     }
     setMenyimpan(true);
@@ -61,10 +67,22 @@ function KartuKontakBantuan() {
       setTersimpan(nomor);
       setDraf(nomor);
       tandaiTersimpan(setTanda);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Kontak Bantuan Tersimpan",
+        pesan: nomor
+          ? `Nomor WhatsApp bantuan kini ${nomor}.`
+          : "Nomor WhatsApp bantuan dikosongkan — tombol bantuan di halaman guru disembunyikan.",
+      });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Gagal menyimpan kontak bantuan."
-      );
+      const pesan =
+        e instanceof Error ? e.message : "Gagal menyimpan kontak bantuan.";
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Kontak Bantuan Gagal Disimpan",
+        pesan,
+      });
     } finally {
       setMenyimpan(false);
     }

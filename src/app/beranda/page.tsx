@@ -30,6 +30,7 @@ import NotifBell from "../../components/NotifBell";
 import ModeSwitch from "../../components/ModeSwitch";
 import AvatarAkun from "../../components/AvatarAkun";
 import { useProfilAkun } from "../../lib/profil-akun";
+import { mintaPopupHasil } from "../../lib/popup-hasil";
 import "./beranda-sesi.css";
 
 function CapIcon({ size = 30 }: { size?: number }) {
@@ -357,15 +358,24 @@ export default function BerandaPage() {
     if (!sesi || !sheet) return;
     const tidakSelesai = sheet === "tidak-selesai";
     if (tidakSelesai && !alasan.trim()) {
-      setGalatAlasan("Alasan wajib diisi untuk menandai sesi Tidak Selesai.");
+      const pesan = "Alasan wajib diisi untuk menandai sesi Tidak Selesai.";
+      setGalatAlasan(pesan);
+      mintaPopupHasil({ sukses: false, judul: "Sesi Gagal Diselesaikan", pesan });
       return;
     }
-    selesaikanSesi(sesi.id, {
+    const hasil = selesaikanSesi(sesi.id, {
       tidakSelesai,
       alasan: alasan.trim() || undefined,
     });
     tutupSheet();
     muat();
+    mintaPopupHasil({
+      sukses: true,
+      judul: tidakSelesai ? "Sesi Ditandai Tidak Selesai" : "Sesi Selesai",
+      pesan: hasil?.hasilBeku
+        ? `${sesi.mapel} · JP dibayar ${hasil.hasilBeku.jpDibayar} dari ${sesi.jpRencana} JP. Menunggu verifikasi Admin Sekolah.`
+        : `${sesi.mapel} telah diselesaikan. Menunggu verifikasi Admin Sekolah.`,
+    });
   }
 
   const pratinjau: HasilJpEfektif | null =

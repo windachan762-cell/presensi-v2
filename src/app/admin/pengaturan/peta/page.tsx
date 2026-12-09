@@ -5,6 +5,7 @@ import "../../admin.css";
 import "../../lain.css";
 import AdminNav from "../../../../components/AdminNav";
 import { KepalaSubPengaturan } from "../bagian";
+import { mintaPopupHasil } from "../../../../lib/popup-hasil";
 import {
   ambilSumberPetaPublik,
   bacaSumberPetaCermin,
@@ -74,10 +75,20 @@ function KartuSumberPeta() {
       setTersimpan(hasil);
       setDraf(hasil);
       tandaiTersimpan(setTanda);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Sumber Peta Tersimpan",
+        pesan: `Kartu lokasi kini memakai ${hasil === "osm" ? "OpenStreetMap" : "Google Maps"}.`,
+      });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Gagal menyimpan sumber peta."
-      );
+      const pesan =
+        e instanceof Error ? e.message : "Gagal menyimpan sumber peta.";
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Sumber Peta Gagal Disimpan",
+        pesan,
+      });
     } finally {
       setMenyimpan(false);
     }

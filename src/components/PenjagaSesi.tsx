@@ -13,6 +13,7 @@ import {
   type SesiLogin,
 } from "../lib/sesi-login";
 import { periksaSelesaiOtomatis } from "../lib/sesi";
+import { ambilPenandaDikosongkan } from "../lib/data-dikosongkan";
 
 /**
  * Penjaga sesi satu perangkat (dipasang di layout akar).
@@ -48,6 +49,25 @@ export default function PenjagaSesi() {
     return () => {
       window.clearInterval(id);
       window.removeEventListener("focus", jalankan);
+    };
+  }, []);
+
+  /* Penanda "data sudah dikosongkan" (Reset Total): samakan cermin
+     perangkat dengan server saat aplikasi dimuat & jendela kembali
+     fokus, agar perangkat LAIN yang membuka aplikasi sesudah admin
+     me-reset juga berhenti menampilkan data bawaan/contoh. */
+  useEffect(() => {
+    let batal = false;
+    const samakan = () => {
+      void ambilPenandaDikosongkan().then(() => {
+        if (batal) return;
+      });
+    };
+    samakan();
+    window.addEventListener("focus", samakan);
+    return () => {
+      batal = true;
+      window.removeEventListener("focus", samakan);
     };
   }, []);
   // Potret sesi milik tab ini, ditangkap sekali saat pertama terlihat.

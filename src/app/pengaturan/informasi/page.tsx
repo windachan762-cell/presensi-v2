@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import { bacaKontak } from "../../../lib/pengaturan";
+import { mintaPopupHasil, pesanGalat } from "../../../lib/popup-hasil";
 import {
   simpanFotoProfil,
   useProfilAkun,
@@ -197,8 +198,18 @@ export default function InformasiPage() {
       simpanFotoProfil(hasil);
       setFoto(hasil);
       setFotoBaru(true);
-    } catch {
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Foto Profil Diperbarui",
+        pesan: "Foto profil baru telah tersimpan dan tampil di semua halaman akun.",
+      });
+    } catch (err) {
       setFotoBaru(false);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Foto Profil Gagal Diperbarui",
+        pesan: pesanGalat(err, "Berkas yang dipilih bukan gambar yang dapat diproses."),
+      });
     }
   };
 
@@ -354,7 +365,14 @@ export default function InformasiPage() {
         <button
           type="button"
           className="s-btn-brown"
-          onClick={() => setPengajuanTerkirim(true)}
+          onClick={() => {
+            setPengajuanTerkirim(true);
+            mintaPopupHasil({
+              sukses: true,
+              judul: "Pengajuan Terkirim",
+              pesan: "Pengajuan perubahan data terkirim — menunggu tinjauan Admin Sekolah.",
+            });
+          }}
         >
           <SendIcon />
           Ajukan Perubahan Data
