@@ -8,7 +8,7 @@ import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 function InfoIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8.8" />
       <path d="M12 11v5" strokeWidth="2.1" />
       <path d="M12 7.6h.01" strokeWidth="2.6" />
@@ -18,7 +18,7 @@ function InfoIcon() {
 
 function PhoneIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 4h4l1.5 4.5L8 10.5a12 12 0 0 0 5.5 5.5l2-2.5L20 15v4a2 2 0 0 1-2.2 2A18.5 18.5 0 0 1 3 6.2 2 2 0 0 1 5 4Z" />
     </svg>
   );
@@ -26,7 +26,7 @@ function PhoneIcon() {
 
 function PinIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 21.5s-6.8-5.6-6.8-10.4a6.8 6.8 0 0 1 13.6 0c0 4.8-6.8 10.4-6.8 10.4Z" />
       <circle cx="12" cy="10.8" r="2.4" />
     </svg>

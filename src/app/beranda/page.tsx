@@ -437,8 +437,8 @@ export default function BerandaPage() {
         <section className="b-greet-card">
           <div className="b-greet-top">
             <AvatarAkun
-              foto={profil.foto}
-              inisial={profil.inisial}
+              foto={profil.siap ? profil.foto : null}
+              inisial={profil.siap ? profil.inisial : "…"}
               nama={profil.nama}
               kelasImg="b-greet-avatar-img"
               kelasInisial="b-greet-avatar"
@@ -446,7 +446,9 @@ export default function BerandaPage() {
             <div className="b-greet-text">
               <p className="b-date">{tanggalLabel || " "}</p>
               <h1 className="b-greeting">
-                Assalamu&apos;alaikum, {profil.nama}
+                {profil.siap
+                  ? `Assalamu'alaikum, ${profil.nama}`
+                  : "Assalamu'alaikum…"}
               </h1>
               {labelPenugasan(profil) && (
                 <span className="b-pill">{labelPenugasan(profil)}</span>
@@ -548,8 +550,10 @@ export default function BerandaPage() {
               <ClockIcon />
               <span>Total Mengajar</span>
             </div>
-            <p className="b-stat-big">{ringkasan.jp} JP</p>
-            <p className="b-stat-small">{ringkasan.sesi} sesi tercatat</p>
+            <p className="b-stat-big">{siap ? `${ringkasan.jp} JP` : "—"}</p>
+            <p className="b-stat-small">
+              {siap ? `${ringkasan.sesi} sesi tercatat` : "Memuat…"}
+            </p>
           </section>
           <section className="b-stat-card">
             <div className="b-stat-head">
@@ -560,7 +564,9 @@ export default function BerandaPage() {
                 Terverifikasi
               </span>
             </div>
-            <p className="b-stat-big b-stat-money">{formatRp(ringkasan.honor)}</p>
+            <p className="b-stat-big b-stat-money">
+              {siap ? formatRp(ringkasan.honor) : "—"}
+            </p>
           </section>
         </div>
 

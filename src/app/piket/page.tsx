@@ -57,7 +57,7 @@ import {
 
 function ArrowLeftIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -74,7 +74,7 @@ function ArrowLeftIcon() {
 
 function InfoIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -92,7 +92,7 @@ function InfoIcon() {
 
 function BulbIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -110,7 +110,7 @@ function BulbIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -128,7 +128,7 @@ function CalendarIcon() {
 
 function ChevronDownIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -144,7 +144,7 @@ function ChevronDownIcon() {
 
 function LockIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -161,7 +161,7 @@ function LockIcon() {
 
 function CheckIcon() {
   return (
-    <svg
+    <svg width={16} height={16}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -177,7 +177,7 @@ function CheckIcon() {
 
 function SendIcon() {
   return (
-    <svg
+    <svg width={23} height={23}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -194,7 +194,7 @@ function SendIcon() {
 
 function MengajarIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       className="p-switch-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -215,7 +215,7 @@ function MengajarIcon() {
 
 function IdCardIcon({ className = "p-switch-icon" }: { className?: string }) {
   return (
-    <svg
+    <svg width={22} height={22}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -721,7 +721,7 @@ export default function PiketPage() {
                 aria-label="Tutup penjelasan piket"
                 onClick={() => setInfoTerbuka(false)}
               >
-                <svg
+                <svg width={22} height={22}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"

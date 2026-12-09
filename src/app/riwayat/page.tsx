@@ -34,7 +34,7 @@ function CapIcon() {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -52,7 +52,7 @@ function BellIcon() {
 
 function ChevronLeftIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -68,7 +68,7 @@ function ChevronLeftIcon() {
 
 function ChevronRightIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -84,7 +84,7 @@ function ChevronRightIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -103,7 +103,7 @@ function CalendarIcon() {
 
 function CalendarCheckIcon() {
   return (
-    <svg
+    <svg width={29} height={29}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -122,7 +122,7 @@ function CalendarCheckIcon() {
 
 function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
   return (
-    <svg
+    <svg width={26} height={26}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -141,7 +141,7 @@ function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
 
 function BookIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -158,7 +158,7 @@ function BookIcon() {
 
 function IdCardIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -177,7 +177,7 @@ function IdCardIcon() {
 
 function CheckCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -194,7 +194,7 @@ function CheckCircleIcon() {
 
 function ClockSmallIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -211,7 +211,7 @@ function ClockSmallIcon() {
 
 function XCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -228,7 +228,7 @@ function XCircleIcon() {
 
 function InfoIcon() {
   return (
-    <svg
+    <svg width={21} height={21}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -246,7 +246,7 @@ function InfoIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -265,7 +265,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -283,7 +283,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -301,7 +301,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"

@@ -23,7 +23,7 @@ import {
 
 function ShieldCheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3.2 5 5.8v5.4c0 4.5 3 7.6 7 9.3 4-1.7 7-4.8 7-9.3V5.8L12 3.2Z" />
       <path d="m9.2 11.8 2 2 3.6-3.8" />
     </svg>
@@ -32,7 +32,7 @@ function ShieldCheckIcon() {
 
 function PhoneLockIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="6.5" y="2.8" width="11" height="18.4" rx="2" />
       <rect x="9.6" y="10" width="4.8" height="4.2" rx="1" />
       <path d="M10.8 10V8.6a1.2 1.2 0 0 1 2.4 0V10" />
@@ -44,7 +44,7 @@ function PhoneLockIcon() {
 
 function KeyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="8" cy="14.5" r="4.5" />
       <path d="m11.2 11.3 8.3-8.3" />
       <path d="M16.5 6.5l3 3M13.8 9.2l2.4 2.4" />
@@ -54,7 +54,7 @@ function KeyIcon() {
 
 function PasswordIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8.8" />
       <path d="M14.8 9.2a3.4 3.4 0 1 0 .8 3.2" />
       <path d="M12 12.6v2.4" strokeWidth="2.1" />
@@ -65,7 +65,7 @@ function PasswordIcon() {
 
 function ChevronIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m9 5 7 7-7 7" />
     </svg>
   );
@@ -73,7 +73,7 @@ function ChevronIcon() {
 
 function InfoIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8.8" />
       <path d="M12 11v5" strokeWidth="2.1" />
       <path d="M12 7.6h.01" strokeWidth="2.6" />

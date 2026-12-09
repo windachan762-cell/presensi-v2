@@ -11,7 +11,7 @@ import {
 
 function MasukIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8" />
       <path d="M3.5 12h11" />
       <path d="m11 6.5 5.5 5.5L11 17.5" />
@@ -21,7 +21,7 @@ function MasukIcon() {
 
 function KeluarIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M14 4h-8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8" />
       <path d="M20.5 12h-11" />
       <path d="m13 6.5-5.5 5.5L13 17.5" />
@@ -31,7 +31,7 @@ function KeluarIcon() {
 
 function PerangkatLainIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="6.5" y="2.8" width="11" height="18.4" rx="2" />
       <path d="M10.5 18.6h3" />
       <path d="M12 7v4" strokeWidth="2.1" />

@@ -9,7 +9,7 @@ import FotoBukti from "./FotoBukti";
 
 function ArrowLeftIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -26,7 +26,7 @@ function ArrowLeftIcon() {
 
 function CheckCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -43,7 +43,7 @@ function CheckCircleIcon() {
 
 function XCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -60,7 +60,7 @@ function XCircleIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -78,7 +78,7 @@ function CalendarIcon() {
 
 function ShieldIcon() {
   return (
-    <svg
+    <svg width={23} height={23}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -95,7 +95,7 @@ function ShieldIcon() {
 
 function ClockIcon() {
   return (
-    <svg
+    <svg width={23} height={23}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -112,7 +112,7 @@ function ClockIcon() {
 
 function NoteIcon() {
   return (
-    <svg
+    <svg width={23} height={23}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

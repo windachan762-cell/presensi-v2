@@ -57,7 +57,7 @@ import "./presensi-sesi.css";
 
 function CapOutlineIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="j-cap-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -76,7 +76,7 @@ function CapOutlineIcon() {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -94,7 +94,7 @@ function BellIcon() {
 
 function MengajarIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       className="p-switch-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -115,7 +115,7 @@ function MengajarIcon() {
 
 function IdCardIcon({ className = "p-switch-icon" }: { className?: string }) {
   return (
-    <svg
+    <svg width={22} height={22}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -135,7 +135,7 @@ function IdCardIcon({ className = "p-switch-icon" }: { className?: string }) {
 
 function CameraIcon() {
   return (
-    <svg
+    <svg width={28} height={28}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -152,7 +152,7 @@ function CameraIcon() {
 
 function LockIcon() {
   return (
-    <svg
+    <svg width={16} height={16}
       className="ps-lock-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -170,7 +170,7 @@ function LockIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={18} height={18}
       className="ps-cal-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -188,7 +188,7 @@ function CalendarIcon() {
 
 function ChevronIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       className="ps-chevron-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -205,7 +205,7 @@ function ChevronIcon() {
 
 function CloseIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -221,7 +221,7 @@ function CloseIcon() {
 
 function CheckIcon() {
   return (
-    <svg
+    <svg width={16} height={16}
       className="ps-sesi-check"
       viewBox="0 0 24 24"
       fill="none"
@@ -238,7 +238,7 @@ function CheckIcon() {
 
 function PinIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       className="p-info-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -256,7 +256,7 @@ function PinIcon() {
 
 function ClockIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       className="p-info-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -274,7 +274,7 @@ function ClockIcon() {
 
 function SendIcon() {
   return (
-    <svg
+    <svg width={23} height={23}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -291,7 +291,7 @@ function SendIcon() {
 
 function ChecklistIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -310,7 +310,7 @@ function ChecklistIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -329,7 +329,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -347,7 +347,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -365,7 +365,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
