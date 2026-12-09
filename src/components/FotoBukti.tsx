@@ -102,17 +102,31 @@ export interface FotoBuktiProps {
   photoSrc: string;
   photoAlt: string;
   photoDate: string;
+  /** Id foto bukti di server (Turso). Bila terisi, foto dimuat dari
+   *  /api/foto/bukti/<id>; bila server menjawab 404 berarti foto
+   *  sudah otomatis terhapus setelah 60 hari → placeholder khusus. */
+  fotoId?: string;
 }
 
-export default function FotoBukti({ photoSrc, photoAlt, photoDate }: FotoBuktiProps) {
+export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: FotoBuktiProps) {
   const [open, setOpen] = useState(false);
   /* Foto gagal dimuat (berkas rusak/hilang): tampilkan placeholder,
      jangan kotak kosong / ikon gambar rusak bawaan peramban. */
   const [gagalMuat, setGagalMuat] = useState(false);
+  /* Foto server tidak ditemukan lagi = sudah terhapus (>60 hari). */
+  const [terhapus, setTerhapus] = useState(false);
+
+  const srcEfektif = fotoId ? `/api/foto/bukti/${encodeURIComponent(fotoId)}` : photoSrc;
 
   useEffect(() => {
     setGagalMuat(false);
-  }, [photoSrc]);
+    setTerhapus(false);
+  }, [srcEfektif]);
+
+  const tanganiGalat = () => {
+    if (fotoId) setTerhapus(true);
+    else setGagalMuat(true);
+  };
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
 
@@ -269,7 +283,12 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate }: FotoBuktiPr
 
   return (
     <>
-      {gagalMuat ? (
+      {terhapus ? (
+        <div className="d-photo-wrap d-photo-gagal" role="img" aria-label="Foto bukti sudah dihapus">
+          <CameraSmallIcon />
+          <span>Foto bukti sudah dihapus (lebih dari 60 hari)</span>
+        </div>
+      ) : gagalMuat ? (
         <div className="d-photo-wrap d-photo-gagal" role="img" aria-label="Foto tidak dapat dimuat">
           <CameraSmallIcon />
           <span>Foto tidak dapat dimuat</span>
@@ -291,9 +310,9 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate }: FotoBuktiPr
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           className="d-photo"
-          src={photoSrc}
+          src={srcEfektif}
           alt={photoAlt}
-          onError={() => setGagalMuat(true)}
+          onError={tanganiGalat}
         />
         <span className="d-photo-zoom-hint" aria-hidden="true">
           <ZoomInIcon />
@@ -336,7 +355,12 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate }: FotoBuktiPr
               style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})` }}
               onClick={(e) => e.stopPropagation()}
             >
-              {gagalMuat ? (
+              {terhapus ? (
+                <div className="fv-gagal" role="img" aria-label="Foto bukti sudah dihapus">
+                  <CameraSmallIcon />
+                  <span>Foto bukti sudah dihapus (lebih dari 60 hari)</span>
+                </div>
+              ) : gagalMuat ? (
                 <div className="fv-gagal" role="img" aria-label="Foto tidak dapat dimuat">
                   <CameraSmallIcon />
                   <span>Foto tidak dapat dimuat</span>
@@ -345,10 +369,10 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate }: FotoBuktiPr
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   className="fv-img"
-                  src={photoSrc}
+                  src={srcEfektif}
                   alt={photoAlt}
                   draggable={false}
-                  onError={() => setGagalMuat(true)}
+                  onError={tanganiGalat}
                 />
               )}
             </div>

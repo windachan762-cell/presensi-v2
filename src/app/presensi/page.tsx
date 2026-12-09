@@ -37,10 +37,12 @@ import {
   sesiBerlangsung,
   sisaWaktuTeks,
   tambahSesi,
+  ubahSesi,
   type HasilFotoBukti,
   type LokasiPresensi,
   type SesiPresensi,
 } from "../../lib/sesi";
+import { unggahFotoBukti } from "../../lib/foto-klien";
 import KartuLokasi from "../../components/KartuLokasi";
 import NotifBell from "../../components/NotifBell";
 import "./presensi-sesi.css";
@@ -717,7 +719,7 @@ export default function PresensiPage() {
       return;
     }
     const sekarangIso = new Date().toISOString();
-    tambahSesi({
+    const sesiBaru = tambahSesi({
       id: buatIdSesi(tanggal),
       guruNama: AKUN_DUMMY.nama,
       jenis: "mengajar",
@@ -737,6 +739,12 @@ export default function PresensiPage() {
       menitPerJp,
       dibuatPada: sekarangIso,
       diajukanPada: sekarangIso,
+    });
+    /* Unggah foto bukti ke server (Turso) di latar belakang: berhasil →
+       fotoId tercatat pada sesi; gagal → presensi tetap sah dan foto
+       lokal (fotoDataUrl) tetap menjadi cadangan tampilan. */
+    void unggahFotoBukti(sesiBaru.id, foto.dataUrl).then((fotoId) => {
+      if (fotoId) ubahSesi(sesiBaru.id, { fotoId });
     });
     kirimNotif(
       { tipe: "peran", peran: "admin" },

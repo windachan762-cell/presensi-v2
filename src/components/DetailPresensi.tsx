@@ -150,6 +150,8 @@ export interface DetailPresensiProps {
   photoSrc: string;
   photoAlt: string;
   photoDate: string;
+  /** Id foto bukti di server (Turso) — diteruskan ke FotoBukti. */
+  fotoId?: string;
   afterHero?: ReactNode;
   children?: ReactNode;
 }
@@ -171,6 +173,7 @@ export default function DetailPresensi({
   photoSrc,
   photoAlt,
   photoDate,
+  fotoId,
   afterHero,
   children,
 }: DetailPresensiProps) {
@@ -236,7 +239,7 @@ export default function DetailPresensi({
         </section>
 
         <h2 className="d-section-title">{photoTitle}</h2>
-        <FotoBukti photoSrc={photoSrc} photoAlt={photoAlt} photoDate={photoDate} />
+        <FotoBukti photoSrc={photoSrc} photoAlt={photoAlt} photoDate={photoDate} fotoId={fotoId} />
 
         {children}
       </div>

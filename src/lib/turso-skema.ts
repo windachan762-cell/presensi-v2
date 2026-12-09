@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "1";
+export const VERSI_SKEMA = "2";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -96,7 +96,30 @@ export const SKEMA_DDL: string[] = [
     nilai TEXT NOT NULL DEFAULT '',
     diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
-];
+  /* Foto bukti presensi/piket: data base64 foto terkompresi (tanpa
+     awalan data URL). Baris tabel ini OTOMATIS DIHAPUS setelah 60 hari
+     oleh cron /api/cron/hapus-foto-bukti — lihat lib/foto-retensi.ts. */
+  `CREATE TABLE IF NOT EXISTS foto_bukti (
+    id TEXT PRIMARY KEY,
+    sesi_id TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT 'image/jpeg',
+    ukuran INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_foto_bukti_dibuat ON foto_bukti (dibuat_pada)`,
+  `CREATE INDEX IF NOT EXISTS idx_foto_bukti_sesi ON foto_bukti (sesi_id)`,
+  /* Foto profil guru & admin: TIDAK PERNAH dihapus otomatis — tidak
+     ada kolom kedaluwarsa dan logika pembersihan tidak menyentuh
+     tabel ini. Baris hanya berubah bila pemiliknya mengganti foto. */
+  `CREATE TABLE IF NOT EXISTS foto_profil (
+    email TEXT PRIMARY KEY,
+    data TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT 'image/jpeg',
+    diperbarui_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+];/** Daftar versi skema yang dikenal route Pulihkan DB. */
+export const VERSI_SKEMA_DIKENAL = ["1", "2"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql). */
 export const TABEL_V2 = [
@@ -110,4 +133,6 @@ export const TABEL_V2 = [
   "libur",
   "notifikasi",
   "pengaturan",
+  "foto_bukti",
+  "foto_profil",
 ];

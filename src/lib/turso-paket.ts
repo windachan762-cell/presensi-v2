@@ -49,6 +49,15 @@ export interface StatusTurso {
   versiSkema?: string | null;
   tabel?: StatusTabel[];
   totalBaris?: number;
+  /** Agregat foto di database (jumlah & ukuran saja, tanpa isi foto). */
+  foto?: {
+    buktiJumlah: number;
+    buktiUkuranBytes: number;
+    /** ISO waktu foto bukti tertua yang masih tersimpan; null bila kosong. */
+    buktiTertua: string | null;
+    profilJumlah: number;
+    profilUkuranBytes: number;
+  };
   /** Platform API (usage baris baca/tulis & reset pasti) tidak dapat diakses token database. */
   platformApiTersedia: boolean;
   periode: {

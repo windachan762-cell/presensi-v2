@@ -4,7 +4,7 @@
    dikirim ke klien; route hanya mengembalikan agregat ringkas. */
 
 import { createClient, type Client } from "@libsql/client";
-import { SKEMA_DDL, VERSI_SKEMA } from "./turso-skema";
+import { SKEMA_DDL, TABEL_V2, VERSI_SKEMA } from "./turso-skema";
 import type { StatusTabel, StatusTurso } from "./turso-paket";
 
 export function tursoTerkonfigurasi(): boolean {
@@ -35,17 +35,14 @@ export function uraiUrlTurso(url: string): { nama: string; wilayah: string; host
   }
 }
 
-/** Pastikan skema awal ada (idempoten) — hanya menulis bila _meta belum ada. */
-export async function pastikanSkema(db: Client): Promise<void> {
-  const ada = await db.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name='_meta'"
-  );
-  if (ada.rows.length > 0) return;
+/** Jalankan DDL skema (idempoten) + catat versi skema di _meta.
+    CREATE ... IF NOT EXISTS tidak menyentuh tabel/data yang sudah ada. */
+export async function jalankanDDL(db: Client): Promise<void> {
   await db.batch(
     [
       ...SKEMA_DDL,
       {
-        sql: "INSERT OR IGNORE INTO _meta (kunci, nilai) VALUES ('versi_skema', ?)",
+        sql: "INSERT OR REPLACE INTO _meta (kunci, nilai) VALUES ('versi_skema', ?)",
         args: [VERSI_SKEMA],
       },
       {
@@ -56,6 +53,21 @@ export async function pastikanSkema(db: Client): Promise<void> {
     "write"
   );
 }
+
+/** Pastikan skema ada (idempoten): DDL dijalankan hanya bila ada
+    tabel aplikasi yang belum terbentuk — aman dipanggil berulang dan
+    tidak pernah mengubah data yang sudah ada. */
+export async function pastikanSkema(db: Client): Promise<void> {
+  const ada = await db.execute(
+    "SELECT name FROM sqlite_master WHERE type='table'"
+  );
+  const namaAda = new Set(ada.rows.map((r) => String(r.name)));
+  if (TABEL_V2.every((t) => namaAda.has(t))) return;
+  await jalankanDDL(db);
+}
+
+const SQL_DAFTAR_TABEL =
+  "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_libsql%' ESCAPE '\\' ORDER BY name";
 
 const NAMA_BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -75,7 +87,14 @@ function periodeBerjalan(): StatusTurso["periode"] {
   };
 }
 
-/** Pemeriksaan status lengkap: koneksi, ukuran, skema, jumlah baris per tabel. */
+/** Pemeriksaan status lengkap: koneksi, ukuran, skema, jumlah baris per tabel.
+    SELURUH isi respons dibaca LIVE dari database pada saat permintaan:
+    daftar tabel dari sqlite_master, versi skema dari baris _meta saat
+    itu juga — tidak ada daftar tabel/versi dari konstanta kode. Bila
+    katalog live belum menampilkan seluruh tabel aplikasi (keadaan
+    sebelum migrasi skema selesai terbaca), DDL idempoten dijalankan
+    sekali pada klien yang sama lalu katalog dibaca ulang, agar respons
+    tidak melaporkan keadaan lama sementara tabelnya nyata ada. */
 export async function ambilStatusTurso(): Promise<StatusTurso> {
   const diperiksaPada = new Date().toISOString();
   const periode = periodeBerjalan();
@@ -104,9 +123,13 @@ export async function ambilStatusTurso(): Promise<StatusTurso> {
     const pageSize = Number(ps.rows[0]?.[Object.keys(ps.rows[0])[0]] ?? 0);
     const ukuranBytes = pageCount * pageSize;
 
-    const daftar = await db.execute(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_libsql%' ESCAPE '\\' ORDER BY name"
-    );
+    let daftar = await db.execute(SQL_DAFTAR_TABEL);
+    if (!TABEL_V2.every((t) => daftar.rows.some((r) => String(r.name) === t))) {
+      // Katalog live belum lengkap terbaca — tegakkan skema sekali lagi
+      // pada klien yang sama, lalu baca ulang katalog & versi sesudahnya.
+      await jalankanDDL(db);
+      daftar = await db.execute(SQL_DAFTAR_TABEL);
+    }
     const tabel: StatusTabel[] = [];
     let totalBaris = 0;
     for (const r of daftar.rows) {
@@ -125,6 +148,29 @@ export async function ambilStatusTurso(): Promise<StatusTurso> {
       versiSkema = null;
     }
 
+    /* Agregat foto (jumlah & ukuran saja, tanpa isi foto): foto bukti
+       berumur >60 hari dihapus cron; foto profil tidak pernah dihapus. */
+    let foto: StatusTurso["foto"];
+    try {
+      const [fb, fp] = await Promise.all([
+        db.execute(
+          "SELECT COUNT(*) AS n, COALESCE(SUM(ukuran), 0) AS total, MIN(dibuat_pada) AS tertua FROM foto_bukti"
+        ),
+        db.execute(
+          "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data) * 3 / 4), 0) AS total FROM foto_profil"
+        ),
+      ]);
+      foto = {
+        buktiJumlah: Number(fb.rows[0]?.n ?? 0),
+        buktiUkuranBytes: Number(fb.rows[0]?.total ?? 0),
+        buktiTertua: fb.rows[0]?.tertua ? String(fb.rows[0].tertua) : null,
+        profilJumlah: Number(fp.rows[0]?.n ?? 0),
+        profilUkuranBytes: Number(fp.rows[0]?.total ?? 0),
+      };
+    } catch {
+      foto = undefined;
+    }
+
     return {
       terhubung: true,
       namaDatabase: nama,
@@ -135,6 +181,7 @@ export async function ambilStatusTurso(): Promise<StatusTurso> {
       versiSkema,
       tabel,
       totalBaris,
+      foto,
       platformApiTersedia: false,
       periode,
     };

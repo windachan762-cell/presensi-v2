@@ -24,6 +24,7 @@ import {
   bacaFotoProfil,
   bacaKontak,
 } from "./pengaturan";
+import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
 
 export const EVT_PROFIL_BERUBAH = "presensi-v2:profil-berubah";
 
@@ -70,8 +71,8 @@ export function siarkanProfilBerubah(): void {
   }
 }
 
-/** Simpan/hapus foto profil akun (satu-satunya penulis kunci foto). */
-export function simpanFotoProfil(dataUrl: string | null): boolean {
+/** Tulis foto profil HANYA ke penyimpanan lokal + siarkan perubahan. */
+function tulisFotoProfilLokal(dataUrl: string | null): boolean {
   if (typeof window === "undefined") return false;
   try {
     if (dataUrl) {
@@ -86,6 +87,39 @@ export function simpanFotoProfil(dataUrl: string | null): boolean {
   return true;
 }
 
+/** Simpan/hapus foto profil akun (satu-satunya penulis kunci foto).
+    Selain lokal, foto juga diunggah ke server (Turso, tabel
+    foto_profil) secara fire-and-forget — foto profil di server TIDAK
+    PERNAH dihapus otomatis; kegagalan unggah tidak menghalangi
+    penyimpanan lokal. */
+export function simpanFotoProfil(dataUrl: string | null): boolean {
+  const ok = tulisFotoProfilLokal(dataUrl);
+  if (ok && dataUrl) {
+    const email = akunDasar().email;
+    if (email) void unggahFotoProfil(email, dataUrl);
+  }
+  return ok;
+}
+
+/** Sinkron turun foto profil dari server (sekali per pemasangan hook):
+    bila server punya foto untuk email akun dan berbeda dari lokal,
+    versi server dipakai & lokal diperbarui — agar ganti perangkat
+    foto profil ikut tampil. Foto server tidak pernah terhapus
+    otomatis, jadi aman dijadikan rujukan. */
+async function sinkronFotoProfilDariServer(): Promise<void> {
+  try {
+    const email = akunDasar().email;
+    if (!email) return;
+    const dariServer = await ambilFotoProfilServer(email);
+    if (!dariServer) return;
+    if (dariServer !== bacaFotoProfil()) {
+      tulisFotoProfilLokal(dariServer);
+    }
+  } catch {
+    /* abaikan — lokal tetap sumber cepat */
+  }
+}
+
 /** Hook profil akun: baca saat mount, lalu hidup mengikuti perubahan
     profil (event siaran, event storage antar-tab, dan fokus jendela). */
 export function useProfilAkun(): ProfilAkun {
@@ -94,6 +128,7 @@ export function useProfilAkun(): ProfilAkun {
   useEffect(() => {
     const segarkan = () => setProfil(bacaProfilAkun());
     segarkan();
+    void sinkronFotoProfilDariServer();
     window.addEventListener(EVT_PROFIL_BERUBAH, segarkan);
     window.addEventListener("storage", segarkan);
     window.addEventListener("focus", segarkan);

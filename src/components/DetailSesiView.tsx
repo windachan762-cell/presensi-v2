@@ -224,6 +224,7 @@ export default function DetailSesiView({
       date={`${tanggalTeks} · ${sesi.jamMulai} WIB`}
       rows={rows}
       photoTitle={piket ? "Foto Bukti Piket" : "Foto Bukti Mengajar"}
+      fotoId={sesi.fotoId}
       photoSrc={
         sesi.fotoDataUrl ?? (piket ? "/foto-form.jpg" : "/foto-detail.jpg")
       }

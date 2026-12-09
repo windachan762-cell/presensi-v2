@@ -58,6 +58,10 @@ export interface SesiPresensi {
   jpRencana: number;
   fotoDataUrl?: string;
   fotoNama?: string;
+  /** Id foto bukti di server (Turso, tabel foto_bukti). Bila terisi,
+   *  tampilan memakai /api/foto/bukti/<id>; foto server otomatis
+   *  terhapus setelah 60 hari — fotoDataUrl lokal tetap cadangan. */
+  fotoId?: string;
   /** Lokasi perangkat saat presensi dikirim; null = tidak tersedia
    *  (izin ditolak / perangkat tidak mendukung) dan ditampilkan
    *  sebagai "Lokasi tidak tersedia". */

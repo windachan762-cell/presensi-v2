@@ -1246,14 +1246,22 @@ const BARIS_INFO_DB: { label: string; kunci: string }[] = [
 
 type JenisReset = "presensi" | "total";
 
+/** Bagian database (Turso) di dalam berkas Backup gabungan. */
+interface BagianDbBackup {
+  versiSkema: string;
+  tabel: Record<string, Record<string, unknown>[]>;
+}
+
 export function KartuBackup() {
   const pulihRef = useRef<HTMLInputElement>(null);
   const [infoDb, setInfoDb] = useState<{ label: string; jumlah: number }[]>([]);
   const [totalDb, setTotalDb] = useState<{ kunci: number; record: number } | null>(null);
   const [pesanData, setPesanData] = useState<{ jenis: "sukses" | "error"; teks: string } | null>(null);
   const [pulihData, setPulihData] = useState<Record<string, string> | null>(null);
+  const [pulihDb, setPulihDb] = useState<BagianDbBackup | null>(null);
   const [sandiPulih, setSandiPulih] = useState("");
   const [errorPulih, setErrorPulih] = useState("");
+  const [prosesPulih, setProsesPulih] = useState(false);
   const [pengamanPada, setPengamanPada] = useState<string | null>(null);
 
   // Reset
@@ -1291,16 +1299,52 @@ export function KartuBackup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function unduhBackup() {
+  /* Backup GABUNGAN (satu berkas, satu jalur): seluruh kunci lokal
+     seperti backup lama DITAMBAH dump database Turso (semua tabel
+     termasuk foto) sebagai properti `database` di berkas yang sama.
+     Bila server database tidak terjangkau, berkas tetap dibuat dari
+     bagian lokal saja dan admin diberi tahu dengan jujur. */
+  async function unduhBackup() {
     const data = kumpulkanUntukBackup();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const berkas: Record<string, unknown> = { ...data };
+    let infoDbBagian: string;
+    try {
+      const r = await fetch("/api/backup-db", { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const dump = (await r.json()) as {
+        versiSkema?: string;
+        dibuatPada?: string;
+        tabel?: Record<string, Record<string, unknown>[]>;
+      };
+      if (!dump.tabel || typeof dump.tabel !== "object") throw new Error("dump tidak sah");
+      berkas.database = {
+        versiSkema: dump.versiSkema ?? "?",
+        dibuatPada: dump.dibuatPada ?? new Date().toISOString(),
+        tabel: dump.tabel,
+      };
+      const jumlahBaris = Object.values(dump.tabel).reduce((s, t) => s + t.length, 0);
+      infoDbBagian = `database Turso (${Object.keys(dump.tabel).length} tabel, ${jumlahBaris} baris, termasuk foto)`;
+    } catch {
+      infoDbBagian = "";
+    }
+    const blob = new Blob([JSON.stringify(berkas, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "backup-presensi-v2.json";
     a.click();
     URL.revokeObjectURL(url);
-    setPesanData({ jenis: "sukses", teks: "Backup berhasil diunduh." });
+    if (infoDbBagian) {
+      setPesanData({
+        jenis: "sukses",
+        teks: `Backup berhasil diunduh — satu berkas berisi ${Object.keys(data).length} kunci data lokal dan ${infoDbBagian}.`,
+      });
+    } else {
+      setPesanData({
+        jenis: "error",
+        teks: "Backup diunduh HANYA berisi data lokal — bagian database Turso tidak dapat diambil dari server saat ini, jadi foto & tabel server TIDAK ikut di berkas ini. Periksa koneksi database lalu unduh ulang untuk backup lengkap.",
+      });
+    }
   }
 
   function pilihPulih(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1316,25 +1360,58 @@ export function KartuBackup() {
             bersih[k] = v;
           }
         }
-        if (Object.keys(bersih).length === 0) throw new Error("kosong");
+        // Bagian database (berkas lama tidak punya → dianggap tidak ada).
+        let bagianDb: BagianDbBackup | null = null;
+        if ("database" in data && data.database != null) {
+          const d = data.database as Partial<BagianDbBackup>;
+          if (
+            !d.tabel ||
+            typeof d.tabel !== "object" ||
+            Array.isArray(d.tabel) ||
+            Object.values(d.tabel).some((t) => !Array.isArray(t))
+          ) {
+            throw new Error("database-rusak");
+          }
+          bagianDb = {
+            versiSkema: typeof d.versiSkema === "string" ? d.versiSkema : "?",
+            tabel: d.tabel as BagianDbBackup["tabel"],
+          };
+        }
+        if (Object.keys(bersih).length === 0 && !bagianDb) throw new Error("kosong");
         setPulihData(bersih);
+        setPulihDb(bagianDb);
         setSandiPulih("");
         setErrorPulih("");
         setPesanData(null);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         setPulihData(null);
-        setPesanData({ jenis: "error", teks: "Berkas backup tidak valid." });
+        setPulihDb(null);
+        setPesanData({
+          jenis: "error",
+          teks:
+            err instanceof Error && err.message === "database-rusak"
+              ? "Bagian database pada berkas backup tidak sah — berkas ditolak."
+              : "Berkas backup tidak valid.",
+        });
       });
   }
 
-  function terapkanPulih() {
+  /* Pulihkan GABUNGAN dalam satu tindakan: kunci lokal diterapkan
+     seperti sebelumnya; bila berkas memuat bagian database, bagian itu
+     dikirim ke route pulihkan-db untuk diterapkan ke Turso. Hasil
+     akhir menyebutkan kedua bagian apa adanya — termasuk bila salah
+     satu bagian gagal sementara yang lain berhasil. */
+  async function terapkanPulih() {
     if (!pulihData) return;
     if (sandiPulih !== sandiSesi()) {
       setErrorPulih("Kata sandi admin tidak cocok.");
       return;
     }
     setErrorPulih("");
+    setProsesPulih(true);
+    const jumlahKunci = Object.keys(pulihData).length;
+    let lokalOk = true;
     try {
       // Backup pengaman: salinan kondisi sekarang sebelum ditimpa
       // (tanpa kunci sesi/perangkat, sama seperti berkas unduhan).
@@ -1357,15 +1434,61 @@ export function KartuBackup() {
       // Halaman pengaturan lain membaca kunci masing-masing saat dibuka,
       // jadi nilai hasil pulih tampil segar di subhalaman terkait.
     } catch {
-      /* abaikan */
+      lokalOk = false;
     }
+
+    let dbOk = true;
+    let dbPesan = "";
+    let dbJumlahTabel = 0;
+    if (pulihDb) {
+      try {
+        const r = await fetch("/api/pulihkan-db", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            aplikasi: "presensi-v2",
+            jenis: "backup-db",
+            versiSkema: pulihDb.versiSkema,
+            dibuatPada: new Date().toISOString(),
+            tabel: pulihDb.tabel,
+          }),
+        });
+        const hasil = (await r.json().catch(() => null)) as
+          | { ok?: boolean; pesan?: string; ringkasan?: Record<string, number> }
+          | null;
+        if (!r.ok || !hasil?.ok) {
+          throw new Error(hasil?.pesan ?? `Server menjawab HTTP ${r.status}`);
+        }
+        dbJumlahTabel = Object.keys(hasil.ringkasan ?? {}).length;
+      } catch (err) {
+        dbOk = false;
+        dbPesan = err instanceof Error ? err.message : "Pemulihan database gagal.";
+      }
+    }
+
+    setProsesPulih(false);
     setPulihData(null);
+    setPulihDb(null);
     setSandiPulih("");
     segarkanInfoDb();
-    setPesanData({
-      jenis: "sukses",
-      teks: "Backup berhasil dipulihkan. Backup pengaman kondisi sebelumnya tersimpan otomatis. Buka kembali subhalaman pengaturan lain untuk melihat perubahannya.",
-    });
+    if (lokalOk && dbOk) {
+      setPesanData({
+        jenis: "sukses",
+        teks: pulihDb
+          ? `Backup berhasil dipulihkan: ${jumlahKunci} kunci data lokal dan database Turso (${dbJumlahTabel} tabel) diterapkan dalam satu tindakan. Backup pengaman kondisi sebelumnya tersimpan otomatis.`
+          : "Backup berhasil dipulihkan (berkas ini hanya berisi data lokal — tidak ada bagian database). Backup pengaman kondisi sebelumnya tersimpan otomatis. Buka kembali subhalaman pengaturan lain untuk melihat perubahannya.",
+      });
+    } else if (lokalOk && !dbOk) {
+      setPesanData({
+        jenis: "error",
+        teks: `Data lokal (${jumlahKunci} kunci) BERHASIL dipulihkan, tetapi bagian DATABASE GAGAL diterapkan: ${dbPesan} Database server belum berubah — coba pulihkan lagi setelah masalah server teratasi.`,
+      });
+    } else {
+      setPesanData({
+        jenis: "error",
+        teks: "Pemulihan data lokal GAGAL di perangkat ini. Tidak ada klaim sukses — periksa penyimpanan peramban lalu coba lagi.",
+      });
+    }
   }
 
   function bukaReset(jenis: JenisReset) {
@@ -1453,9 +1576,15 @@ export function KartuBackup() {
         </div>
         <p className="l-catatan">
           Peringatan: berkas backup dapat berisi data sensitif — termasuk Service Account
-          Firebase dan kredensial ubah (email/sandi) — jadi simpan berkas unduhan di tempat
-          aman dan jangan bagikan ke siapa pun. Kunci sesi &amp; perangkat tidak ikut
-          terbawa dalam berkas backup.
+          Firebase, kredensial ubah (email/sandi), dan salinan database server (termasuk
+          foto bukti &amp; foto profil) — jadi simpan berkas unduhan di tempat aman dan
+          jangan bagikan ke siapa pun. Kunci sesi &amp; perangkat tidak ikut terbawa
+          dalam berkas backup.
+        </p>
+        <p className="l-catatan">
+          Backup &amp; Pulihkan kini mencakup database Turso dalam berkas dan tindakan
+          yang sama: satu berkas backup memuat data lokal perangkat ini sekaligus dump
+          database server, dan satu kali Terapkan Pemulihan memulihkan keduanya.
         </p>
         {pengamanPada && (
           <p className="l-catatan">Backup pengaman terakhir dibuat: {pengamanPada}.</p>
@@ -1481,10 +1610,24 @@ export function KartuBackup() {
           <div className="a-kotak-info l-jarak-atas">
             <div style={{ fontWeight: 700, color: "#14201c" }}>Ringkasan Berkas Backup</div>
             <div>
-              Berkas berisi {Object.keys(pulihData).length} kunci data. Menerapkan pemulihan
-              akan menimpa data saat ini; backup pengaman kondisi sekarang dibuat otomatis
-              sebelum penimpaan.
+              Berkas berisi {Object.keys(pulihData).length} kunci data lokal
+              {pulihDb
+                ? ` dan bagian database Turso (${Object.keys(pulihDb.tabel).length} tabel).`
+                : " (berkas lama — tanpa bagian database)."}
+              Menerapkan pemulihan akan menimpa data saat ini — lokal dan, bila ada,
+              database server — dalam satu tindakan; backup pengaman kondisi sekarang
+              dibuat otomatis sebelum penimpaan data lokal.
             </div>
+            {pulihDb && (
+              <div>
+                {Object.entries(pulihDb.tabel).map(([nama, baris]) => (
+                  <div className="l-info-baris" key={nama}>
+                    <span>Tabel {nama}</span>
+                    <span className="l-info-angka">{baris.length} baris</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <label className="a-label" htmlFor="sandi-pulih" style={{ marginTop: 4 }}>
               Kata Sandi Admin
             </label>
@@ -1502,11 +1645,24 @@ export function KartuBackup() {
               </div>
             )}
             <div className="l-aksi-row" style={{ marginTop: 2 }}>
-              <button type="button" className="a-btn a-btn-abu" onClick={() => setPulihData(null)}>
+              <button
+                type="button"
+                className="a-btn a-btn-abu"
+                onClick={() => {
+                  setPulihData(null);
+                  setPulihDb(null);
+                }}
+                disabled={prosesPulih}
+              >
                 Batal
               </button>
-              <button type="button" className="a-btn a-btn-hijau" onClick={terapkanPulih}>
-                Terapkan Pemulihan
+              <button
+                type="button"
+                className="a-btn a-btn-hijau"
+                onClick={() => void terapkanPulih()}
+                disabled={prosesPulih}
+              >
+                {prosesPulih ? "Memulihkan…" : "Terapkan Pemulihan"}
               </button>
             </div>
           </div>
@@ -1644,11 +1800,12 @@ export function KartuCron() {
   }, []);
 
   const urlCron = `https://presensi-v2-normabs-projects.vercel.app/api/cron/selesaikan-sesi?kunci=${kunciCron || "…"}`;
+  const urlCronFoto = "https://presensi-v2-normabs-projects.vercel.app/api/cron/hapus-foto-bukti";
 
   function buatUlangKunciCron() {
     const kc = buatKunciCron();
     setKunciCron(kc);
-    setPesanCron("Kunci baru dibuat sebagai draf. Klik Simpan untuk menerapkannya, lalu perbarui URL di layanan cron Anda.");
+    setPesanCron("Kunci persiapan baru dibuat sebagai draf. Klik Simpan untuk menyimpannya (endpoint selesai-otomatis sendiri belum aktif di server).");
   }
 
   function simpanCron() {
@@ -1658,7 +1815,7 @@ export function KartuCron() {
       /* abaikan */
     }
     setKunciCronTersimpan(kunciCron);
-    setPesanCron("Kunci cron tersimpan. Gunakan URL cron terbaru di layanan cron Anda.");
+    setPesanCron("Kunci persiapan cron tersimpan di perangkat ini.");
     tandaiTersimpan(setTandaCron);
   }
 
@@ -1677,18 +1834,54 @@ export function KartuCron() {
 
   return (
     <section className="a-card">
-      <h2 style={GAYA_JUDUL}>Cron Eksternal — Selesai Otomatis</h2>
+      <h2 style={GAYA_JUDUL}>Cron &amp; Tugas Terjadwal</h2>
       <p className="l-catatan" style={{ marginTop: 12 }}>
-        Sesi yang melewati jam selesai tetapi belum ditandai guru akan diselesaikan
-        otomatis. Layanan cron eksternal (misalnya cron-job.org) memanggil URL berikut
-        setiap menit dengan kunci rahasia aplikasi; sesi berakhir ditandai selesai dan
-        pengingat dikirim ke guru pemilik sesi.
+        Satu tugas terjadwal server yang AKTIF saat ini berjalan lewat Vercel Cron.
+        Tugas lain yang dulu direncanakan lewat cron eksternal belum berjalan di
+        server — keterangannya ditulis apa adanya di bawah agar tidak menjanjikan
+        yang belum ada.
+      </p>
+
+      <h3 className="l-subjudul" style={{ marginTop: 14 }}>
+        Endpoint Cron Server (Aktif)
+      </h3>
+      <div className="l-info-baris">
+        <span>Nama Tugas</span>
+        <span className="l-info-angka">Pembersihan Foto Bukti</span>
+      </div>
+      <div className="l-info-baris">
+        <span>Jadwal</span>
+        <span className="l-info-angka">Setiap hari 09.30 WIB (02.30 UTC)</span>
+      </div>
+      <div className="l-info-baris">
+        <span>Aturan</span>
+        <span className="l-info-angka">Foto bukti &gt; 60 hari dihapus; foto profil tidak</span>
+      </div>
+      <label className="a-label">URL Endpoint</label>
+      <div className="l-kode-url">{urlCronFoto}</div>
+      <p className="l-catatan">
+        Endpoint ini dilindungi header <strong>Authorization: Bearer CRON_SECRET</strong>{" "}
+        — rahasia yang sama untuk semua endpoint cron server, tersimpan sebagai env
+        server dan tidak ditampilkan di halaman ini. Vercel Cron mengirim header itu
+        otomatis; penjadwal eksternal (misalnya cron-job.org) juga bisa memanggil URL
+        yang sama dengan header tersebut.
+      </p>
+
+      <h3 className="l-subjudul" style={{ marginTop: 18 }}>
+        Selesai Otomatis Sesi (Belum Berjalan di Server)
+      </h3>
+      <p className="l-catatan">
+        Endpoint selesai-otomatis sesi TIDAK diklaim ada: sesi presensi saat ini masih
+        tersimpan di perangkat (localStorage), belum bermigrasi ke database, jadi cron
+        server belum bisa menyelesaikannya. Penyelesaian otomatis sementara ini
+        berjalan di dalam aplikasi guru saat sesi dibuka atau melewati jam selesai.
+        Kunci &amp; URL di bawah adalah persiapan untuk tahap backend — belum aktif.
       </p>
       <label className="a-label" htmlFor="kunci-cron">
-        Kunci Cron
+        Kunci Cron (Persiapan)
       </label>
       <input id="kunci-cron" type="text" className="a-input" value={kunciCron} readOnly />
-      <label className="a-label">URL Cron</label>
+      <label className="a-label">URL Cron (Persiapan — belum aktif)</label>
       <div className="l-kode-url">{urlCron}</div>
       <div className="l-aksi-row">
         <button type="button" className="a-btn a-btn-outline" onClick={buatUlangKunciCron}>
@@ -1728,8 +1921,10 @@ export function KartuCron() {
         </span>
       </div>
       <p className="l-catatan">
-        Status pemantauan di atas adalah data contoh tahap frontend; pemantauan asli aktif
-        pada tahap backend.
+        Baris pemantauan di atas adalah data contoh tahap frontend. Aktivitas cron
+        server yang aktif (pembersihan foto bukti) tercatat di log Vercel project
+        ini; hasil tiap panggilan endpoint juga membalas ringkasan jumlah foto
+        yang terhapus.
       </p>
     </section>
   );
@@ -2041,6 +2236,40 @@ export function KartuDatabase() {
                 </span>
               </div>
             </div>
+            {status.foto && (
+              <>
+                <h3 style={{ ...GAYA_JUDUL, fontSize: "clamp(14px,4vw,16px)", marginTop: 20 }}>
+                  Foto di Database
+                </h3>
+                <div className="l-jarak-atas">
+                  <div className="l-info-baris">
+                    <span>Foto Bukti Tersimpan</span>
+                    <span className="l-info-angka">
+                      {status.foto.buktiJumlah.toLocaleString("id-ID")} foto ·{" "}
+                      {formatUkuran(status.foto.buktiUkuranBytes)}
+                    </span>
+                  </div>
+                  <div className="l-info-baris">
+                    <span>Foto Bukti Tertua</span>
+                    <span className="l-info-angka">
+                      {status.foto.buktiTertua ? formatWaktu(status.foto.buktiTertua) : "—"}
+                    </span>
+                  </div>
+                  <div className="l-info-baris">
+                    <span>Foto Profil Tersimpan</span>
+                    <span className="l-info-angka">
+                      {status.foto.profilJumlah.toLocaleString("id-ID")} foto ·{" "}
+                      {formatUkuran(status.foto.profilUkuranBytes)}
+                    </span>
+                  </div>
+                </div>
+                <p className="l-catatan">
+                  Aturan retensi: foto bukti otomatis dihapus setelah 60 hari (cron
+                  harian server); foto profil tidak dihapus — tetap ada sampai
+                  pemiliknya mengganti foto.
+                </p>
+              </>
+            )}
             <p className="l-catatan">
               Ukuran &amp; jumlah baris dibaca langsung dari database lewat SQL. Data
               aplikasi Presensi V2 saat ini masih tersimpan di perangkat (localStorage);

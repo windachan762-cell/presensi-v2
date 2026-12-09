@@ -22,6 +22,7 @@ import {
   type SesiPresensi,
 } from "../../../lib/sesi";
 import { tautanPeta, teksKoordinat } from "../../../lib/lokasi";
+import { urlFotoBukti } from "../../../lib/foto-klien";
 import { inisialDariNama } from "../../../lib/admin-data";
 import "../admin.css";
 import "../verifikasi.css";
@@ -145,6 +146,9 @@ interface AntreanItem {
   materi?: string;
   lokasi?: LokasiPresensi | null;
   fotoDataUrl?: string;
+  /** Id foto bukti di server (Turso) — foto server otomatis terhapus
+   *  setelah 60 hari; tampilannya memakai placeholder khusus. */
+  fotoId?: string;
   keteranganGaji?: string;
   menggantikan?: string;
   alasanPiket?: string;
@@ -211,6 +215,7 @@ function dariSesi(s: SesiPresensi): AntreanItem {
     materi: s.materi,
     lokasi: s.lokasi ?? null,
     fotoDataUrl: s.fotoDataUrl,
+    fotoId: s.fotoId,
     keteranganGaji: s.hasilBeku?.keterangan,
     menggantikan: s.menggantikan,
     alasanPiket: s.alasanPiket,
@@ -218,6 +223,59 @@ function dariSesi(s: SesiPresensi): AntreanItem {
     alasanTolak: s.alasanTolak,
     berlangsung: s.statusSesi === "berlangsung",
   };
+}
+
+/* Foto bukti pada antrean/detail verifikasi: memakai foto server
+   (fotoId) bila ada, selain itu foto lokal. Foto server yang sudah
+   terhapus otomatis (>60 hari) tampil sebagai placeholder jelas,
+   bukan gambar rusak. */
+function sumberFoto(v: AntreanItem): string | null {
+  if (v.fotoId) return urlFotoBukti(v.fotoId);
+  return v.fotoDataUrl ?? null;
+}
+
+function FotoVerifKecil({ v }: { v: AntreanItem }) {
+  const [gagal, setGagal] = useState(false);
+  const src = sumberFoto(v);
+  if (!src) return null;
+  if (gagal) {
+    return (
+      <div
+        className="v-thumb"
+        role="img"
+        aria-label="Foto bukti sudah dihapus (lebih dari 60 hari)"
+        title="Foto bukti sudah dihapus (lebih dari 60 hari)"
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#7a6a53" }}
+      >
+        <CameraIcon />
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="v-thumb" src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagal(true)} />
+  );
+}
+
+function FotoVerifBesar({ v }: { v: AntreanItem }) {
+  const [gagal, setGagal] = useState(false);
+  const src = sumberFoto(v);
+  if (src && !gagal) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="v-foto-besar" src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagal(true)} />
+    );
+  }
+  return (
+    <div className="v-foto-kosong">
+      <CameraIcon />
+      <span>
+        {v.fotoId
+          ? "Foto bukti sudah dihapus (lebih dari 60 hari)."
+          : "Foto bukti tidak tersimpan di perangkat ini."}
+      </span>
+    </div>
+  );
 }
 
 type Saringan = "semua" | "mengajar" | "piket";
@@ -415,10 +473,7 @@ export default function VerifikasiPage() {
                 ) : null}
               </div>
 
-              {v.fotoDataUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="v-thumb" src={v.fotoDataUrl} alt={`Foto bukti ${v.nama}`} />
-              ) : null}
+              <FotoVerifKecil v={v} />
 
               <div className="v-aksi">
                 <button
@@ -512,15 +567,7 @@ export default function VerifikasiPage() {
               {detail.jenjang ? ` · ${detail.jenjang}` : ""}
             </p>
 
-            {detail.fotoDataUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="v-foto-besar" src={detail.fotoDataUrl} alt={`Foto bukti ${detail.nama}`} />
-            ) : (
-              <div className="v-foto-kosong">
-                <CameraIcon />
-                <span>Foto bukti tidak tersimpan di perangkat ini.</span>
-              </div>
-            )}
+            <FotoVerifBesar v={detail} />
 
             <div className="v-info-grid">
               <div className="v-info-baris">
