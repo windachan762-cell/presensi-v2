@@ -53,14 +53,31 @@ export interface FotoTersimpan {
   mime: string;
 }
 
+/* CATATAN BENTUK BACA (terbukti di produksi basis data ini, sama
+   seperti catatan di turso-server.ts): kueri titik
+   `SELECT ... WHERE id = ?` pada lapisan sqld bisa menyajikan potret
+   BASI — foto yang barisnya sudah dihapus (mis. lewat Pulihkan DB)
+   tetap terbaca ada, padahal baca per tabel penuh membuktikan tabel
+   sudah kosong. Karena itu pengambilan foto di bawah memakai bentuk
+   baca yang terbukti mutakhir: baca baris tabel TANPA WHERE (pola
+   yang sama dengan Backup DB & ambilStatusTurso), lalu baris yang
+   dicari dipilih di kode. Konsekuensinya seluruh baris tabel ikut
+   terbawa ke memori — dapat diterima pada skala sekolah ini dan
+   merupakan harga kesegaran data yang sudah terbukti.
+   Bentuknya disamakan PERSIS dengan bacaBackupDb (SELECT * dengan
+   nama tabel berpetik): pada uji produksi, bentuk
+   `SELECT id, data, mime FROM foto_bukti` (daftar kolom, tanpa
+   petik) TERBUKTI masih menyajikan baris yang sudah dihapus pada
+   saat yang sama ketika `SELECT * FROM "foto_bukti"` milik Backup
+   DB membuktikan tabel kosong — jadi bukan sekadar "tanpa WHERE",
+   bentuk kuerinya harus identik dengan yang terbukti mutakhir. */
+
 /** Ambil foto bukti; null bila tidak ada (termasuk sudah terhapus cron). */
 export async function ambilFotoBukti(db: Client, id: string): Promise<FotoTersimpan | null> {
-  const r = await db.execute({
-    sql: "SELECT data, mime FROM foto_bukti WHERE id = ?",
-    args: [id],
-  });
-  if (r.rows.length === 0) return null;
-  return { base64: String(r.rows[0].data), mime: String(r.rows[0].mime) };
+  const r = await db.execute('SELECT * FROM "foto_bukti"');
+  const baris = r.rows.find((x) => String(x.id) === id);
+  if (!baris) return null;
+  return { base64: String(baris.data), mime: String(baris.mime) };
 }
 
 /** Simpan/ganti foto profil per email (upsert). Profil tidak kedaluwarsa. */
@@ -76,14 +93,14 @@ export async function simpanFotoProfil(
   });
 }
 
-/** Ambil foto profil per email; null bila pemiliknya belum pernah ganti foto. */
+/** Ambil foto profil per email; null bila pemiliknya belum pernah ganti foto.
+    Bentuk baca sama dengan ambilFotoBukti di atas (baca tabel penuh,
+    pilih di kode) — lihat catatan bentuk baca di sana. */
 export async function ambilFotoProfil(db: Client, email: string): Promise<FotoTersimpan | null> {
-  const r = await db.execute({
-    sql: "SELECT data, mime FROM foto_profil WHERE email = ?",
-    args: [email],
-  });
-  if (r.rows.length === 0) return null;
-  return { base64: String(r.rows[0].data), mime: String(r.rows[0].mime) };
+  const r = await db.execute('SELECT * FROM "foto_profil"');
+  const baris = r.rows.find((x) => String(x.email) === email);
+  if (!baris) return null;
+  return { base64: String(baris.data), mime: String(baris.mime) };
 }
 
 /**
