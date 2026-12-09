@@ -18,6 +18,7 @@ import {
   bacaPengaturanHonor,
   PENGATURAN_HONOR_BAWAAN,
 } from "./pengaturan-honor";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export type HariJadwal = "Senin" | "Selasa" | "Rabu" | "Kamis" | "Jumat" | "Sabtu";
 
@@ -352,6 +353,16 @@ function simpanJSON(kunci: string, nilai: unknown) {
  * jp turunan dari rentang) memakai menitPerJp berjalan.
  */
 export function bacaJadwalGuru(): EntriJadwalGuru[] {
+  // Tahap migrasi 1: tarik data server sekali per sesi peramban;
+  // hasil tarikan menggantikan cermin lokal (localStorage) yang
+  // dibaca baris-baris di bawah ini — tanda tangan tidak berubah.
+  tarikDariServerSekali("jadwal", {
+    bacaLokal: () => {
+      const data = bacaJSON<EntriJadwalGuru[]>(KUNCI_JADWAL_GURU);
+      return Array.isArray(data) ? data : JADWAL_AWAL;
+    },
+    tulisCermin: (items) => simpanJSON(KUNCI_JADWAL_GURU, items),
+  });
   const mpj = bacaPengaturanHonor().menitPerJp;
   const data = bacaJSON<EntriJadwalGuru[]>(KUNCI_JADWAL_GURU);
   const sumber = Array.isArray(data) ? data : JADWAL_AWAL;
@@ -360,6 +371,9 @@ export function bacaJadwalGuru(): EntriJadwalGuru[] {
 
 export function simpanJadwalGuru(daftar: EntriJadwalGuru[]) {
   simpanJSON(KUNCI_JADWAL_GURU, daftar);
+  // Dorong isi terbaru ke server (fire-and-forget; gagal jaringan
+  // tidak menghalangi pemakaian lokal).
+  dorongKeServer("jadwal", daftar);
 }
 
 // ---------- CRUD ----------

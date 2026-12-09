@@ -8,6 +8,7 @@
 
 import { profilGuruLogin } from "./dummy";
 import { slugGuru } from "./jadwal-guru";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export interface SesiIzin {
   id: string;
@@ -186,7 +187,7 @@ function normalisasiPengajuan(data: PengajuanIzin): PengajuanIzin {
   };
 }
 
-export function bacaDaftarIzin(): PengajuanIzin[] {
+function bacaDaftarIzinMentah(): PengajuanIzin[] {
   try {
     const mentah = window.localStorage.getItem(IZIN_KEY);
     if (!mentah) return [];
@@ -202,7 +203,7 @@ export function bacaDaftarIzin(): PengajuanIzin[] {
   }
 }
 
-export function simpanDaftarIzin(daftar: PengajuanIzin[]) {
+function simpanDaftarIzinMentah(daftar: PengajuanIzin[]) {
   try {
     if (daftar.length === 0) {
       window.localStorage.removeItem(IZIN_KEY);
@@ -212,6 +213,25 @@ export function simpanDaftarIzin(daftar: PengajuanIzin[]) {
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
+}
+
+/** Baca daftar pengajuan. Tahap migrasi 1: pemanggilan pertama per
+ *  sesi peramban memicu tarikan data server yang menggantikan
+ *  cermin lokal ini. */
+export function bacaDaftarIzin(): PengajuanIzin[] {
+  tarikDariServerSekali("izin", {
+    bacaLokal: () => bacaDaftarIzinMentah(),
+    tulisCermin: (items) =>
+      simpanDaftarIzinMentah(items as PengajuanIzin[]),
+  });
+  return bacaDaftarIzinMentah();
+}
+
+export function simpanDaftarIzin(daftar: PengajuanIzin[]) {
+  simpanDaftarIzinMentah(daftar);
+  // Dorong isi terbaru ke server (fire-and-forget; gagal jaringan
+  // tidak menghalangi pemakaian lokal).
+  dorongKeServer("izin", daftar);
 }
 
 /** Pengajuan aktif = entri terakhir daftar (paling baru diajukan). */

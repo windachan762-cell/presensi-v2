@@ -9,6 +9,7 @@ import {
 } from "./izin";
 import { hariIniWIB } from "./periode";
 import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 /* ---------- Helper umum ---------- */
 
@@ -242,7 +243,7 @@ export const LIBUR_BENIH: PeriodeLibur[] = [
   },
 ];
 
-export function bacaLibur(): PeriodeLibur[] {
+function bacaLiburMentah(): PeriodeLibur[] {
   if (typeof window === "undefined") return LIBUR_BENIH;
   try {
     const mentah = window.localStorage.getItem(KUNCI_LIBUR);
@@ -254,8 +255,21 @@ export function bacaLibur(): PeriodeLibur[] {
   }
 }
 
+export function bacaLibur(): PeriodeLibur[] {
+  // Tahap migrasi 1: tarik data server sekali per sesi peramban;
+  // hasil tarikan menggantikan cermin lokal yang dibaca di sini.
+  tarikDariServerSekali("libur", {
+    bacaLokal: () => bacaLiburMentah(),
+    tulisCermin: (items) => simpanJson(KUNCI_LIBUR, items),
+  });
+  return bacaLiburMentah();
+}
+
 export function simpanLibur(daftar: PeriodeLibur[]) {
   simpanJson(KUNCI_LIBUR, daftar);
+  // Dorong isi terbaru ke server (fire-and-forget; gagal jaringan
+  // tidak menghalangi pemakaian lokal).
+  dorongKeServer("libur", daftar);
 }
 
 /* Periode libur yang sedang berjalan pada tanggal WIB hari ini

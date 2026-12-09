@@ -19,6 +19,7 @@ import {
 } from "./pengaturan-honor";
 import { hariIniWIB } from "./periode";
 import type { LokasiPresensi } from "./lokasi";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export type { LokasiPresensi } from "./lokasi";
 
@@ -102,8 +103,7 @@ function sesiSah(s: unknown): s is SesiPresensi {
   );
 }
 
-/** Seluruh sesi nyata tersimpan (paling lama dulu sesuai urutan simpan). */
-export function bacaSesi(): SesiPresensi[] {
+function bacaSesiMentah(): SesiPresensi[] {
   if (typeof window === "undefined") return [];
   try {
     const mentah = window.localStorage.getItem(KUNCI_SESI);
@@ -124,13 +124,48 @@ export function bacaSesi(): SesiPresensi[] {
   }
 }
 
-export function simpanSemuaSesi(daftar: SesiPresensi[]): void {
+function simpanSemuaSesiMentah(daftar: SesiPresensi[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(KUNCI_SESI, JSON.stringify(daftar));
   } catch {
     /* penyimpanan penuh/ditolak — abaikan */
   }
+}
+
+/**
+ * Salinan sesi untuk server: foto bukti yang SUDAH tersimpan di
+ * server (fotoId terisi, tabel foto_bukti) tidak diduplikasi sebagai
+ * data URL di payload sesi — tampilannya memakai /api/foto/bukti.
+ * Sesi tanpa fotoId mempertahankan fotoDataUrl-nya agar foto yang
+ * hanya ada di perangkat ini tidak hilang dari salinan server.
+ */
+function salinanSesiUntukServer(s: SesiPresensi): SesiPresensi {
+  if (!s.fotoId || !s.fotoDataUrl) return s;
+  const salinan = { ...s };
+  delete salinan.fotoDataUrl;
+  return salinan;
+}
+
+/** Seluruh sesi nyata tersimpan (paling lama dulu sesuai urutan simpan).
+ *  Tahap migrasi 1: pemanggilan pertama per sesi peramban memicu
+ *  tarikan data server yang menggantikan cermin lokal ini. */
+export function bacaSesi(): SesiPresensi[] {
+  tarikDariServerSekali("sesi", {
+    bacaLokal: () => bacaSesiMentah(),
+    tulisCermin: (items) =>
+      simpanSemuaSesiMentah(items as SesiPresensi[]),
+    untukServer: (items) =>
+      (items as SesiPresensi[]).map(salinanSesiUntukServer),
+  });
+  return bacaSesiMentah();
+}
+
+export function simpanSemuaSesi(daftar: SesiPresensi[]): void {
+  simpanSemuaSesiMentah(daftar);
+  // Dorong isi terbaru ke server (fire-and-forget; gagal jaringan
+  // tidak menghalangi pemakaian lokal).
+  dorongKeServer("sesi", daftar.map(salinanSesiUntukServer));
 }
 
 /** Tambah satu sesi baru (dipakai form guru); mengembalikan record-nya. */
