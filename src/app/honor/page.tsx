@@ -2,9 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AKUN_DUMMY } from "../../lib/dummy";
 import AvatarAkun from "../../components/AvatarAkun";
-import { useProfilAkun } from "../../lib/profil-akun";
+import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
+import { identitasGuruBerjalan } from "../../lib/identitas-guru";
+import {
+  bacaSesiGabungan,
+  saringSesiAccGuru,
+} from "../../lib/sesi-tampil";
 import {
   NAMA_BULAN,
   NAMA_BULAN_SINGKAT,
@@ -24,15 +28,10 @@ import {
   bacaPengaturanHonor,
   bacaPenyesuaianPeriode,
   formatRp,
-  hitungJpEfektif,
   labelPenyesuaian,
   type PenyesuaianGuru,
 } from "../../lib/pengaturan-honor";
-import {
-  bacaSesi,
-  jpEfektifSesi,
-  type SesiPresensi,
-} from "../../lib/sesi";
+import { jpEfektifSesi, type SesiPresensi } from "../../lib/sesi";
 import { slugGuru } from "../../lib/jadwal-guru";
 import {
   gabungGuru,
@@ -52,11 +51,13 @@ import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
 
 /**
- * Id guru yang sedang masuk = slug namanya — HARUS sama dengan guruId
- * yang ditulis Admin Sekolah pada penyesuaian (pola Honor & Penyesuaian
- * admin memakai slugGuru(nama)), agar penyesuaian guru ini terbaca.
+ * Id guru yang sedang masuk = slug nama AKUN SESI EFEKTIF (F1) —
+ * dummy ATAU dataset; HARUS sama dengan guruId yang ditulis Admin
+ * Sekolah pada penyesuaian (pola Honor & Penyesuaian admin memakai
+ * slugGuru(nama)), agar penyesuaian guru ini terbaca. Dulu konstanta
+ * ini memakai nama guru DUMMY sehingga guru dataset mewarisi honor,
+ * penyesuaian, dan slip guru dummy.
  */
-const GURU_ID = slugGuru(AKUN_DUMMY.nama);
 
 /* ---------- Ikon ---------- */
 
@@ -78,7 +79,7 @@ function CapIcon({ size = 30 }: { size?: number }) {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -96,7 +97,7 @@ function BellIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -115,7 +116,7 @@ function CalendarIcon() {
 
 function ChevronLeftIcon() {
   return (
-    <svg
+    <svg width={19} height={19}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -131,7 +132,7 @@ function ChevronLeftIcon() {
 
 function ChevronRightIcon() {
   return (
-    <svg
+    <svg width={19} height={19}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -147,7 +148,7 @@ function ChevronRightIcon() {
 
 function BankIcon() {
   return (
-    <svg
+    <svg width={16} height={16}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -165,7 +166,7 @@ function BankIcon() {
 
 function PlusCircleIcon() {
   return (
-    <svg
+    <svg width={25} height={25}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -181,7 +182,7 @@ function PlusCircleIcon() {
 
 function MinusCircleIcon() {
   return (
-    <svg
+    <svg width={25} height={25}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -197,7 +198,7 @@ function MinusCircleIcon() {
 
 function NotebookIcon() {
   return (
-    <svg
+    <svg width={25} height={25}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -216,7 +217,7 @@ function NotebookIcon() {
 
 function DownloadIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -234,7 +235,7 @@ function DownloadIcon() {
 
 function CloseIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -249,7 +250,7 @@ function CloseIcon() {
 
 function EyeIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -266,7 +267,7 @@ function EyeIcon() {
 
 function ChecklistIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -285,7 +286,7 @@ function ChecklistIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -304,7 +305,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="currentColor"
@@ -317,7 +318,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -335,7 +336,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -392,105 +393,22 @@ function tanggalBulanPanjang(ymd: string): string {
   return `${d} ${NAMA_BULAN[m - 1]} ${y}`;
 }
 
-/* ---------- Data contoh (internal) ---------- */
-
 /**
- * Sesi contoh bertanggal TETAP — HANYA dipakai bila belum ada sesi
- * nyata sama sekali tersimpan, agar halaman tidak kosong selama tahap
- * frontend. Tanggalnya tidak digeser mengikuti periode terpilih:
- * periode di luar tanggal contoh tampil kosong secara wajar.
- */
-function sesiContoh(): SesiPresensi[] {
-  const pengaturan = bacaPengaturanHonor();
-  const buat = (
-    id: string,
-    tanggal: string,
-    sebagian: Partial<SesiPresensi> & Pick<SesiPresensi, "jenis" | "mapel" | "jpRencana">
-  ): SesiPresensi => ({
-    id: `contoh-${id}`,
-    guruNama: AKUN_DUMMY.nama,
-    kelas: undefined,
-    jamMulai: "07.00",
-    jamSelesai: "08.30",
-    statusVerifikasi: "acc",
-    hasilBeku: hitungJpEfektif(
-      {
-        jpRencana: sebagian.jpRencana,
-        menitAktual: sebagian.jpRencana * pengaturan.menitPerJp,
-        selesaiNormal: true,
-      },
-      pengaturan
-    ),
-    ...sebagian,
-    tanggal,
-  });
-  return [
-    buat("c1", "2026-12-07", {
-      jenis: "mengajar",
-      mapel: "Matematika",
-      kelas: "Kelas 8A SMP",
-      jamMulai: "07.00",
-      jamSelesai: "08.30",
-      jpRencana: 2,
-    }),
-    buat("c2", "2026-12-09", {
-      jenis: "mengajar",
-      mapel: "Matematika",
-      kelas: "Kelas 9B SMP",
-      jamMulai: "09.00",
-      jamSelesai: "10.30",
-      jpRencana: 2,
-    }),
-    buat("c3", "2026-12-11", {
-      jenis: "piket",
-      mapel: "Bahasa Inggris",
-      kelas: "Kelas 9B SMP",
-      jamMulai: "07.00",
-      jamSelesai: "08.30",
-      jpRencana: 2,
-      menggantikan: "Ahmad Fauzi, S.Pd.",
-      alasanPiket: "Sakit",
-    }),
-    buat("c4", "2026-12-14", {
-      jenis: "mengajar",
-      mapel: "Matematika",
-      kelas: "Kelas 7A SMP",
-      jamMulai: "10.00",
-      jamSelesai: "11.30",
-      jpRencana: 2,
-    }),
-  ];
-}
-
-/**
- * Sesi Di-ACC milik guru yang masuk dalam rentang [dari, sampai).
- * Sesi guru LAIN tidak pernah ikut terhitung di sini. Bila belum ada
- * sesi nyata sama sekali, dipakai data contoh bertanggal tetap yang
- * kemudian disaring ke rentang yang sama.
+ * Sesi Di-ACC milik guru SESI ini dalam rentang [dari, sampai) —
+ * delegasi ke saringan SUMBER TUNGGAL lib/sesi-tampil (F1+F5):
+ * daftar yang sama dipakai Beranda & Riwayat, disaring dengan slug
+ * guru berjalan. Sesi contoh lama (bertanggal tetap, milik guru
+ * dummy) DIHAPUS: guru tanpa sesi Di-ACC pada periode ini mendapat
+ * keadaan kosong yang jujur, bukan honor guru lain.
  */
 function sesiEfektif(
   semua: SesiPresensi[],
   dari: string,
-  sampai: string
+  sampai: string,
+  slug: string
 ): SesiPresensi[] {
-  const sumber =
-    semua.length === 0
-      ? sesiContoh()
-      : semua.filter((s) => s.guruNama === AKUN_DUMMY.nama);
-  return sumber
-    .filter(
-      (s) =>
-        s.statusVerifikasi === "acc" && s.tanggal >= dari && s.tanggal < sampai
-    )
-    .sort((a, b) =>
-      a.tanggal !== b.tanggal
-        ? a.tanggal < b.tanggal
-          ? -1
-          : 1
-        : a.jamMulai < b.jamMulai
-          ? -1
-          : 1
-    );
+  if (!slug) return [];
+  return saringSesiAccGuru(semua, slug, dari, sampai);
 }
 
 /* ---------- Hitungan honor ---------- */
@@ -569,6 +487,8 @@ function kelasChip(status: StatusPeriode): string {
 
 export default function HonorPage() {
   const profil = useProfilAkun();
+  /* Slug guru sesi efektif (F1) — kunci penyesuaian & saringan sesi. */
+  const [guruId, setGuruId] = useState("");
   const [siap, setSiap] = useState(false);
   const [mode, setMode] = useState<ModeGajian>("2minggu");
   const [jangkar, setJangkar] = useState("2026-12-07");
@@ -605,7 +525,11 @@ export default function HonorPage() {
     setJangkar(j);
     setDaftar(d);
     setKunciPeriode(berjalan ? berjalan.kunci : "");
-    setSemuaSesi(bacaSesi());
+    /* Identitas sesi efektif (F1) + daftar gabungan yang sama dengan
+       Riwayat/Beranda (sumber tunggal F5). */
+    const identitas = identitasGuruBerjalan();
+    setGuruId(identitas.slug);
+    setSemuaSesi(bacaSesiGabungan());
     /* Tunjangan jabatan — pola yang sama dengan Rekap DH admin:
        kolom tunjanganJabatan pada dataset guru dulu, cadangan dari
        penugasan jabatan (lib jabatan). */
@@ -614,13 +538,11 @@ export default function HonorPage() {
       bacaGuruEdit(),
       bacaGuruTerhapus()
     );
-    const ga = dataset.find(
-      (g) => slugGuru(g.nama) === slugGuru(AKUN_DUMMY.nama)
-    );
+    const ga = dataset.find((g) => slugGuru(g.nama) === identitas.slug);
     const jabatan = jabatanDariSlug(
       bacaJabatan(),
       bacaPenugasanJabatan(),
-      slugDariNama(ga?.nama ?? AKUN_DUMMY.nama)
+      slugDariNama(ga?.nama ?? identitas.nama)
     );
     setTunjangan({
       nama: jabatan?.nama ?? null,
@@ -659,19 +581,19 @@ export default function HonorPage() {
   }, [siap, kunciPeriode, mode, jangkar, daftar]);
 
   const penyesuaian = useMemo<PenyesuaianGuru[]>(() => {
-    if (!siap || !periode) return [];
-    return bacaPenyesuaianPeriode(GURU_ID, periode.dari, periode.sampai);
-  }, [siap, periode]);
+    if (!siap || !periode || !guruId) return [];
+    return bacaPenyesuaianPeriode(guruId, periode.dari, periode.sampai);
+  }, [siap, periode, guruId]);
 
   const hitungan = useMemo<HitunganHonor | null>(() => {
     if (!siap || !periode) return null;
     return hitungHonor(
-      sesiEfektif(semuaSesi, periode.dari, periode.sampai),
+      sesiEfektif(semuaSesi, periode.dari, periode.sampai, guruId),
       penyesuaian,
       tarif,
       tunjangan.nominal
     );
-  }, [siap, periode, semuaSesi, penyesuaian, tarif, tunjangan]);
+  }, [siap, periode, semuaSesi, penyesuaian, tarif, tunjangan, guruId]);
 
   /* Kelompok sheet pemilih periode 2 minggu: Tahun → Bulan mulai. */
   const grupSheet = useMemo(() => {
@@ -750,9 +672,9 @@ export default function HonorPage() {
         ambilPenyesuaian = true;
       }
 
-      const sesiRange = sesiEfektif(semuaSesi, dari, sampai);
+      const sesiRange = sesiEfektif(semuaSesi, dari, sampai, guruId);
       const adj = ambilPenyesuaian
-        ? bacaPenyesuaianPeriode(GURU_ID, dari, sampai)
+        ? bacaPenyesuaianPeriode(guruId, dari, sampai)
         : [];
       const hit = hitungHonor(
         sesiRange,
@@ -780,8 +702,8 @@ export default function HonorPage() {
         modeLabel,
         periodeLabel,
         periodeBerkas,
-        namaGuru: AKUN_DUMMY.nama,
-        nip: AKUN_DUMMY.nip,
+        namaGuru: profil.nama,
+        nip: profil.nip ?? "-",
         tarif,
         baris: hit.baris.map((b) => {
           const bagianKet: string[] = [];
@@ -1013,7 +935,9 @@ export default function HonorPage() {
               />
               <div className="h-teacher-text">
                 <p className="h-teacher-name">{profil.nama}</p>
-                <span className="h-teacher-pill">Matematika · SMP/SMA</span>
+                {labelPenugasan(profil) && (
+                  <span className="h-teacher-pill">{labelPenugasan(profil)}</span>
+                )}
               </div>
             </section>
 

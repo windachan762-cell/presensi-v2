@@ -15,10 +15,13 @@ import {
   type HasilJpEfektif,
 } from "../../lib/pengaturan-honor";
 import {
+  hariIniWIB,
+  labelTanggalLengkap,
   periodeBerjalan,
   periodePertama,
 } from "../../lib/periode";
 import {
+  jpEfektifSesi,
   periksaSelesaiOtomatis,
   pratinjauSelesai,
   selesaikanSesi,
@@ -26,10 +29,12 @@ import {
   sisaWaktuTeks,
   type SesiPresensi,
 } from "../../lib/sesi";
+import { identitasGuruBerjalan, sesiMilikSlug } from "../../lib/identitas-guru";
+import { sesiAccGuruPeriode } from "../../lib/sesi-tampil";
 import NotifBell from "../../components/NotifBell";
 import ModeSwitch from "../../components/ModeSwitch";
 import AvatarAkun from "../../components/AvatarAkun";
-import { useProfilAkun } from "../../lib/profil-akun";
+import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import "./beranda-sesi.css";
 
@@ -289,7 +294,7 @@ const menuCepat = [
   { label: "Jadwal", Icon: CalendarIcon, peach: false, href: "/jadwal" as string | undefined },
   { label: "Guru Piket", Icon: IdCardIcon, peach: false, href: "/piket" as string | undefined },
   { label: "Slip Gaji", Icon: ReceiptIcon, peach: true, href: "/honor" as string | undefined },
-  { label: "Absen", Icon: CalendarCheckIcon, peach: false, href: "/izin" as string | undefined },
+  { label: "Izin", Icon: CalendarCheckIcon, peach: false, href: "/izin" as string | undefined },
   { label: "Panduan", Icon: BookIcon, peach: false, href: "/pengaturan/bantuan" as string | undefined },
 ];
 
@@ -301,7 +306,11 @@ export default function BerandaPage() {
   const [sesi, setSesi] = useState<SesiPresensi | null>(null);
   const [libur, setLibur] = useState<PeriodeLibur | null>(null);
   const [labelPeriode, setLabelPeriode] = useState("");
-  const [tarifJp, setTarifJp] = useState(PENGATURAN_HONOR_BAWAAN.tarifJp);
+  const [tanggalLabel, setTanggalLabel] = useState("");
+  /* Ringkasan honor NYATA guru sesi ini (F1+F5): dihitung dari sesi
+     Di-ACC miliknya pada periode berjalan lewat sumber tunggal yang
+     sama dengan halaman Honor — bukan angka contoh hardcoded. */
+  const [ringkasan, setRingkasan] = useState({ jp: 0, sesi: 0, honor: 0 });
   const [sheet, setSheet] = useState<JenisSheet | null>(null);
   const [alasan, setAlasan] = useState("");
   const [galatAlasan, setGalatAlasan] = useState("");
@@ -311,11 +320,25 @@ export default function BerandaPage() {
      gajian berjalan (resolver periode.ts). */
   function muat() {
     periksaSelesaiOtomatis();
-    setSesi(sesiBerlangsung());
+    const identitas = identitasGuruBerjalan();
+    const berjalanSesi = sesiBerlangsung();
+    setSesi(
+      berjalanSesi && sesiMilikSlug(berjalanSesi, identitas.slug)
+        ? berjalanSesi
+        : null,
+    );
     setLibur(liburBerjalanHariIni());
+    setTanggalLabel(labelTanggalLengkap(hariIniWIB()));
     const berjalan = periodeBerjalan() ?? periodePertama();
     setLabelPeriode(berjalan.label);
-    setTarifJp(bacaPengaturanHonor().tarifJp);
+    const tarif = bacaPengaturanHonor().tarifJp;
+    const sesiAcc = sesiAccGuruPeriode(
+      identitas.slug,
+      berjalan.dari,
+      berjalan.sampai,
+    );
+    const totalJp = sesiAcc.reduce((n, s) => n + jpEfektifSesi(s), 0);
+    setRingkasan({ jp: totalJp, sesi: sesiAcc.length, honor: totalJp * tarif });
     setSiap(true);
   }
 
@@ -414,18 +437,22 @@ export default function BerandaPage() {
         <section className="b-greet-card">
           <div className="b-greet-top">
             <AvatarAkun
-              foto={profil.foto}
-              inisial={profil.inisial}
+              foto={profil.siap ? profil.foto : null}
+              inisial={profil.siap ? profil.inisial : "…"}
               nama={profil.nama}
               kelasImg="b-greet-avatar-img"
               kelasInisial="b-greet-avatar"
             />
             <div className="b-greet-text">
-              <p className="b-date">Senin, 12 Mei 2025</p>
+              <p className="b-date">{tanggalLabel || " "}</p>
               <h1 className="b-greeting">
-                Assalamualaikum, {profil.nama}
+                {profil.siap
+                  ? `Assalamu'alaikum, ${profil.nama}`
+                  : "Assalamu'alaikum…"}
               </h1>
-              <span className="b-pill">Matematika · SMP/SMA</span>
+              {labelPenugasan(profil) && (
+                <span className="b-pill">{labelPenugasan(profil)}</span>
+              )}
             </div>
           </div>
         </section>
@@ -523,8 +550,10 @@ export default function BerandaPage() {
               <ClockIcon />
               <span>Total Mengajar</span>
             </div>
-            <p className="b-stat-big">36 JP</p>
-            <p className="b-stat-small">18 sesi tercatat</p>
+            <p className="b-stat-big">{siap ? `${ringkasan.jp} JP` : "—"}</p>
+            <p className="b-stat-small">
+              {siap ? `${ringkasan.sesi} sesi tercatat` : "Memuat…"}
+            </p>
           </section>
           <section className="b-stat-card">
             <div className="b-stat-head">
@@ -535,7 +564,9 @@ export default function BerandaPage() {
                 Terverifikasi
               </span>
             </div>
-            <p className="b-stat-big b-stat-money">{formatRp(36 * tarifJp)}</p>
+            <p className="b-stat-big b-stat-money">
+              {siap ? formatRp(ringkasan.honor) : "—"}
+            </p>
           </section>
         </div>
 

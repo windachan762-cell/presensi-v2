@@ -5,7 +5,8 @@
    NIP, kontak) WAJIB membaca dari sini — bukan konstanta template.
    Lapisan baca (yang menang di atas):
      1. Hasil edit user yang tersimpan di perangkat
-        (foto: "presensi-v2:foto-profil", kontak: "presensi-v2:kontak")
+        (foto: "presensi-v2:foto-profil:<email-asli akun>" — PER AKUN,
+        lihat kunciFotoProfilAkun; kontak: "presensi-v2:kontak")
      2. Akun efektif sesi login (dummy + override kredensial)
    Perubahan profil disiarkan lewat event EVT_PROFIL_BERUBAH (dan
    event "storage" antar-tab) supaya permukaan yang sedang terbuka
@@ -30,11 +31,7 @@ import {
   penugasanDari,
   type PenugasanMapel,
 } from "./admin-data";
-import {
-  KUNCI_FOTO_PROFIL,
-  bacaFotoProfil,
-  bacaKontak,
-} from "./pengaturan";
+import { KUNCI_FOTO_PROFIL, bacaKontak } from "./pengaturan";
 import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
 
 export const EVT_PROFIL_BERUBAH = "presensi-v2:profil-berubah";
@@ -56,6 +53,11 @@ export interface ProfilAkun {
       akun itu yang memakai data contoh tampilannya (mis. kartu mapel
       kaya di Informasi Pribadi); guru dataset melihat datanya sendiri. */
   guruDummy: boolean;
+  /** true bila profil ini hasil bacaan sesi berjalan yang sebenarnya;
+      false untuk objek bawaan pra-effect pada render pertama
+      useProfilAkun (permukaan per-akun menampilkan keadaan memuat
+      netral selama false, bukan data akun bawaan/akun lain). */
+  siap: boolean;
 }
 
 function akunDasar(): AkunDummy {
@@ -93,12 +95,26 @@ export function bacaProfilAkun(): ProfilAkun {
     email: akun.email,
     nip,
     peran: akun.peran,
-    foto: bacaFotoProfil(),
+    foto: bacaFotoProfilAkun(),
     inisial: inisialDariNama(nama),
     kontak: bacaKontak(),
     penugasan: guruDataset ? penugasanDari(bacaMapelGuru(), guruDataset) : [],
     guruDummy: akun.emailAsli === AKUN_DUMMY.email,
+    siap: true,
   };
+}
+
+/**
+ * Label penugasan ringkas untuk pil identitas ("Matematika ·
+ * SMP/SMA") — diturunkan dari penugasan mapel akun di dataset guru,
+ * BUKAN teks hardcoded milik guru dummy. Null bila akun belum punya
+ * penugasan apa pun (pil disembunyikan, bukan diisi contoh).
+ */
+export function labelPenugasan(p: ProfilAkun): string | null {
+  if (!p.penugasan || p.penugasan.length === 0) return null;
+  const mapel = Array.from(new Set(p.penugasan.map((x) => x.mapel)));
+  const jenjang = Array.from(new Set(p.penugasan.map((x) => x.jenjang)));
+  return `${mapel.join(", ")} · ${jenjang.join("/")}`;
 }
 
 /** Siarkan bahwa profil berubah (dipakai semua penulis kunci profil). */
@@ -111,14 +127,61 @@ export function siarkanProfilBerubah(): void {
   }
 }
 
-/** Tulis foto profil HANYA ke penyimpanan lokal + siarkan perubahan. */
+/* KUNCI FOTO PROFIL LOKAL PER AKUN (perbaikan kebocoran antar-akun,
+   uji ulang live 2026-12-10): dulu foto disimpan pada SATU kunci
+   global "presensi-v2:foto-profil", sehingga akun apa pun yang masuk
+   di peramban yang sama mewarisi foto akun sebelumnya — guru yang
+   baru dibuat tampil memakai foto orang lain padahal belum pernah
+   memasang foto. Kini kuncinya diturunkan dari IDENTITAS ORANG yang
+   sedang masuk (emailAsli akun sesi; pasangan pemilik↔guru bawaan
+   memakai satu kunci bersama karena mereka satu orang), jadi setiap
+   akun hanya pernah membaca kuncinya sendiri. */
+export function kunciFotoProfilAkun(): string {
+  const akun = akunDasar();
+  const idOrang =
+    akun.emailAsli === AKUN_ADMIN.email ? AKUN_DUMMY.email : akun.emailAsli;
+  return `${KUNCI_FOTO_PROFIL}:${idOrang.trim().toLowerCase()}`;
+}
+
+/** Baca foto profil lokal MILIK akun sesi berjalan saja. Kunci lama
+    global hanya diwarisi oleh pasangan pemilik↔guru bawaan (foto di
+    sana dipasang orang itu sebelum kunci per-akun ada) lalu
+    dipindahkan ke kunci per-akunnya; akun lain tidak pernah
+    mewarisinya. */
+function bacaFotoProfilAkun(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const kunci = kunciFotoProfilAkun();
+    const tersimpan = window.localStorage.getItem(kunci);
+    if (tersimpan) return tersimpan;
+    const akun = akunDasar();
+    if (
+      akun.emailAsli === AKUN_DUMMY.email ||
+      akun.emailAsli === AKUN_ADMIN.email
+    ) {
+      const lama = window.localStorage.getItem(KUNCI_FOTO_PROFIL);
+      if (lama) {
+        window.localStorage.setItem(kunci, lama);
+        window.localStorage.removeItem(KUNCI_FOTO_PROFIL);
+        return lama;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Tulis foto profil HANYA ke penyimpanan lokal (kunci per akun milik
+    sesi berjalan) + siarkan perubahan. */
 function tulisFotoProfilLokal(dataUrl: string | null): boolean {
   if (typeof window === "undefined") return false;
   try {
+    const kunci = kunciFotoProfilAkun();
     if (dataUrl) {
-      window.localStorage.setItem(KUNCI_FOTO_PROFIL, dataUrl);
+      window.localStorage.setItem(kunci, dataUrl);
     } else {
-      window.localStorage.removeItem(KUNCI_FOTO_PROFIL);
+      window.localStorage.removeItem(kunci);
     }
   } catch {
     return false;
@@ -192,7 +255,7 @@ async function sinkronFotoProfilDariServer(): Promise<void> {
     for (const email of daftar) {
       const dariServer = await ambilFotoProfilServer(email);
       if (!dariServer) continue;
-      if (dariServer !== bacaFotoProfil()) {
+      if (dariServer !== bacaFotoProfilAkun()) {
         tulisFotoProfilLokal(dariServer);
       }
       return;
@@ -235,5 +298,6 @@ export function useProfilAkun(): ProfilAkun {
     kontak: bacaKontak(),
     penugasan: [],
     guruDummy: true,
+    siap: false,
   };
 }

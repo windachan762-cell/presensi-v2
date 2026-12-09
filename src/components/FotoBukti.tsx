@@ -14,7 +14,7 @@ const MAX_SCALE = 3;
 
 function CameraSmallIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -31,7 +31,7 @@ function CameraSmallIcon() {
 
 function PinSmallIcon() {
   return (
-    <svg
+    <svg width={20} height={20}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -48,7 +48,7 @@ function PinSmallIcon() {
 
 function ZoomInIcon() {
   return (
-    <svg
+    <svg width={19} height={19}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -66,7 +66,7 @@ function ZoomInIcon() {
 
 function XIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

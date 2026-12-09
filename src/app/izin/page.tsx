@@ -6,17 +6,20 @@ import { useRouter } from "next/navigation";
 import {
   guruIzinNama,
   KATEGORI_IZIN,
-  SESI_IZIN,
-  TANGGAL_IZIN,
   bacaIzin,
   buatIdIzin,
   hapusIzin,
   hitungHariKerja,
   kunciKlaimIzin,
+  labelHariIniIzin,
+  labelJenisIzin,
+  opsiTanggalIzin,
   sesiById,
+  sesiIzinUntukGuru,
   simpanIzin,
   type ModeIzin,
   type PengajuanIzin,
+  type SesiIzin,
 } from "../../lib/izin";
 import { bacaKlaim, simpanKlaim } from "../../lib/piket";
 import { kirimNotif } from "../../lib/notifikasi";
@@ -27,7 +30,7 @@ import NotifBell from "../../components/NotifBell";
 
 function ArrowLeftIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 12H4.5" />
       <path d="m10.5 6-6 6 6 6" />
     </svg>
@@ -36,7 +39,7 @@ function ArrowLeftIcon() {
 
 function BellIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M18 9.5a6 6 0 1 0-12 0c0 5-2.2 6.2-2.2 6.2h16.4S18 14.5 18 9.5" />
       <path d="M10 19a2.2 2.2 0 0 0 4 0" />
     </svg>
@@ -45,7 +48,7 @@ function BellIcon() {
 
 function CalendarIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3.6" y="5" width="16.8" height="15.4" rx="2" />
       <path d="M3.6 9.8h16.8" />
       <path d="M8 2.8V6M16 2.8V6" />
@@ -56,7 +59,7 @@ function CalendarIcon() {
 
 function CalendarCheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3.6" y="5" width="16.8" height="15.4" rx="2" />
       <path d="M3.6 9.8h16.8" />
       <path d="M8 2.8V6M16 2.8V6" />
@@ -67,7 +70,7 @@ function CalendarCheckIcon() {
 
 function ClockIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8.6" />
       <path d="M12 7.4V12l3.2 2" />
     </svg>
@@ -76,7 +79,7 @@ function ClockIcon() {
 
 function ChevronDownIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m6 9.5 6 6 6-6" />
     </svg>
   );
@@ -84,7 +87,7 @@ function ChevronDownIcon() {
 
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m5 12.6 4.4 4.4L19 7.4" />
     </svg>
   );
@@ -92,7 +95,7 @@ function CheckIcon() {
 
 function UploadIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={29} height={29} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5L14 3.5Z" />
       <path d="M14 3.5v5h4.5" />
       <path d="M12 17.5v-6" />
@@ -103,7 +106,7 @@ function UploadIcon() {
 
 function SendIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 3 10.2 13.8" />
       <path d="M21 3 14.4 21l-4.2-7.2L3 9.6 21 3Z" />
     </svg>
@@ -112,7 +115,7 @@ function SendIcon() {
 
 function HistoryIcon() {
   return (
-    <svg className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={24} height={24} className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3.6 12a8.4 8.4 0 1 1 2.5 6" />
       <path d="M3.4 12.2 3.2 7.6M3.4 12.2l4.4.4" />
       <path d="M12 8v4.2l3 1.8" />
@@ -122,7 +125,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={24} height={24} className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m4 11 8-7 8 7" />
       <path d="M6.5 9.5V20h11V9.5" />
     </svg>
@@ -131,7 +134,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={24} height={24} className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5.5 3.2h13V21l-2.2-1.5L14.1 21l-2.1-1.5L9.9 21l-2.2-1.5L5.5 21V3.2Z" />
       <path d="M8.8 8h6.4M8.8 11.6h6.4" />
     </svg>
@@ -140,7 +143,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={24} height={24} className="b-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3.1" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.23.6.86 1 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09c-.65 0-1.28.4-1.51 1Z" />
     </svg>
@@ -181,8 +184,6 @@ function NavAbsen() {
 
 /* ---------- Halaman ---------- */
 
-const ALASAN_AWAL =
-  "Menghadiri acara keluarga mendadak di luar kota bersama orang tua.";
 const BATAS_BUKTI = 5 * 1024 * 1024;
 
 export default function IzinPage() {
@@ -191,14 +192,16 @@ export default function IzinPage() {
 
   const [tersimpan, setTersimpan] = useState<PengajuanIzin | null>(null);
   const [mode, setMode] = useState<ModeIzin>("hari");
-  const [mulai, setMulai] = useState(TANGGAL_IZIN[0]);
-  const [selesai, setSelesai] = useState(TANGGAL_IZIN[2]);
-  const [sesiIds, setSesiIds] = useState<string[]>([
-    SESI_IZIN[0].id,
-    SESI_IZIN[2].id,
-  ]);
-  const [kategori, setKategori] = useState("Keperluan Keluarga");
-  const [alasan, setAlasan] = useState(ALASAN_AWAL);
+  /* F3: nilai awal form TIDAK lagi contoh desain — tanggal mulai &
+     selesai = HARI INI (WIB) yang sebenarnya, opsi tanggal dibangun
+     dari hari ini, sesi dari jadwal resmi guru, alasan kosong. */
+  const [opsiTanggal, setOpsiTanggal] = useState<string[]>([]);
+  const [namaGuru, setNamaGuru] = useState("");
+  const [mulai, setMulai] = useState("");
+  const [selesai, setSelesai] = useState("");
+  const [sesiIds, setSesiIds] = useState<string[]>([]);
+  const [kategori, setKategori] = useState(KATEGORI_IZIN[0]);
+  const [alasan, setAlasan] = useState("");
   const [bukti, setBukti] = useState<{ nama: string; ukuran: number } | null>(
     null
   );
@@ -221,6 +224,26 @@ export default function IzinPage() {
   useEffect(() => {
     setTersimpan(bacaIzin());
   }, []);
+
+  /* Nilai awal nyata (F3): opsi & pilihan tanggal dari HARI INI (WIB),
+     nama guru dari sesi yang masuk — dasar pilihan sesi jadwal. */
+  useEffect(() => {
+    const hariIni = labelHariIniIzin();
+    setOpsiTanggal(opsiTanggalIzin());
+    setMulai((lama) => lama || hariIni);
+    setSelesai((lama) => lama || hariIni);
+    setNamaGuru(guruIzinNama());
+  }, []);
+
+  /* Sesi yang dapat dipilih: jadwal RESMI guru berjalan pada tanggal
+     mulai terpilih. Ganti tanggal/guru → pilihan sesi di-nol-kan. */
+  const sesiPilihan: SesiIzin[] = useMemo(
+    () => (namaGuru && mulai ? sesiIzinUntukGuru(namaGuru, mulai) : []),
+    [namaGuru, mulai],
+  );
+  useEffect(() => {
+    setSesiIds([]);
+  }, [mulai, namaGuru]);
 
   const hariKerja = useMemo(
     () => (mode === "jp" ? 1 : Math.max(0, hitungHariKerja(mulai, selesai))),
@@ -247,12 +270,22 @@ export default function IzinPage() {
   }
 
   function kirim() {
+    if (!mulai || !selesai) {
+      setError("Tanggal izin belum termuat. Tunggu sebentar lalu coba lagi.");
+      return;
+    }
     if (mode === "hari" && hitungHariKerja(mulai, selesai) < 0) {
       setError("Tanggal Selesai tidak boleh sebelum Tanggal Mulai.");
       return;
     }
-    if (sesiIds.length === 0) {
-      setError("Pilih minimal satu mata pelajaran & JP.");
+    /* Mode JP: sesi wajib dipilih dari jadwal resmi hari itu. Mode
+       rentang hari: sesi opsional (seluruh hari tercakup izin). */
+    if (mode === "jp" && sesiIds.length === 0) {
+      setError(
+        sesiPilihan.length === 0
+          ? "Tidak ada jadwal mengajar pada tanggal ini, jadi tidak ada sesi yang bisa diizinkan."
+          : "Pilih minimal satu mata pelajaran & JP.",
+      );
       return;
     }
     if (!alasan.trim()) {
@@ -264,7 +297,7 @@ export default function IzinPage() {
       mode,
       mulai,
       selesai: mode === "hari" ? selesai : mulai,
-      sesiIds: SESI_IZIN.filter((s) => sesiIds.includes(s.id)).map((s) => s.id),
+      sesiIds: sesiPilihan.filter((s) => sesiIds.includes(s.id)).map((s) => s.id),
       kategori,
       alasan: alasan.trim(),
       buktiNama: bukti?.nama ?? null,
@@ -301,11 +334,14 @@ export default function IzinPage() {
     hapusIzin();
     setTersimpan(null);
     setMode("hari");
-    setMulai(TANGGAL_IZIN[0]);
-    setSelesai(TANGGAL_IZIN[2]);
-    setSesiIds([SESI_IZIN[0].id, SESI_IZIN[2].id]);
-    setKategori("Keperluan Keluarga");
-    setAlasan(ALASAN_AWAL);
+    /* Reset ke keadaan awal yang JUJUR: hari ini, tanpa sesi
+       tercentang, tanpa alasan contoh. */
+    const hariIni = labelHariIniIzin();
+    setMulai(hariIni);
+    setSelesai(hariIni);
+    setSesiIds([]);
+    setKategori(KATEGORI_IZIN[0]);
+    setAlasan("");
     setBukti(null);
     setError("");
     mintaPopupHasil({
@@ -367,11 +403,7 @@ export default function IzinPage() {
             <dl className="z-summary">
               <div className="z-summary-row">
                 <dt>Jenis Izin</dt>
-                <dd>
-                  {tersimpan.mode === "hari"
-                    ? "Beberapa Hari"
-                    : "Mapel / JP Tertentu"}
-                </dd>
+                <dd>{labelJenisIzin(tersimpan)}</dd>
               </div>
               <div className="z-summary-row">
                 <dt>{tersimpan.mode === "hari" ? "Rentang Tanggal" : "Tanggal Izin"}</dt>
@@ -461,7 +493,8 @@ export default function IzinPage() {
               <div className="z-card-head">
                 <h2 className="z-card-title">Rentang Tanggal Izin</h2>
                 <span className="z-pill-mint">
-                  {mode === "hari" ? "Beberapa Hari" : "Mapel / JP Tertentu"}
+                  {/* Label mengikuti rentang sebenarnya (F3). */}
+                  {labelJenisIzin({ mode, mulai, selesai })}
                 </span>
               </div>
 
@@ -481,7 +514,7 @@ export default function IzinPage() {
                     if (error) setError("");
                   }}
                 >
-                  {TANGGAL_IZIN.map((t) => (
+                  {opsiTanggal.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
@@ -510,7 +543,7 @@ export default function IzinPage() {
                         if (error) setError("");
                       }}
                     >
-                      {TANGGAL_IZIN.map((t) => (
+                      {opsiTanggal.map((t) => (
                         <option key={t} value={t}>
                           {t}
                         </option>
@@ -539,7 +572,14 @@ export default function IzinPage() {
               </div>
               <p className="z-card-sub">Tanggal Izin: {mulai}</p>
               <div className="z-sesi-list">
-                {SESI_IZIN.map((sesi) => {
+                {sesiPilihan.length === 0 && (
+                  <p className="z-teks-kosong" role="note">
+                    Tidak ada jadwal mengajar pada tanggal ini menurut
+                    Setting Jadwal Guru. Izin rentang hari tetap dapat
+                    diajukan tanpa memilih sesi.
+                  </p>
+                )}
+                {sesiPilihan.map((sesi) => {
                   const aktif = sesiIds.includes(sesi.id);
                   return (
                     <button

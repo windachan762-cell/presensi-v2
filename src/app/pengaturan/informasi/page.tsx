@@ -8,6 +8,7 @@ import { bacaKontak } from "../../../lib/pengaturan";
 import { sesiPunyaHakAdmin } from "../../../lib/dummy";
 import { mintaPopupHasil, pesanGalat } from "../../../lib/popup-hasil";
 import {
+  labelPenugasan,
   simpanFotoProfil,
   useProfilAkun,
 } from "../../../lib/profil-akun";
@@ -16,7 +17,7 @@ import {
 
 function CameraIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h1.8l1.6-2.4a1 1 0 0 1 .83-.45h4.54a1 1 0 0 1 .83.45L16.7 7h1.8A1.5 1.5 0 0 1 20 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V8.5Z" />
       <circle cx="12" cy="13" r="3.4" />
     </svg>
@@ -25,7 +26,7 @@ function CameraIcon() {
 
 function IdBadgeIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="2.6" y="4.6" width="18.8" height="14.8" rx="2" />
       <circle cx="8.6" cy="10.4" r="2" />
       <path d="M5.2 16.8c.6-1.9 1.8-2.8 3.4-2.8s2.8.9 3.4 2.8" />
@@ -36,7 +37,7 @@ function IdBadgeIcon() {
 
 function CapSmallIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
       <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
     </svg>
@@ -45,7 +46,7 @@ function CapSmallIcon() {
 
 function PersonIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="8" r="3.6" />
       <path d="M5 20c.8-3.4 3.4-5 7-5s6.2 1.6 7 5" />
     </svg>
@@ -54,7 +55,7 @@ function PersonIcon() {
 
 function MailIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="5.5" width="18" height="13" rx="2" />
       <path d="m4 7.5 8 6 8-6" />
     </svg>
@@ -63,7 +64,7 @@ function MailIcon() {
 
 function PhoneIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 4h4l1.5 4.5L8 10.5a12 12 0 0 0 5.5 5.5l2-2.5L20 15v4a2 2 0 0 1-2.2 2A18.5 18.5 0 0 1 3 6.2 2 2 0 0 1 5 4Z" />
     </svg>
   );
@@ -71,7 +72,7 @@ function PhoneIcon() {
 
 function PinIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 21.5s-6.8-5.6-6.8-10.4a6.8 6.8 0 0 1 13.6 0c0 4.8-6.8 10.4-6.8 10.4Z" />
       <circle cx="12" cy="10.8" r="2.4" />
     </svg>
@@ -80,7 +81,7 @@ function PinIcon() {
 
 function BookIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z" />
       <path d="M4 18V5.5" />
       <path d="M20 18H6.5A2.5 2.5 0 0 0 4 20.5" />
@@ -91,7 +92,7 @@ function BookIcon() {
 
 function ClockIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8.6" />
       <path d="M12 7.4V12l3.2 2" />
     </svg>
@@ -100,7 +101,7 @@ function ClockIcon() {
 
 function LockTinyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="5" y="10.6" width="14" height="9.6" rx="2" />
       <path d="M8 10.6V7.8a4 4 0 0 1 8 0v2.8" />
     </svg>
@@ -109,7 +110,7 @@ function LockTinyIcon() {
 
 function PencilIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M16.8 4.2a2.3 2.3 0 0 1 3.2 3.2L8.6 18.8 4 20l1.2-4.6L16.8 4.2Z" />
     </svg>
   );
@@ -117,7 +118,7 @@ function PencilIcon() {
 
 function SendIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 3.5 10.2 14.3" />
       <path d="M21 3.5 14.5 21l-4.3-6.7L3.5 10 21 3.5Z" />
     </svg>
@@ -279,10 +280,12 @@ export default function InformasiPage() {
                 {profil.email}
               </span>
             </p>
-            <span className="s-pill-peach">
-              <CapSmallIcon />
-              Matematika · SMP/SMA
-            </span>
+            {labelPenugasan(profil) && (
+              <span className="s-pill-peach">
+                <CapSmallIcon />
+                {labelPenugasan(profil)}
+              </span>
+            )}
             {fotoBaru ? (
               <p className="s-sukses">Foto profil diperbarui.</p>
             ) : null}

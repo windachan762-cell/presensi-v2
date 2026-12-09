@@ -10,6 +10,8 @@ import {
   labelStatusSesi,
 } from "../../lib/sesi-tampil";
 import { NAMA_BULAN, hariIniWIB } from "../../lib/periode";
+import { identitasGuruBerjalan, sesiMilikSlug } from "../../lib/identitas-guru";
+import { slugGuru } from "../../lib/jadwal-guru";
 import NotifBell from "../../components/NotifBell";
 
 /* ---------- Ikon ---------- */
@@ -32,7 +34,7 @@ function CapIcon() {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -50,7 +52,7 @@ function BellIcon() {
 
 function ChevronLeftIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -66,7 +68,7 @@ function ChevronLeftIcon() {
 
 function ChevronRightIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -82,7 +84,7 @@ function ChevronRightIcon() {
 
 function CalendarIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -101,7 +103,7 @@ function CalendarIcon() {
 
 function CalendarCheckIcon() {
   return (
-    <svg
+    <svg width={29} height={29}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -120,7 +122,7 @@ function CalendarCheckIcon() {
 
 function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
   return (
-    <svg
+    <svg width={26} height={26}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -139,7 +141,7 @@ function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
 
 function BookIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -156,7 +158,7 @@ function BookIcon() {
 
 function IdCardIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -175,7 +177,7 @@ function IdCardIcon() {
 
 function CheckCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -192,7 +194,7 @@ function CheckCircleIcon() {
 
 function ClockSmallIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -209,7 +211,7 @@ function ClockSmallIcon() {
 
 function XCircleIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -226,7 +228,7 @@ function XCircleIcon() {
 
 function InfoIcon() {
   return (
-    <svg
+    <svg width={21} height={21}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -244,7 +246,7 @@ function InfoIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -263,7 +265,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -281,7 +283,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -299,7 +301,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -464,11 +466,22 @@ export default function RiwayatPage() {
     return { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)) };
   });
 
-  /* Pengajuan izin + daftar sesi (store terpusat digabung contoh
-     benih, terbaru dulu) dibaca setelah halaman tampil. */
+  /* Pengajuan izin + daftar sesi dibaca setelah halaman tampil,
+     DISARING ke guru yang sedang masuk (F1): riwayat hanya berisi
+     sesi & izin milik guru sesi itu sendiri — sesi guru lain dan
+     sesi contoh guru dummy tidak lagi bocor ke guru dataset.
+     Kartu izin hanya tampil bila pengajuan itu milik guru ini. */
   useEffect(() => {
-    setIzin(bacaIzin());
-    setDaftar(bacaSesiGabungan());
+    const identitas = identitasGuruBerjalan();
+    const izinSaya = bacaIzin();
+    setIzin(
+      izinSaya && slugGuru(izinSaya.guru) === identitas.slug
+        ? izinSaya
+        : null,
+    );
+    setDaftar(
+      bacaSesiGabungan().filter((s) => sesiMilikSlug(s, identitas.slug)),
+    );
   }, []);
 
   function geserBulan(delta: number) {

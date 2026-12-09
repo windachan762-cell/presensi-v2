@@ -15,6 +15,7 @@ import {
   GuruAdmin,
   Jenjang,
   KatalogMapel,
+  PenugasanMapel,
   PetaMapelGuru,
   PeranAkun,
   RESET_AWAL,
@@ -55,7 +56,7 @@ import {
 /* ---------- Ikon SVG ---------- */
 
 const IkonTopi = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M2.5 9 12 4l9.5 5L12 14 2.5 9Z" />
     <path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5" />
     <path d="M21.5 9v5" />
@@ -63,47 +64,47 @@ const IkonTopi = (
 );
 
 const IkonLonceng = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
     <path d="M10 20a2.2 2.2 0 0 0 4 0" />
   </svg>
 );
 
 const IkonCari = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
     <circle cx="11" cy="11" r="7" />
     <path d="m20.5 20.5-4.6-4.6" />
   </svg>
 );
 
 const IkonTambah = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
     <path d="M12 5v14M5 12h14" />
   </svg>
 );
 
 const IkonPutar = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M20 12a8 8 0 1 1-2.34-5.66" />
     <path d="M20 3v4h-4" />
   </svg>
 );
 
 const IkonCentang = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m4.5 12.5 5 5 10-11" />
   </svg>
 );
 
 const IkonSurat = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3" y="5" width="18" height="14" rx="2" />
     <path d="m3.5 7 8.5 6 8.5-6" />
   </svg>
 );
 
 const IkonId = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="2.5" y="5" width="19" height="14" rx="2" />
     <circle cx="8.5" cy="11" r="2" />
     <path d="M5.8 16.5c.5-1.4 1.5-2 2.7-2s2.2.6 2.7 2M14.5 9.5H18M14.5 13H18" />
@@ -111,26 +112,26 @@ const IkonId = (
 );
 
 const IkonBuku = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13Z" />
     <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
   </svg>
 );
 
 const IkonPensil = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z" />
   </svg>
 );
 
 const IkonTutup = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+  <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
 
 const IkonMedali = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <circle cx="12" cy="9" r="5.5" />
     <path d="m8.8 13.5-1.6 7L12 17.8l4.8 2.7-1.6-7" />
   </svg>
@@ -259,6 +260,9 @@ export default function DataGuruPage() {
   }
   const [pilihJenjangMapel, setPilihJenjangMapel] = useState<"SMP" | "SMA">("SMP");
   const [pilihMapel, setPilihMapel] = useState("");
+  /* Penugasan mapel yang sedang disusun pada form TAMBAH guru (F12);
+     disimpan ke peta mapel guru bersamaan dengan guru barunya. */
+  const [penugasanTambah, setPenugasanTambah] = useState<PenugasanMapel[]>([]);
   const [pesanMapelGuru, setPesanMapelGuruMentah] = useState<string | null>(null);
   function setPesanMapelGuru(teks: string | null) {
     setPesanMapelGuruMentah(teks);
@@ -371,6 +375,12 @@ export default function DataGuruPage() {
   function bukaTambah() {
     setForm(FORM_KOSONG);
     setPesanForm(null);
+    /* F12: penugasan mapel form TAMBAH mulai kosong, diisi lewat
+       bagian Kelola Mapel di modal yang sama (dulu harus Edit dulu). */
+    setPenugasanTambah([]);
+    setPesanMapelGuru(null);
+    setPilihJenjangMapel("SMP");
+    setPilihMapel("");
     setModalTambah(true);
   }
 
@@ -450,13 +460,23 @@ export default function DataGuruPage() {
         pesan: `Data ${nama} telah disimpan.`,
       });
     } else {
+      /* F12: penugasan mapel dari form tambah ikut menentukan mapel
+         utama & jenjang record baru (kedua jenjang → "SMP/SMA"), dan
+         disimpan ke peta penugasan bersamaan dengan guru barunya. */
+      const jenjangDariTugas: Jenjang =
+        penugasanTambah.length === 0
+          ? form.jenjang
+          : penugasanTambah.some((p) => p.jenjang === "SMP") &&
+              penugasanTambah.some((p) => p.jenjang === "SMA")
+            ? "SMP/SMA"
+            : penugasanTambah[0].jenjang;
       const baru: GuruAdmin = {
         id: `guru-${Date.now()}`,
         nama,
         email,
         nip,
-        mapel: "",
-        jenjang: form.jenjang,
+        mapel: penugasanTambah[0]?.mapel ?? "",
+        jenjang: jenjangDariTugas,
         inisial: inisialDariNama(nama),
         avatar: warnaDariNama(nama),
         aktif: form.aktif,
@@ -469,11 +489,19 @@ export default function DataGuruPage() {
       const daftarBaru = [...tambahan, baru];
       setTambahan(daftarBaru);
       simpanGuruTambahan(daftarBaru);
+      if (penugasanTambah.length > 0) {
+        const petaBaru = { ...mapelGuru, [baru.id]: penugasanTambah };
+        setMapelGuru(petaBaru);
+        simpanMapelGuru(petaBaru);
+      }
       setModalTambah(false);
       mintaPopupHasil({
         sukses: true,
         judul: "Guru Ditambahkan",
-        pesan: `${nama} telah ditambahkan ke daftar guru.`,
+        pesan:
+          penugasanTambah.length > 0
+            ? `${nama} telah ditambahkan dengan ${penugasanTambah.length} penugasan mapel.`
+            : `${nama} telah ditambahkan ke daftar guru.`,
       });
     }
   }
@@ -520,6 +548,41 @@ export default function DataGuruPage() {
       judul: "Penugasan Mapel Dihapus",
       pesan: `${mapel} ${jenjang} tidak lagi ditugaskan ke ${guruEdit.nama}.`,
     });
+  }
+
+  /* ----- Kelola Mapel pada form TAMBAH guru (F12) -----
+     Logika yang sama dengan Kelola Mapel di modal edit (katalog yang
+     sama, cegah ganda yang sama), hanya sasarannya daftar lokal yang
+     disimpan bersama guru baru saat form dikirim. */
+
+  function tambahPenugasanMapelBaru() {
+    const mapel = pilihMapel || katalog[pilihJenjangMapel === "SMP" ? "smp" : "sma"][0] || "";
+    if (!mapel) {
+      setPesanMapelGuru(`Katalog mapel ${pilihJenjangMapel} masih kosong.`);
+      return;
+    }
+    if (
+      penugasanTambah.some(
+        (p) => p.jenjang === pilihJenjangMapel && p.mapel === mapel,
+      )
+    ) {
+      setPesanMapelGuru(`${mapel} ${pilihJenjangMapel} sudah ditambahkan.`);
+      return;
+    }
+    setPenugasanTambah([
+      ...penugasanTambah,
+      { jenjang: pilihJenjangMapel, mapel },
+    ]);
+    setPesanMapelGuru(null);
+  }
+
+  function hapusPenugasanMapelBaru(jenjang: "SMP" | "SMA", mapel: string) {
+    setPenugasanTambah(
+      penugasanTambah.filter(
+        (p) => !(p.jenjang === jenjang && p.mapel === mapel),
+      ),
+    );
+    setPesanMapelGuru(null);
   }
 
   /* ----- Kelola Jabatan per guru (di modal edit) ----- */
@@ -960,7 +1023,7 @@ export default function DataGuruPage() {
                   <span className="d-chip" key={mapel}>
                     <span className="d-chip-teks">
                       <span className="d-chip-nama">{mapel}</span>
-                      <span className="d-chip-pakai">dipakai {pemakai} guru</span>
+                      <span className="d-chip-pakai">{`dipakai ${pemakai} guru`}</span>
                     </span>
                     <button
                       type="button"
@@ -1018,7 +1081,7 @@ export default function DataGuruPage() {
                 <span className="d-chip-teks">
                   <span className="d-chip-nama">{j.nama}</span>
                   <span className="d-chip-pakai">
-                    {formatRp(j.tunjangan)} · dipakai {pemakai} guru
+                    {`${formatRp(j.tunjangan)} · dipakai ${pemakai} guru`}
                   </span>
                 </span>
                 <button
@@ -1202,6 +1265,78 @@ export default function DataGuruPage() {
                   <span className="d-saklar-knob" />
                 </button>
               </div>
+            {!guruEdit && (
+              /* Kelola Mapel untuk guru BARU (F12) — komponen & logika
+                 yang sama dengan seksi edit di bawah. */
+              <div className="d-seksi-modal">
+                <h3>Kelola Mapel — Guru Baru</h3>
+                <div className="d-chip-baris">
+                  {penugasanTambah.length === 0 ? (
+                    <p className="d-teks-kosong">Belum ada mapel yang ditugaskan.</p>
+                  ) : (
+                    penugasanTambah.map((p) => (
+                      <span className="d-chip" key={`${p.jenjang}-${p.mapel}`}>
+                        <span className="d-chip-teks">
+                          <span className="d-chip-nama">{p.mapel}</span>
+                          <span className="d-chip-pakai">{p.jenjang}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="d-chip-x"
+                          aria-label={`Hapus mapel ${p.mapel} ${p.jenjang}`}
+                          onClick={() => hapusPenugasanMapelBaru(p.jenjang, p.mapel)}
+                        >
+                          {IkonTutup}
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+                <label className="a-label" htmlFor="d-pilih-jenjang-mapel-baru">
+                  Jenjang
+                </label>
+                <select
+                  id="d-pilih-jenjang-mapel-baru"
+                  className="a-select"
+                  value={pilihJenjangMapel}
+                  onChange={(e) => {
+                    setPilihJenjangMapel(e.target.value as "SMP" | "SMA");
+                    setPilihMapel("");
+                  }}
+                >
+                  <option value="SMP">SMP</option>
+                  <option value="SMA">SMA</option>
+                </select>
+                <label className="a-label" htmlFor="d-pilih-mapel-baru">
+                  Mapel dari Katalog {pilihJenjangMapel}
+                </label>
+                <select
+                  id="d-pilih-mapel-baru"
+                  className="a-select"
+                  value={pilihMapel || katalogPilih[0] || ""}
+                  onChange={(e) => setPilihMapel(e.target.value)}
+                >
+                  {katalogPilih.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="a-btn a-btn-hijau d-btn-seksi"
+                  onClick={tambahPenugasanMapelBaru}
+                >
+                  {IkonTambah}
+                  Tambah Mapel
+                </button>
+                {pesanMapelGuru && (
+                  <p className="a-error d-pesan-form" role="alert">
+                    {pesanMapelGuru}
+                  </p>
+                )}
+              </div>
+            )}
               {pesanForm && (
                 <p className="a-error d-pesan-form" role="alert">
                   {pesanForm}

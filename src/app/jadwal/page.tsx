@@ -14,7 +14,7 @@ import {
   slugGuru,
   type EntriJadwalGuru,
 } from "../../lib/jadwal-guru";
-import { AKUN_DUMMY } from "../../lib/dummy";
+import { identitasGuruBerjalan } from "../../lib/identitas-guru";
 import { dataSudahDikosongkan } from "../../lib/data-dikosongkan";
 import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
 import PdfViewer from "../../components/PdfViewer";
@@ -24,7 +24,7 @@ import NotifBell from "../../components/NotifBell";
 
 function CapOutlineIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="j-cap-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -43,7 +43,7 @@ function CapOutlineIcon() {
 
 function BellIcon() {
   return (
-    <svg
+    <svg width={26} height={26}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -61,7 +61,7 @@ function BellIcon() {
 
 function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
   return (
-    <svg
+    <svg width={24} height={24}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -80,7 +80,7 @@ function ChecklistIcon({ className = "b-icon" }: { className?: string }) {
 
 function PdfIcon({ className = "j-pdf-glyph" }: { className?: string }) {
   return (
-    <svg
+    <svg width={28} height={28}
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -109,7 +109,7 @@ function PdfIcon({ className = "j-pdf-glyph" }: { className?: string }) {
 
 function ExternalIcon() {
   return (
-    <svg
+    <svg width={18} height={18}
       className="j-ext-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -128,7 +128,7 @@ function ExternalIcon() {
 
 function PinIcon() {
   return (
-    <svg
+    <svg width={18} height={18}
       className="j-loc-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -146,7 +146,7 @@ function PinIcon() {
 
 function HistoryIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -165,7 +165,7 @@ function HistoryIcon() {
 
 function HomeIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -183,7 +183,7 @@ function HomeIcon() {
 
 function ReceiptIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -201,7 +201,7 @@ function ReceiptIcon() {
 
 function GearIcon() {
   return (
-    <svg
+    <svg width={24} height={24}
       className="b-icon"
       viewBox="0 0 24 24"
       fill="none"
@@ -239,7 +239,8 @@ export default function JadwalPage() {
           ? []
           : [entriJadwalBenih()],
     );
-    const slugSaya = slugGuru(AKUN_DUMMY.nama);
+    /* Jadwal milik guru SESI efektif (F1) — bukan guru dummy. */
+    const slugSaya = identitasGuruBerjalan().slug;
     setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));
   }, []);
 

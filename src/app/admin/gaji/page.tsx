@@ -21,14 +21,16 @@ import {
   periodePertama,
 } from "../../../lib/periode";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
+import { jpEfektifSesi } from "../../../lib/sesi";
 import {
   bacaGuruEdit,
   bacaGuruTambahan,
   bacaGuruTerhapus,
+  bacaMapelGuru,
   gabungGuru,
+  penugasanDari,
 } from "../../../lib/admin-data";
 import {
-  GAJI_GURU,
   ID_CAIR_AWAL,
   bacaIdCair,
   bacaLabelModeGajian,
@@ -42,7 +44,7 @@ import "./gaji.css";
 
 function CapIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
       <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
       <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
@@ -52,7 +54,7 @@ function CapIcon() {
 
 function BellIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
       <path d="M13.7 20a2 2 0 0 1-3.4 0" />
     </svg>
@@ -61,7 +63,7 @@ function BellIcon() {
 
 function CalendarIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M8 3v4M16 3v4M3 10h18" />
     </svg>
@@ -70,7 +72,7 @@ function CalendarIcon() {
 
 function MoneyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="2.5" y="6" width="19" height="12" rx="2" />
       <circle cx="12" cy="12" r="2.6" />
       <path d="M6 9.5h.01M18 14.5h.01" />
@@ -80,7 +82,7 @@ function MoneyIcon() {
 
 function SendIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M22 2 11 13" />
       <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
     </svg>
@@ -89,7 +91,7 @@ function SendIcon() {
 
 function CheckIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={14} height={14} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m4.5 12.5 5 5 10-11" />
     </svg>
   );
@@ -97,7 +99,7 @@ function CheckIcon({ className }: { className?: string }) {
 
 function DownloadIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5" />
       <path d="M4 19.5h16" />
     </svg>
@@ -106,7 +108,7 @@ function DownloadIcon() {
 
 function VerifiedIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="9" />
       <path d="m8.5 12.2 2.4 2.4 4.6-5" />
     </svg>
@@ -115,7 +117,7 @@ function VerifiedIcon() {
 
 function CloseIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <path d="M6 6l12 12M18 6 6 18" />
     </svg>
   );
@@ -142,6 +144,10 @@ type Modal =
   | null;
 
 export default function AdminGajiPage() {
+  /* Daftar gaji DIBANGUN dari dataset guru penuh (F2) — dulu memakai
+     daftar contoh hardcoded GAJI_GURU sehingga guru dataset baru
+     tidak pernah muncul di halaman ini. */
+  const [daftarGaji, setDaftarGaji] = useState<GuruGaji[]>([]);
   const [idCair, setIdCair] = useState<string[]>([...ID_CAIR_AWAL]);
   const [labelMode, setLabelMode] = useState("Periode Penggajian 2 Minggu");
   /** Label periode dari resolver periode berjalan (bukan label statis). */
@@ -171,16 +177,57 @@ export default function AdminGajiPage() {
     const periode = periodeBerjalan() ?? periodePertama();
     setLabelPeriodeAktif(labelPeriode(periode));
     setTarifJp(bacaPengaturanHonor().tarifJp);
-    const daftarGuru = gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus());
+    /* F2: susun daftar dari DATASET GURU PENUH (gabungGuru, pola yang
+       sama dengan halaman Data). JP mengajar & piket dihitung dari
+       sesi Di-ACC guru itu pada periode berjalan (sumber gabungan
+       yang sama dengan halaman Honor guru & slip). Guru tanpa sesi
+       tetap tampil dengan 0 JP — tidak ada nama contoh yang tersisa. */
+    const dataset = gabungGuru(
+      bacaGuruTambahan(),
+      bacaGuruEdit(),
+      bacaGuruTerhapus(),
+    );
+    const petaMapel = bacaMapelGuru();
+    const semuaSesi = bacaSesiGabungan();
+    const dibangun: GuruGaji[] = dataset.map((g) => {
+      const slug = slugGuru(g.nama);
+      let jp = 0;
+      let piket = 0;
+      for (const s of semuaSesi) {
+        if (
+          slugGuru(s.guruNama) === slug &&
+          s.statusVerifikasi === "acc" &&
+          s.tanggal >= periode.dari &&
+          s.tanggal < periode.sampai
+        ) {
+          if (s.jenis === "piket") piket += jpEfektifSesi(s);
+          else jp += jpEfektifSesi(s);
+        }
+      }
+      const mapelTugas = Array.from(
+        new Set(penugasanDari(petaMapel, g).map((p) => p.mapel)),
+      );
+      return {
+        id: g.id,
+        nama: g.nama,
+        inisial: g.inisial,
+        mapel: mapelTugas.length > 0 ? mapelTugas.join(", ") : g.mapel,
+        jenjang: g.jenjang,
+        jp,
+        piket,
+        potongan: 0,
+        bersih: 0,
+      };
+    });
+    setDaftarGaji(dibangun);
     const petaTunjangan: Record<string, number> = {};
-    for (const g of GAJI_GURU) {
-      const cocok = daftarGuru.find((x) => slugGuru(x.nama) === slugGuru(g.nama));
-      if (cocok) petaTunjangan[g.id] = cocok.tunjanganJabatan;
+    for (const g of dataset) {
+      petaTunjangan[g.id] = g.tunjanganJabatan;
     }
     setTunjangan(petaTunjangan);
     const peta: Record<string, number> = {};
     const petaEntri: Record<string, PenyesuaianGuru[]> = {};
-    for (const g of GAJI_GURU) {
+    for (const g of dataset) {
       const entri = bacaPenyesuaianPeriode(slugGuru(g.nama), periode.dari, periode.sampai);
       if (entri.length > 0) {
         petaEntri[g.id] = entri;
@@ -251,12 +298,13 @@ export default function AdminGajiPage() {
   }
 
   /**
-   * Nominal bersih DIHITUNG dari komponen dataset (angka `bersih` statis
-   * lama tidak dipakai karena bertentangan dengan komponennya):
-   * JP × tarif berlaku + tunjangan jabatan − potongan dataset.
+   * Nominal bersih DIHITUNG dari komponen (tidak pernah dari angka
+   * statis): (JP mengajar + JP piket) × tarif berlaku + tunjangan
+   * jabatan − potongan. JP piket ikut dibayar, sama seperti halaman
+   * Honor guru & slip PDF.
    */
   const bersihDasar = (g: GuruGaji) =>
-    g.jp * tarifJp + (tunjangan[g.id] ?? 0) - g.potongan;
+    (g.jp + g.piket) * tarifJp + (tunjangan[g.id] ?? 0) - g.potongan;
 
   /** Nominal bersih akhir = bersih komponen + penyesuaian periode berjalan. */
   const bersihAkhir = (g: GuruGaji) => bersihDasar(g) + (penyesuaian[g.id] ?? 0);
@@ -271,15 +319,15 @@ export default function AdminGajiPage() {
   }, [modal]);
 
   const sudahCair = (g: GuruGaji) => idCair.includes(g.id);
-  const daftarBelum = GAJI_GURU.filter((g) => !sudahCair(g));
-  const daftarCair = GAJI_GURU.filter((g) => sudahCair(g));
-  const totalBersih = GAJI_GURU.reduce((s, g) => s + bersihAkhir(g), 0);
+  const daftarBelum = daftarGaji.filter((g) => !sudahCair(g));
+  const daftarCair = daftarGaji.filter((g) => sudahCair(g));
+  const totalBersih = daftarGaji.reduce((s, g) => s + bersihAkhir(g), 0);
   const totalBelum = daftarBelum.reduce((s, g) => s + bersihAkhir(g), 0);
   const tampil =
-    filter === "semua" ? GAJI_GURU : filter === "belum" ? daftarBelum : daftarCair;
+    filter === "semua" ? daftarGaji : filter === "belum" ? daftarBelum : daftarCair;
 
   function cairkan(ids: string[]) {
-    const namaCair = GAJI_GURU.filter((g) => ids.includes(g.id));
+    const namaCair = daftarGaji.filter((g) => ids.includes(g.id));
     const totalCair = namaCair.reduce((s, g) => s + bersihAkhir(g), 0);
     setIdCair((prev) => {
       const baru = Array.from(new Set([...prev, ...ids]));
@@ -339,7 +387,7 @@ export default function AdminGajiPage() {
             <p className="g-total-label">Total Anggaran Gaji Seluruh Guru</p>
             <div className="g-total-baris">
               <span className="g-total-angka">{formatRp(totalBersih)}</span>
-              <span className="g-total-guru">{GAJI_GURU.length} Guru (SMP &amp; SMA)</span>
+              <span className="g-total-guru">{daftarGaji.length} Guru (SMP &amp; SMA)</span>
             </div>
             <div className="g-rincian-cair">
               <div>
@@ -373,7 +421,7 @@ export default function AdminGajiPage() {
             className={"a-filter" + (filter === "semua" ? " aktif" : "")}
             onClick={() => setFilter("semua")}
           >
-            Semua ({GAJI_GURU.length})
+            Semua ({daftarGaji.length})
           </button>
           <button
             type="button"
@@ -404,7 +452,7 @@ export default function AdminGajiPage() {
           {tampil.map((g) => {
             const cair = sudahCair(g);
             const adj = penyesuaian[g.id] ?? 0;
-            const idx = GAJI_GURU.indexOf(g);
+            const idx = daftarGaji.indexOf(g);
             return (
               <article
                 key={g.id}

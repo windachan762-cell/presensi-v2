@@ -26,7 +26,7 @@ import {
 
 export function CloseIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -41,7 +41,7 @@ export function CloseIcon() {
 
 export function ShieldWarnIcon() {
   return (
-    <svg
+    <svg width={38} height={38}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -59,7 +59,7 @@ export function ShieldWarnIcon() {
 
 export function LockIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -77,7 +77,7 @@ export function LockIcon() {
 
 export function EyeIcon({ terbuka }: { terbuka: boolean }) {
   return terbuka ? (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -90,7 +90,7 @@ export function EyeIcon({ terbuka }: { terbuka: boolean }) {
       <circle cx="12" cy="12" r="3" />
     </svg>
   ) : (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -108,7 +108,7 @@ export function EyeIcon({ terbuka }: { terbuka: boolean }) {
 
 export function IdCardSmallIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -129,7 +129,7 @@ export function IdCardSmallIcon() {
 
 export function ArrowLeftIcon() {
   return (
-    <svg
+    <svg width={22} height={22}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -176,7 +176,7 @@ export function SubHeader({
 
 export function QrIcon() {
   return (
-    <svg
+    <svg width={38} height={38}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -195,7 +195,7 @@ export function QrIcon() {
 
 export function CheckBesarIcon() {
   return (
-    <svg
+    <svg width={38} height={38}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -341,12 +341,13 @@ export function useStatus2FA() {
   const aktif = status === "aktif";
 
   const alihkan = useCallback(() => {
-    if (status === "nonaktif") {
-      /* Menyalakan = mulai pendaftaran autentikator (QR + kode). */
-      setModal("daftar");
-    } else {
-      /* Mematikan (aktif/perlu-penyiapan) wajib konfirmasi modal. */
+    if (status === "aktif") {
+      /* Mematikan 2FA yang benar-benar aktif wajib konfirmasi modal. */
       setModal("nonaktif");
+    } else {
+      /* Nonaktif ATAU perlu-penyiapan: saklar tampil MATI (F9) dan
+         menekannya (melanjutkan) penyiapan autentikator (QR + kode). */
+      setModal("daftar");
     }
   }, [status]);
 

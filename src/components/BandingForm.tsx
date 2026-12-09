@@ -19,7 +19,7 @@ interface BandingTerkirim {
 
 function ClockIcon() {
   return (
-    <svg
+    <svg width={17} height={17}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -36,7 +36,7 @@ function ClockIcon() {
 
 function CameraIcon() {
   return (
-    <svg
+    <svg width={21} height={21}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
