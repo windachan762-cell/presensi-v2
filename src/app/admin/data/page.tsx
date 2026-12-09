@@ -405,9 +405,23 @@ export default function DataGuruPage() {
     const nama = form.nama.trim();
     const email = form.email.trim();
     const nip = form.nip.trim();
-    if (!nama || !email || !nip) {
-      setPesanForm("Nama, email, dan NIP wajib diisi.");
+    // NIP BOLEH KOSONG (permintaan user 2026-12-10): hanya nama dan
+    // email yang wajib. Keunikan NIP hanya dinilai bila diisi — dua
+    // guru yang sama-sama belum ber-NIP bukan bentrok.
+    if (!nama || !email) {
+      setPesanForm("Nama dan email wajib diisi. NIP boleh dikosongkan.");
       return;
+    }
+    if (nip) {
+      const pemilikNip = semuaGuru.find(
+        (g) => g.id !== guruEdit?.id && (g.nip ?? "").trim() === nip,
+      );
+      if (pemilikNip) {
+        setPesanForm(
+          `NIP tersebut sudah dipakai oleh ${pemilikNip.nama}. Periksa kembali atau kosongkan NIP.`,
+        );
+        return;
+      }
     }
     if (form.sandiAwal && form.sandiAwal.length < 8) {
       setPesanForm("Sandi awal minimal 8 karakter bila diisi.");
@@ -869,7 +883,7 @@ export default function DataGuruPage() {
                   </p>
                   <p>
                     {IkonId}
-                    <span>NIP: {g.nip}</span>
+                    <span>NIP: {(g.nip ?? "").trim() ? g.nip : "—"}</span>
                   </p>
                 </div>
                 <div className="d-guru-mapel">
@@ -1108,17 +1122,16 @@ export default function DataGuruPage() {
                 placeholder="Minimal 8 karakter bila diisi"
               />
               <label className="a-label" htmlFor="d-input-nip">
-                NIP
+                NIP (boleh kosong)
               </label>
               <input
                 id="d-input-nip"
                 className="a-input"
                 type="text"
                 inputMode="numeric"
-                required
                 value={form.nip}
                 onChange={(e) => setForm({ ...form, nip: e.target.value })}
-                placeholder="18 digit NIP"
+                placeholder="Boleh dikosongkan bila belum ada NIP"
               />
               <label className="a-label" htmlFor="d-input-jenjang">
                 Jenjang
