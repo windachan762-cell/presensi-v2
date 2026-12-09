@@ -33,6 +33,7 @@ import {
 } from "../../lib/izin";
 import {
   bacaSesi,
+  sesiBerlangsung,
   tambahSesi,
   type LokasiPresensi,
   type SesiPresensi,
@@ -350,6 +351,17 @@ export default function PiketPage() {
     return () => window.clearInterval(id);
   }, []);
 
+  /* Modal Info Piket: tutup dengan tombol Escape (audit R9,
+     pola yang sama dengan DetailSesiModal). */
+  useEffect(() => {
+    if (!infoTerbuka) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInfoTerbuka(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [infoTerbuka]);
+
   const namaHariIni = namaHariDariYmd(tanggalYmd);
   const labelTanggal = labelTanggalDariYmd(tanggalYmd);
 
@@ -536,6 +548,17 @@ export default function PiketPage() {
   }
 
   function kirim() {
+    /* Penjaga satu-sesi-aktif (audit S5): sama seperti presensi
+       mengajar — selama masih ada sesi yang berlangsung (mengajar
+       atau piket), klaim piket baru tidak boleh terbit, agar dua
+       kewajiban berbayar tidak tumpang tindih pada jam yang sama. */
+    const aktif = sesiBerlangsung();
+    if (aktif) {
+      setError(
+        `Masih ada sesi ${aktif.jenis === "piket" ? "piket" : "mengajar"} yang berlangsung (${aktif.mapel} · ${aktif.jamMulai}–${aktif.jamSelesai}). Selesaikan sesi itu dulu sebelum mengklaim piket.`
+      );
+      return;
+    }
     if (!regulerTerpilih && !izinTerpilih) {
       setError("Pilih jadwal yang digantikan terlebih dahulu.");
       return;

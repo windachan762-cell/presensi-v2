@@ -6,6 +6,7 @@
 
 import type { Client } from "@libsql/client";
 import { batasIsoFotoBukti } from "./foto-retensi";
+import { PASANGAN_EMAIL_PROFIL } from "./pasangan-profil";
 
 /** Batas ukuran foto yang diterima server (hasil kompresi klien ±150 KB). */
 export const MAKS_UKURAN_FOTO_BYTES = 400 * 1024;
@@ -93,18 +94,11 @@ export async function simpanFotoProfil(
   });
 }
 
-/* Pasangan wajah email SATU ORANG yang sama: akun guru dummy
-   (AKUN_DUMMY di lib/dummy.ts) dan akun pemilik (AKUN_ADMIN) adalah dua
-   wajah orang yang sama — aplikasi sendiri memetakannya dua arah lewat
-   profilGuruLogin()/profilAdminLogin() (sesi pemilik disajikan persona
-   guru di mode guru, dan sebaliknya). Foto profil mengikuti ORANGNYA,
-   bukan mode tampilannya: foto yang dipasang dari mode guru harus
-   terbaca juga saat diminta dengan email wajah admin, dan sebaliknya.
-   Akun lain (mis. staf) tidak punya pasangan dan tidak dipetakan. */
-export const PASANGAN_EMAIL_PROFIL: Record<string, string> = {
-  "nabila@ypp.sch.id": "admin@ypp.sch.id",
-  "admin@ypp.sch.id": "nabila@ypp.sch.id",
-};
+/* Pasangan wajah email SATU ORANG yang sama kini tinggal di
+   lib/pasangan-profil.ts dan DITURUNKAN dari definisi akun di
+   lib/dummy.ts (audit S4) — lihat penjelasan di modul itu. Diekspor
+   ulang di sini agar pemakai lama tidak berubah. */
+export { PASANGAN_EMAIL_PROFIL } from "./pasangan-profil";
 
 /** Ambil foto profil per email; null bila pemiliknya belum pernah ganti foto.
     Bentuk baca sama dengan ambilFotoBukti di atas (baca tabel penuh,
@@ -142,14 +136,24 @@ export async function hapusFotoBuktiKedaluwarsa(
   return { terhapus: r.rowsAffected, batasIso };
 }
 
-/** Respons HTTP gambar dari foto tersimpan. */
-export function responsGambar(foto: FotoTersimpan): Response {
+/**
+ * Respons HTTP gambar dari foto tersimpan.
+ * Audit R3: foto BUKTI memakai "private, no-cache" — bukti yang
+ * sudah dihapus cron/pemulihan tidak boleh tetap tampil dari cache
+ * peramban sampai 24 jam. Foto PROFIL tidak kedaluwarsa dan jarang
+ * berubah, jadi cache sehariannya dipertahankan.
+ */
+export function responsGambar(
+  foto: FotoTersimpan,
+  jenis: "bukti" | "profil" = "profil"
+): Response {
   const buf = Buffer.from(foto.base64, "base64");
   return new Response(buf, {
     headers: {
       "Content-Type": foto.mime,
       "Content-Length": String(buf.byteLength),
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control":
+        jenis === "bukti" ? "private, no-cache" : "private, max-age=86400",
     },
   });
 }

@@ -123,6 +123,16 @@ export default function KelolaJadwalPage() {
     setDaftar(bacaDaftarJadwal());
   }, []);
 
+  /* Modal Hapus Jadwal PDF: tutup dengan tombol Escape (audit R9). */
+  useEffect(() => {
+    if (!hapusTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHapusTarget(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hapusTarget]);
+
   function pilihBerkas(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = "";

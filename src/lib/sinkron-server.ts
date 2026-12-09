@@ -22,9 +22,60 @@
    lokal di bawah mencegah hasil tarikan basi menimpa tulisan lokal
    yang lebih baru yang terjadi selama tarikan berjalan. */
 
+import { saringBenihDomain } from "./benih-domain";
+
 export type DomainData = "jadwal" | "sesi" | "izin" | "libur";
 
 const kunciMigrasi = (d: DomainData) => `presensi-v2:migrasi-server:${d}`;
+
+/* ---------- Catatan kegagalan sinkron (audit T1) ----------
+   Kegagalan dorong terakhir dicatat agar TIDAK senyap: Beranda Admin
+   menampilkan peringatan kecil selama catatan ini ada. Catatan
+   dibersihkan oleh dorongan sukses berikutnya pada domain yang sama. */
+export const KUNCI_SINKRON_GAGAL = "presensi-v2:sinkron-gagal";
+export const EVENT_SINKRON_GAGAL = "presensi-v2:sinkron-gagal-berubah";
+
+export interface CatatanGagalSinkron {
+  domain: DomainData;
+  /** ISO waktu kegagalan terakhir. */
+  pada: string;
+}
+
+export function bacaCatatanGagalSinkron(): CatatanGagalSinkron | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_SINKRON_GAGAL);
+    if (!mentah) return null;
+    const data = JSON.parse(mentah) as Partial<CatatanGagalSinkron>;
+    if (typeof data.domain === "string" && typeof data.pada === "string") {
+      return { domain: data.domain as DomainData, pada: data.pada };
+    }
+  } catch {
+    /* abaikan */
+  }
+  return null;
+}
+
+function catatHasilDorong(domain: DomainData, ok: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    const lama = bacaCatatanGagalSinkron();
+    if (ok) {
+      if (lama?.domain === domain) {
+        window.localStorage.removeItem(KUNCI_SINKRON_GAGAL);
+        window.dispatchEvent(new Event(EVENT_SINKRON_GAGAL));
+      }
+    } else {
+      window.localStorage.setItem(
+        KUNCI_SINKRON_GAGAL,
+        JSON.stringify({ domain, pada: new Date().toISOString() })
+      );
+      window.dispatchEvent(new Event(EVENT_SINKRON_GAGAL));
+    }
+  } catch {
+    /* abaikan */
+  }
+}
 
 /** Nama event jendela yang disiarkan setelah cermin lokal diganti
     oleh hasil tarikan server (halaman yang mendengarkan boleh
@@ -34,6 +85,14 @@ export const EVENT_SINKRON_SERVER = "presensi-v2:sinkron-server";
 interface KeadaanDomain {
   tarikBerjalan: boolean;
   tarikSelesai: boolean;
+  /** true setelah ada SATU tarikan server yang sukses untuk domain
+      ini pada sesi peramban ini. Dorongan DITAHAN sampai ini true
+      (audit T2): tanpa bacaan server yang berhasil, cermin lokal bisa
+      basi/kosong dan dorongan penuh-per-domain akan menimpa isi
+      server yang tidak pernah berhasil dibaca perangkat ini. */
+  tarikPernahSukses: boolean;
+  /** Epoch ms percobaan tarik terakhir yang GAGAL (rem percobaan ulang). */
+  tarikGagalPada: number;
   /** Bertambah pada setiap dorongan lokal — penanda kesegaran lokal. */
   versiTulis: number;
   dorongBerjalan: boolean;
@@ -48,6 +107,8 @@ function state(domain: DomainData): KeadaanDomain {
     s = {
       tarikBerjalan: false,
       tarikSelesai: false,
+      tarikPernahSukses: false,
+      tarikGagalPada: 0,
       versiTulis: 0,
       dorongBerjalan: false,
       dorongMenunggu: null,
@@ -74,13 +135,24 @@ async function kirimIsi(domain: DomainData, items: unknown[]): Promise<boolean> 
  * Dorong isi terbaru satu domain ke server. Fire-and-forget:
  * pemanggil tidak menunggu. Bila dorongan sedang berjalan, isi
  * terbaru menggantikan antrean dan dikirim tepat setelahnya.
+ *
+ * Dua penjaga hasil audit:
+ * - K2: item benih contoh tidak pernah ikut terkirim ke server.
+ * - T2: dorongan DITAHAN selama tarikan perdana domain ini belum
+ *   pernah sukses pada sesi peramban ini — isi tertahan tetap di
+ *   antrean dan dikirim oleh jalur tarik begitu tarikan sukses.
+ * Kegagalan akhir (sesudah coba lagi sekali) DICATAT lewat
+ * catatHasilDorong agar terlihat di Beranda Admin (audit T1) —
+ * data lokal tetap utuh dan penulisan berikutnya mendorong ulang
+ * seluruh isi terbaru.
  */
 export function dorongKeServer(domain: DomainData, items: unknown[]): void {
   if (typeof window === "undefined") return;
   const s = state(domain);
   s.versiTulis += 1;
-  s.dorongMenunggu = items;
+  s.dorongMenunggu = saringBenihDomain(domain, items);
   if (s.dorongBerjalan) return;
+  if (!s.tarikPernahSukses) return; // ditahan — lihat catatan T2 di atas
   s.dorongBerjalan = true;
   void (async () => {
     try {
@@ -89,14 +161,51 @@ export function dorongKeServer(domain: DomainData, items: unknown[]): void {
         s.dorongMenunggu = null;
         let ok = await kirimIsi(domain, kirim);
         if (!ok) ok = await kirimIsi(domain, kirim); // coba lagi sekali
-        // Tetap gagal & tidak ada isi lebih baru → berhenti diam;
-        // data lokal utuh dan penulisan berikutnya mendorong ulang
-        // seluruh isi terbaru.
+        catatHasilDorong(domain, ok);
       }
     } finally {
       s.dorongBerjalan = false;
     }
   })();
+}
+
+/** Kirim antrean dorongan yang tertahan (dipanggil jalur tarik
+    tepat sesudah tarikan perdana yang sukses). */
+function teruskanDoronganTertahan(domain: DomainData) {
+  const s = state(domain);
+  const menunggu = s.dorongMenunggu;
+  if (!menunggu || s.dorongBerjalan) return;
+  s.dorongMenunggu = null;
+  dorongKeServer(domain, menunggu);
+}
+
+/**
+ * Kosongkan satu domain DI SERVER secara langsung (menunggu hasil) —
+ * dipakai Reset (audit K1) yang tidak boleh bergantung pada antrean
+ * fire-and-forget. Mengembalikan true bila server mengonfirmasi.
+ */
+export async function kosongkanDomainDiServer(
+  domain: DomainData
+): Promise<boolean> {
+  return kirimIsi(domain, []);
+}
+
+/**
+ * Lupakan keadaan sinkron satu domain di perangkat ini: penanda
+ * migrasi dihapus dan keadaan dalam memori diatur ulang, sehingga
+ * tarikan berikutnya membaca ulang server apa adanya. Dipakai Reset
+ * (audit K1) sesudah server dikosongkan — tanpa ini, tarikan lama
+ * yang "sudah selesai" membuat cermin kosong lokal dianggap final
+ * padahal server bisa saja masih berubah dari perangkat lain.
+ */
+export function lupakanSinkronDomain(domain: DomainData): void {
+  keadaan.delete(domain);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(kunciMigrasi(domain));
+  } catch {
+    /* abaikan */
+  }
 }
 
 function tandaiMigrasi(domain: DomainData) {
@@ -133,27 +242,39 @@ export interface OpsiTarik {
  * setelah tarikan pertama (atau selama tarikan berjalan) tidak
  * melakukan apa-apa.
  */
+/** Jeda minimum antar percobaan tarik ulang sesudah kegagalan. */
+const JEDA_TARIK_ULANG_MS = 4000;
+
 export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void {
   if (typeof window === "undefined") return;
   const s = state(domain);
   if (s.tarikBerjalan || s.tarikSelesai) return;
+  // Tarikan yang gagal boleh dicoba lagi oleh panggilan baca
+  // berikutnya, tetapi tidak dibanjiri: beri jeda singkat.
+  if (s.tarikGagalPada && Date.now() - s.tarikGagalPada < JEDA_TARIK_ULANG_MS) {
+    return;
+  }
   s.tarikBerjalan = true;
   const versiAwal = s.versiTulis;
   void (async () => {
+    let sukses = false;
     try {
       const r = await fetch(`/api/db/data/${domain}`, { cache: "no-store" });
       if (!r.ok) return;
       const data = (await r.json()) as unknown;
       if (!Array.isArray(data)) return;
+      sukses = true;
+      s.tarikPernahSukses = true;
       let sudahMigrasi = false;
       try {
         sudahMigrasi = window.localStorage.getItem(kunciMigrasi(domain)) === "1";
       } catch {
         sudahMigrasi = false;
       }
-      // Selama tarikan berjalan, pengguna menulis data baru (yang
-      // sudah didorong ke server oleh jalur dorong) — jangan timpa
-      // cermin dengan potret server yang lebih lama.
+      // Selama tarikan berjalan, pengguna menulis data baru — jangan
+      // timpa cermin dengan potret server yang lebih lama. (Dorongan
+      // tulisan itu sendiri ditahan sampai tarikan ini sukses, lalu
+      // diteruskan di akhir blok ini.)
       const lokalLebihBaru = s.versiTulis !== versiAwal;
       if (data.length > 0) {
         tandaiMigrasi(domain);
@@ -168,8 +289,10 @@ export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void
           siarkan(domain);
         }
       } else {
-        // Migrasi perdana perangkat ini: unggah isi lokal sekali.
-        const lokal = opsi.bacaLokal();
+        // Migrasi perdana perangkat ini: unggah isi lokal sekali —
+        // TANPA item benih contoh (audit K2): benih hanya contoh
+        // tampilan perangkat, bukan data nyata bersama.
+        const lokal = saringBenihDomain(domain, opsi.bacaLokal());
         tandaiMigrasi(domain);
         if (lokal.length > 0) {
           await kirimIsi(domain, opsi.untukServer ? opsi.untukServer(lokal) : lokal);
@@ -179,7 +302,17 @@ export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void
       /* luring / server tak terjangkau — lokal tetap berfungsi */
     } finally {
       s.tarikBerjalan = false;
-      s.tarikSelesai = true;
+      if (sukses) {
+        // Audit T2: penanda "sudah tarik" HANYA pada tarikan sukses.
+        // Tarikan gagal membiarkan domain belum tertarik agar bacaan
+        // berikutnya mencoba lagi, dan dorongan tetap tertahan
+        // sampai ada bacaan server yang berhasil.
+        s.tarikSelesai = true;
+        s.tarikGagalPada = 0;
+        teruskanDoronganTertahan(domain);
+      } else {
+        s.tarikGagalPada = Date.now();
+      }
     }
   })();
 }

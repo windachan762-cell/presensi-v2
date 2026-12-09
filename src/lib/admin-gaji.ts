@@ -28,8 +28,13 @@ export const GAJI_GURU: GuruGaji[] = [
 const KUNCI_CAIR = "presensi-v2:admin-gaji-cair";
 const KUNCI_MODE = "presensi-v2:mode-gajian";
 
-/** Id guru yang status awalnya sudah cair (bawaan sebelum ada simpanan). */
-export const ID_CAIR_AWAL: string[] = ["g4", "g5", "g6"];
+/** Id guru yang status awalnya sudah cair (bawaan sebelum ada simpanan).
+    Audit R2: daftar ini sekarang KOSONG — versi lama menanam g4/g5/g6
+    (guru contoh) sebagai "sudah cair" pada perangkat baru, padahal
+    belum ada pencairan apa pun. Status cair hanya lahir dari tindakan
+    Cairkan admin yang nyata. Konstanta dipertahankan karena halaman
+    gaji mengimpornya sebagai nilai awal state. */
+export const ID_CAIR_AWAL: string[] = [];
 
 /** Kunci periode yang sedang berjalan (jatuh ke periode pertama
     sebelum domain gajian dimulai) — status cair diikat ke kunci ini. */

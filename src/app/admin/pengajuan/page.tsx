@@ -9,12 +9,10 @@ import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import {
   accPengajuanSandi,
-  bacaIzinAdmin,
-  bacaKeputusanContoh,
   bacaPengajuanSandi,
+  bacaSemuaIzinAdmin,
   formatTanggalInput,
   putuskanIzin,
-  simpanKeputusanContoh,
   type IzinAdmin,
   type PengajuanSandi,
   type StatusPengajuan,
@@ -80,94 +78,77 @@ function TombolKeputusan({
   );
 }
 
-/* ---------- Item contoh statis ---------- */
-
-interface ContohItem {
-  id: string;
-  judul: string;
-  guru: string;
-  meta: string;
-  alasan?: string;
-}
-
-const CONTOH_IZIN: ContohItem[] = [
-  {
-    id: "contoh-izin-sakit",
-    judul: "Izin · Sakit",
-    guru: "Siti Nurhaliza, M.Pd",
-    meta: "1 hari • Besok",
-    alasan: "Demam, istirahat di rumah.",
-  },
-  {
-    id: "contoh-izin-dinas",
-    judul: "Izin · Tugas Luar / Dinas",
-    guru: "Budi Santoso, S.Si",
-    meta: "2 hari",
-    alasan: "Mengikuti pelatihan guru di kabupaten.",
-  },
-];
-
-const CONTOH_DATA: ContohItem = {
-  id: "contoh-data-wa",
-  judul: "Pengajuan Perubahan Data — Dewi Sartika, S.Si",
-  guru: "",
-  meta: "Mengubah nomor WhatsApp",
-};
-
-/* ---------- Halaman ---------- */
+/* ---------- Halaman ----------
+   Audit T3 + R16: antrean menampilkan SEMUA pengajuan izin nyata
+   dari semua guru (bukan hanya pengajuan terakhir), dan setiap
+   pengajuan diputuskan berdasarkan id-nya. Item contoh statis
+   (CONTOH_IZIN / CONTOH_DATA) DIHAPUS dari antrean produksi —
+   data contoh tidak boleh bercampur antrean sungguhan. */
 
 export default function PengajuanPage() {
   const router = useRouter();
-  const [izin, setIzin] = useState<IzinAdmin | null>(null);
+  const [daftarIzin, setDaftarIzin] = useState<IzinAdmin[]>([]);
   const [sandi, setSandi] = useState<PengajuanSandi | null>(null);
-  const [keputusan, setKeputusan] = useState<Record<string, StatusPengajuan>>({});
 
   useEffect(() => {
-    setIzin(bacaIzinAdmin());
+    setDaftarIzin(bacaSemuaIzinAdmin());
     setSandi(bacaPengajuanSandi());
-    setKeputusan(bacaKeputusanContoh());
   }, []);
 
-  function putuskanContoh(id: string, status: StatusPengajuan) {
-    simpanKeputusanContoh(id, status);
-    setKeputusan((lama) => ({ ...lama, [id]: status }));
+  function putuskan(pengajuan: IzinAdmin, status: StatusPengajuan) {
+    const hasil = putuskanIzin(pengajuan.id, status);
+    if (!hasil) return;
+    kirimNotif(
+      { tipe: "nama", nama: pengajuan.guru },
+      "izin",
+      status === "Di-ACC" ? "Pengajuan izin Di-ACC" : "Pengajuan izin Ditolak",
+      `Izin ${pengajuan.kategori} Anda ${status === "Di-ACC" ? "telah disetujui" : "ditolak"} Admin Sekolah.`
+    );
+    setDaftarIzin((lama) =>
+      lama.map((p) => (p.id === pengajuan.id ? { ...p, status } : p))
+    );
   }
 
-  function kartuContoh(item: ContohItem) {
-    const status = keputusan[item.id] ?? "Menunggu";
+  function kartuIzin(izin: IzinAdmin) {
+    const status: StatusPengajuan = izin.status ?? "Menunggu";
+    const sesiIzin = izin.sesiIds
+      .map((id) => sesiById(id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+    const hariIzin =
+      izin.mode === "hari"
+        ? Math.max(0, hitungHariKerja(izin.mulai, izin.selesai))
+        : 1;
     return (
-      <section className="a-card" key={item.id}>
+      <section className="a-card" key={izin.id}>
         <div className="l-pengajuan-kepala">
           <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-            <div className="l-pengajuan-judul">{item.judul}</div>
-            {item.guru && <div className="l-pengajuan-guru">{item.guru}</div>}
-            <div className="l-pengajuan-meta">{item.meta}</div>
+            <div className="l-pengajuan-judul">Izin · {izin.kategori}</div>
+            <div className="l-pengajuan-guru">{izin.guru}</div>
+            <div className="l-pengajuan-meta">
+              {izin.mode === "hari"
+                ? `${izin.mulai} – ${izin.selesai} • ${hariIzin} hari kerja`
+                : `${izin.mulai} • 1 hari`}
+              {" • "}
+              {sesiIzin.length} Sesi Izin
+              {sesiIzin.length > 0 &&
+                `: ${sesiIzin.map((s) => `${s.mapel} · ${s.kelas}`).join("; ")}`}
+            </div>
           </div>
           <PilStatus status={status} />
         </div>
-        {item.alasan && (
-          <div className="a-kotak-info l-pengajuan-alasan">
-            <span>{item.alasan}</span>
-          </div>
-        )}
+        <div className="a-kotak-info l-pengajuan-alasan">
+          <span>{izin.alasan}</span>
+        </div>
         {status === "Menunggu" && (
           <TombolKeputusan
-            onAcc={() => putuskanContoh(item.id, "Di-ACC")}
-            onTolak={() => putuskanContoh(item.id, "Ditolak")}
+            onAcc={() => putuskan(izin, "Di-ACC")}
+            onTolak={() => putuskan(izin, "Ditolak")}
           />
         )}
       </section>
     );
   }
 
-  const statusIzin: StatusPengajuan = izin?.status ?? "Menunggu";
-  const sesiIzin = izin
-    ? izin.sesiIds
-        .map((id) => sesiById(id))
-        .filter((s): s is NonNullable<typeof s> => Boolean(s))
-    : [];
-  const hariIzin =
-    izin && izin.mode === "hari" ? Math.max(0, hitungHariKerja(izin.mulai, izin.selesai)) : 1;
   const sandiDiAcc = sandi?.status === "Di-ACC";
   const tanggalSandi = sandi?.diajukanPada
     ? (() => {
@@ -194,7 +175,7 @@ export default function PengajuanPage() {
           </button>
           <div>
             <h1>Pengajuan Masuk</h1>
-            <div className="l-sub">Izin, ubah kata sandi, dan perubahan data guru</div>
+            <div className="l-sub">Izin dan ubah kata sandi guru</div>
           </div>
           <div className="ms-wadah">
             <ModeSwitch />
@@ -207,55 +188,11 @@ export default function PengajuanPage() {
         </div>
 
         <div className="l-tumpuk">
-          {izin && (
-            <section className="a-card">
-              <div className="l-pengajuan-kepala">
-                <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                  <div className="l-pengajuan-judul">Izin · {izin.kategori}</div>
-                  <div className="l-pengajuan-guru">{izin.guru}</div>
-                  <div className="l-pengajuan-meta">
-                    {izin.mode === "hari"
-                      ? `${izin.mulai} – ${izin.selesai} • ${hariIzin} hari kerja`
-                      : `${izin.mulai} • 1 hari`}
-                    {" • "}
-                    {sesiIzin.length} Sesi Izin
-                    {sesiIzin.length > 0 &&
-                      `: ${sesiIzin.map((s) => `${s.mapel} · ${s.kelas}`).join("; ")}`}
-                  </div>
-                </div>
-                <PilStatus status={statusIzin} />
-              </div>
-              <div className="a-kotak-info l-pengajuan-alasan">
-                <span>{izin.alasan}</span>
-              </div>
-              {statusIzin === "Menunggu" && (
-                <TombolKeputusan
-                  onAcc={() => {
-                    putuskanIzin("Di-ACC");
-                    kirimNotif(
-                      { tipe: "nama", nama: izin.guru },
-                      "izin",
-                      "Pengajuan izin Di-ACC",
-                      `Izin ${izin.kategori} Anda telah disetujui Admin Sekolah.`
-                    );
-                    setIzin((lama) => (lama ? { ...lama, status: "Di-ACC" } : lama));
-                  }}
-                  onTolak={() => {
-                    putuskanIzin("Ditolak");
-                    kirimNotif(
-                      { tipe: "nama", nama: izin.guru },
-                      "izin",
-                      "Pengajuan izin Ditolak",
-                      `Izin ${izin.kategori} Anda ditolak Admin Sekolah.`
-                    );
-                    setIzin((lama) => (lama ? { ...lama, status: "Ditolak" } : lama));
-                  }}
-                />
-              )}
-            </section>
+          {daftarIzin.length === 0 ? (
+            <p className="a-kosong">Belum ada pengajuan izin dari guru.</p>
+          ) : (
+            daftarIzin.map(kartuIzin)
           )}
-
-          {CONTOH_IZIN.map(kartuContoh)}
         </div>
 
         <div className="a-judul-seksi">
@@ -285,8 +222,6 @@ export default function PengajuanPage() {
               )}
             </section>
           )}
-
-          {kartuContoh(CONTOH_DATA)}
 
           {!sandi && (
             <p className="a-kosong">

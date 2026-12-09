@@ -134,17 +134,48 @@ function simpanSemuaSesiMentah(daftar: SesiPresensi[]): void {
 }
 
 /**
- * Salinan sesi untuk server: foto bukti yang SUDAH tersimpan di
- * server (fotoId terisi, tabel foto_bukti) tidak diduplikasi sebagai
- * data URL di payload sesi — tampilannya memakai /api/db/foto/bukti.
- * Sesi tanpa fotoId mempertahankan fotoDataUrl-nya agar foto yang
- * hanya ada di perangkat ini tidak hilang dari salinan server.
+ * Salinan sesi untuk server: fotoDataUrl TIDAK PERNAH ikut payload
+ * domain sesi (audit T1). Alasan: payload dikirim UTUH per domain
+ * pada setiap penulisan — data URL ±150 KB per sesi membuat total
+ * payload melewati batas body server sesudah puluhan sesi dan
+ * sesudah itu SETIAP dorongan ditolak (sinkron mati senyap). Foto
+ * bukti punya jalur sendiri (tabel foto_bukti lewat /api/db/foto/
+ * bukti); sesi yang fotonya belum terunggah ditangani
+ * unggahFotoTertunda() di bawah — fotoId-nya dicatat begitu unggahan
+ * berhasil, dan dorongan berikutnya membawa fotoId itu.
  */
 function salinanSesiUntukServer(s: SesiPresensi): SesiPresensi {
-  if (!s.fotoId || !s.fotoDataUrl) return s;
+  if (!s.fotoDataUrl) return s;
   const salinan = { ...s };
   delete salinan.fotoDataUrl;
   return salinan;
+}
+
+/* ---------- Unggahan foto bukti tertunda (audit T1) ----------
+   Sesi yang punya foto lokal (fotoDataUrl) tetapi belum punya
+   fotoId — biasanya karena unggahan saat kirim presensi gagal
+   jaringan — diunggah lewat jalur foto pada setiap penulisan/bacaan
+   store sampai berhasil. Id yang sedang diunggah ditandai agar tidak
+   ada unggahan ganda; keberhasilan dicatat lewat ubahSesi (yang
+   sekaligus mendorong ulang domain dengan fotoId terisi). Kegagalan
+   dibiarkan untuk dicoba lagi pada pemanggilan berikutnya. */
+const unggahFotoBerjalan = new Set<string>();
+
+async function unggahFotoTertunda(daftar: SesiPresensi[]): Promise<void> {
+  if (typeof window === "undefined") return;
+  const { unggahFotoBukti } = await import("./foto-klien");
+  for (const s of daftar) {
+    if (!s.fotoDataUrl || s.fotoId || unggahFotoBerjalan.has(s.id)) continue;
+    unggahFotoBerjalan.add(s.id);
+    try {
+      const fotoId = await unggahFotoBukti(s.id, s.fotoDataUrl);
+      if (fotoId) ubahSesi(s.id, { fotoId });
+    } catch {
+      /* jaringan — dicoba lagi pada penulisan/bacaan berikutnya */
+    } finally {
+      unggahFotoBerjalan.delete(s.id);
+    }
+  }
 }
 
 /** Seluruh sesi nyata tersimpan (paling lama dulu sesuai urutan simpan).
@@ -158,7 +189,11 @@ export function bacaSesi(): SesiPresensi[] {
     untukServer: (items) =>
       (items as SesiPresensi[]).map(salinanSesiUntukServer),
   });
-  return bacaSesiMentah();
+  const daftar = bacaSesiMentah();
+  // Foto lokal yang belum terunggah ke server diunggah sekarang
+  // (audit T1) — fire-and-forget, tidak menahan bacaan.
+  void unggahFotoTertunda(daftar);
+  return daftar;
 }
 
 export function simpanSemuaSesi(daftar: SesiPresensi[]): void {
@@ -166,6 +201,7 @@ export function simpanSemuaSesi(daftar: SesiPresensi[]): void {
   // Dorong isi terbaru ke server (fire-and-forget; gagal jaringan
   // tidak menghalangi pemakaian lokal).
   dorongKeServer("sesi", daftar.map(salinanSesiUntukServer));
+  void unggahFotoTertunda(daftar);
 }
 
 /** Tambah satu sesi baru (dipakai form guru); mengembalikan record-nya. */

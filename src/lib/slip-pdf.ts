@@ -610,9 +610,10 @@ export async function buatBlobSlipPdf(
   return doc.output("blob");
 }
 
-/* Susun DataSlip dari record sesi & penyesuaian mentah (jalur admin). */
-function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
-  const tarif = bacaPengaturanHonor().tarifJp;
+/* Susun DataSlip dari record sesi & penyesuaian mentah (jalur admin).
+   Diekspor agar logika tarif beku (audit S2) bisa diuji murni. */
+export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
+  const tarifBerjalan = bacaPengaturanHonor().tarifJp;
   const acc = arg.sesi
     .filter((s) => s.statusVerifikasi === "acc")
     .sort((a, b) =>
@@ -621,8 +622,21 @@ function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
         : a.tanggal.localeCompare(b.tanggal)
     );
 
+  /* Tarif per baris (audit S2): tarif yang DIBEKUKAN pada sesi
+     (hasilBeku.tarifJp) selalu menang — teks Keterangan Gaji sesi
+     dihitung dengan tarif itu, jadi baris & total slip harus memakai
+     tarif yang sama agar dokumen tidak memuat dua tarif yang tidak
+     cocok sesudah admin mengubah tarif berjalan. Sesi tanpa data
+     beku (atau hasil beku lama sebelum tarif ikut dibekukan) memakai
+     tarif berjalan sebagai cadangan. */
+  const tarifSesi = (s: SesiPresensi): number =>
+    typeof s.hasilBeku?.tarifJp === "number" && s.hasilBeku.tarifJp > 0
+      ? s.hasilBeku.tarifJp
+      : tarifBerjalan;
+
   const baris: BarisSlip[] = acc.map((s) => {
     const jp = jpEfektifSesi(s);
+    const tarif = tarifSesi(s);
     const ket: string[] = [];
     if (s.jenis === "piket" && (s.menggantikan || s.piketInfo?.digantiNama)) {
       ket.push(`Menggantikan: ${s.menggantikan ?? s.piketInfo?.digantiNama}.`);
@@ -648,8 +662,20 @@ function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
   const jpPiket = baris
     .filter((b) => b.jenis === "piket")
     .reduce((s, b) => s + b.jp, 0);
-  const honorMengajar = jpMengajar * tarif;
-  const honorPiket = jpPiket * tarif;
+  // Total = JUMLAH baris per jenis (tarif per baris bisa berbeda
+  // antar sesi beku), bukan JP total × satu tarif.
+  const honorMengajar = baris
+    .filter((b) => b.jenis === "mengajar")
+    .reduce((s, b) => s + b.jumlah, 0);
+  const honorPiket = baris
+    .filter((b) => b.jenis === "piket")
+    .reduce((s, b) => s + b.jumlah, 0);
+  /* Tarif kepala dokumen: tarif beku sesi pertama yang memilikinya,
+     agar kepala slip tidak menampakkan tarif yang tidak dipakai
+     satu baris pun; tarif berjalan bila tidak ada data beku. */
+  const tarif =
+    acc.map(tarifSesi).find((t, i) => acc[i].hasilBeku?.tarifJp) ??
+    tarifBerjalan;
 
   const pakaiPenyesuaian = arg.mode !== "harian";
   const penyesuaian: EntriSlipPenyesuaian[] = pakaiPenyesuaian

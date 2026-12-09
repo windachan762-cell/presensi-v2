@@ -37,6 +37,16 @@ export default function TtdGuruPage() {
     }
   }, []);
 
+  /* Modal Hapus TTD: tutup dengan tombol Escape (audit R9). */
+  useEffect(() => {
+    if (!modalHapus) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalHapus(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalHapus]);
+
   function simpan() {
     if (!hasil) return;
     try {

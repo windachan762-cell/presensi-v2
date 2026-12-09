@@ -34,6 +34,11 @@ import {
   simpanNamaSekolahKeServer,
   validasiNamaSekolah,
 } from "../../../lib/nama-sekolah";
+import {
+  kosongkanDomainDiServer,
+  lupakanSinkronDomain,
+  type DomainData,
+} from "../../../lib/sinkron-server";
 
 /* ---------- Konstanta ---------- */
 
@@ -609,6 +614,16 @@ export function KartuTtdAdmin() {
       setModeGambarTtd(true);
     }
   }, []);
+
+  /* Modal Hapus TTD: tutup dengan tombol Escape (audit R9). */
+  useEffect(() => {
+    if (!modalHapusTtd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalHapusTtd(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalHapusTtd]);
 
   function simpanTtdAdmin() {
     if (!ttdHasil) return;
@@ -1367,6 +1382,7 @@ export function KartuBackup() {
   const [sandiReset, setSandiReset] = useState("");
   const [setujuReset, setSetujuReset] = useState(false);
   const [errorReset, setErrorReset] = useState("");
+  const [prosesReset, setProsesReset] = useState(false);
 
   function segarkanInfoDb() {
     setInfoDb(BARIS_INFO_DB.map((b) => ({ label: b.label, jumlah: hitungRecord(b.kunci) })));
@@ -1597,8 +1613,16 @@ export function KartuBackup() {
     setPesanData(null);
   }
 
-  function jalankanReset() {
-    if (!jenisReset) return;
+  /* Reset (audit K1): SERVER dibersihkan DULU lewat gateway —
+     versi lama hanya menghapus localStorage sehingga data Turso
+     (jadwal, sesi, izin, libur, foto) bangkit lagi pada muatan
+     berikutnya. Bila server gagal/tidak terjangkau, reset DIBATALKAN
+     seluruhnya (lokal tidak disentuh) dan admin diberi tahu —
+     tidak ada klaim sukses palsu. Sesudah server bersih, cermin
+     lokal dibersihkan dan keadaan sinkron domain terkait dilupakan
+     agar tarikan berikutnya membaca keadaan server apa adanya. */
+  async function jalankanReset() {
+    if (!jenisReset || prosesReset) return;
     const frasaBenar = jenisReset === "presensi" ? "HAPUS" : "RESET TOTAL";
     if (frasaReset.trim() !== frasaBenar) {
       setErrorReset(`Frasa konfirmasi belum sesuai. Ketik persis: ${frasaBenar}.`);
@@ -1613,6 +1637,39 @@ export function KartuBackup() {
       return;
     }
     setErrorReset("");
+    setProsesReset(true);
+    try {
+      const r = await fetch("/api/db/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cakupan: jenisReset }),
+      });
+      const hasil = (await r.json().catch(() => null)) as
+        | { ok?: boolean; pesan?: string }
+        | null;
+      if (!r.ok || !hasil?.ok) {
+        throw new Error(hasil?.pesan ?? `Server menjawab HTTP ${r.status}`);
+      }
+    } catch (err) {
+      setProsesReset(false);
+      setErrorReset(
+        `Reset DIBATALKAN: data server tidak berhasil dibersihkan (${err instanceof Error ? err.message : "server tidak terjangkau"}). Data di perangkat ini juga belum diubah — periksa koneksi database lalu coba lagi.`
+      );
+      return;
+    }
+
+    // Server bersih — samakan domain lokal & lupakan keadaan sinkron.
+    const domainTerkait: DomainData[] =
+      jenisReset === "presensi"
+        ? ["sesi", "izin"]
+        : ["jadwal", "sesi", "izin", "libur"];
+    for (const d of domainTerkait) {
+      // Dorongan kosong eksplisit: perangkat lain yang menarik data
+      // sesudah ini menerima keadaan kosong yang sah.
+      await kosongkanDomainDiServer(d);
+      lupakanSinkronDomain(d);
+    }
+
     try {
       if (jenisReset === "presensi") {
         const tetap = ["presensi-v2:sesi", "presensi-v2:izin", "presensi-v2:piket-klaim", "presensi-v2:piket-terakhir"];
@@ -1632,14 +1689,15 @@ export function KartuBackup() {
     } catch {
       /* abaikan */
     }
+    setProsesReset(false);
     setJenisReset(null);
     segarkanInfoDb();
     setPesanData({
       jenis: "sukses",
       teks:
         jenisReset === "presensi"
-          ? "Semua data presensi (sesi, izin, piket, banding) telah dihapus."
-          : "Reset total selesai. Semua data contoh telah dihapus — termasuk kredensial ubah (email/sandi kembali bawaan), Service Account Firebase, dan riwayat login; akun masuk dan daftar admin dipertahankan.",
+          ? "Semua data presensi (sesi, izin, piket, banding) telah dihapus dari perangkat ini DAN dari server — termasuk foto bukti presensi di database."
+          : "Reset total selesai. Data di perangkat ini dan di server telah dihapus — termasuk kredensial ubah (email/sandi kembali bawaan), Service Account Firebase, riwayat login, jadwal, sesi, izin, libur, foto, dan pedoman; akun masuk dan daftar admin dipertahankan. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) tetap dipertahankan.",
     });
   }
 
@@ -1795,7 +1853,10 @@ export function KartuBackup() {
           Hapus Semua Presensi hanya menghapus sesi, izin, piket, dan banding. Reset Total
           menghapus seluruh data contoh kecuali akun yang sedang masuk dan daftar admin —
           termasuk kredensial ubah (email/sandi kembali ke bawaan), Service Account
-          Firebase, dan riwayat login, yang semuanya ikut terhapus.
+          Firebase, dan riwayat login, yang semuanya ikut terhapus. Kedua tindakan kini
+          membersihkan data di SERVER (database Turso) sekaligus — bukan hanya perangkat
+          ini — termasuk foto bukti &amp; foto profil pada Reset Total; setelan aplikasi
+          di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) dipertahankan.
         </p>
       </section>
 
@@ -1813,8 +1874,8 @@ export function KartuBackup() {
             <h2>{jenisReset === "presensi" ? "Hapus Semua Presensi?" : "Reset Total?"}</h2>
             <p className="a-modal-sub">
               {jenisReset === "presensi"
-                ? "Semua record sesi presensi, pengajuan izin, klaim piket, dan banding yang tersimpan di perangkat ini akan dihapus. Pengaturan, data guru, dan data lain tidak ikut terhapus."
-                : "Seluruh data contoh yang tersimpan di perangkat ini akan dihapus. Hanya akun yang sedang masuk dan daftar admin yang dipertahankan. Kredensial ubah (email/sandi) kembali ke bawaan, Service Account Firebase terhapus, dan riwayat login ikut terhapus."}{" "}
+                ? "Semua record sesi presensi, pengajuan izin, klaim piket, dan banding akan dihapus dari perangkat ini DAN dari server (database), termasuk foto bukti presensi di server. Pengaturan, data guru, jadwal, dan data lain tidak ikut terhapus."
+                : "Seluruh data contoh akan dihapus dari perangkat ini DAN dari server (database) — termasuk jadwal, sesi, izin, libur, foto, dan pedoman di server. Hanya akun yang sedang masuk dan daftar admin yang dipertahankan. Kredensial ubah (email/sandi) kembali ke bawaan, Service Account Firebase terhapus, dan riwayat login ikut terhapus. Setelan aplikasi di server (nama sekolah, CAPTCHA, sumber peta, kontak bantuan) dipertahankan."}{" "}
               Tindakan ini tidak dapat dibatalkan.
             </p>
             <label className="a-label" htmlFor="frasa-reset">
@@ -1846,8 +1907,8 @@ export function KartuBackup() {
                 onChange={(e) => setSetujuReset(e.target.checked)}
               />
               <span>
-                Saya mengerti data yang dipilih akan dihapus permanen dari perangkat ini dan
-                menyetujui tindakan ini.
+                Saya mengerti data yang dipilih akan dihapus permanen dari perangkat ini
+                dan dari server, dan menyetujui tindakan ini.
               </span>
             </label>
             {errorReset && (
@@ -1856,13 +1917,23 @@ export function KartuBackup() {
               </div>
             )}
             <div className="a-modal-aksi">
-              <button type="button" className="a-btn a-btn-merah a-btn-penuh" onClick={jalankanReset}>
-                {jenisReset === "presensi" ? "Ya, Hapus Semua Presensi" : "Ya, Reset Total"}
+              <button
+                type="button"
+                className="a-btn a-btn-merah a-btn-penuh"
+                onClick={() => void jalankanReset()}
+                disabled={prosesReset}
+              >
+                {prosesReset
+                  ? "Membersihkan server…"
+                  : jenisReset === "presensi"
+                    ? "Ya, Hapus Semua Presensi"
+                    : "Ya, Reset Total"}
               </button>
               <button
                 type="button"
                 className="a-btn a-btn-abu a-btn-penuh"
                 onClick={() => setJenisReset(null)}
+                disabled={prosesReset}
               >
                 Batal
               </button>
