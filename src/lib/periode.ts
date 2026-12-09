@@ -54,6 +54,24 @@ export const NAMA_BULAN_SINGKAT = [
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
 
+/** Nama hari indeks getDay()/getUTCDay() (0 = Minggu). */
+export const NAMA_HARI_ID = [
+  "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu",
+];
+
+/**
+ * Label tanggal lengkap dari ymd: "Kamis, 10 Desember 2026".
+ * Hari dihitung dari kalender UTC agar tidak bergeser zona.
+ * Dipakai kepala halaman guru & admin (F4: tanggal TIDAK boleh
+ * hardcoded — selalu tanggal yang benar-benar berjalan).
+ */
+export function labelTanggalLengkap(ymd: string): string {
+  if (!ymdValid(ymd)) return ymd;
+  const [y, m, d] = ymd.split("-").map(Number);
+  const hari = NAMA_HARI_ID[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${hari}, ${d} ${NAMA_BULAN[m - 1]} ${y}`;
+}
+
 export const KUNCI_MODE_GAJIAN = "presensi-v2:mode-gajian";
 export const KUNCI_JANGKAR_GAJIAN = "presensi-v2:jangkar-gajian";
 /** Jangkar bawaan V2 (periode gajian pertama: 7 Desember 2026). */

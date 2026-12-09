@@ -234,10 +234,8 @@ export default function HomePage() {
      ini dipakai bersama oleh kode autentikator dan kode pemulihan. */
   const [sisaPercobaanOtp, setSisaPercobaanOtp] =
     useState(MAKS_PERCOBAAN_VERIFIKASI);
-  /* Kirim ulang kode (simulasi): sisa hitung mundur detik sebelum
-     tombol aktif lagi + catatan bahwa kode baru sudah dikirim. */
-  const [sisaKirimUlang, setSisaKirimUlang] = useState(0);
-  const [pesanKirimUlang, setPesanKirimUlang] = useState("");
+  /* (Alur "kirim ulang kode" simulasi DIHAPUS pada F10 — tidak ada
+     kode yang dikirim ke mana pun untuk akun belum penyiapan.) */
   /* CAPTCHA Turnstile: config publik dari server (null = belum
      terbaca / tak terjangkau → halaman berperilaku seperti biasa),
      token sekali pakai dari widget, dan jumlah gagal sandi akun yang
@@ -277,23 +275,6 @@ export default function HomePage() {
     ? hitungCaptchaWajib(konfigCaptcha, jumlahGagal)
     : false;
 
-  useEffect(() => {
-    if (sisaKirimUlang <= 0) return;
-    const id = window.setTimeout(
-      () => setSisaKirimUlang((s) => Math.max(0, s - 1)),
-      1000
-    );
-    return () => window.clearTimeout(id);
-  }, [sisaKirimUlang]);
-
-  function kirimUlangKode() {
-    if (sisaKirimUlang > 0) return;
-    setOtp(["", "", "", "", "", ""]);
-    setOtpError("");
-    setPesanKirimUlang("Kode baru telah dikirim (simulasi).");
-    setSisaKirimUlang(30);
-    otpRefs.current[0]?.focus();
-  }
   // Akun yang sedang masuk (guru/admin) — menentukan email di layar 2FA,
   // kode yang diterima, dan tujuan setelah verifikasi berhasil.
   const [akunAktif, setAkunAktif] = useState<{
@@ -418,8 +399,6 @@ export default function HomePage() {
       setKodePemulihan("");
       setModeVerifikasi("autentikator");
       setOtpError("");
-      setPesanKirimUlang("");
-      setSisaKirimUlang(0);
       setKataSandi("");
       setLoginError(
         "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
@@ -441,7 +420,6 @@ export default function HomePage() {
           : "ada",
     );
     setOtpError("");
-    setPesanKirimUlang("");
     setModeVerifikasi("pemulihan");
   }
 
@@ -558,24 +536,17 @@ export default function HomePage() {
                       </span>
                     </div>
                   ) : (
+                    /* F10: akun belum penyiapan TIDAK menerima kode lewat
+                       jalur apa pun — salinan netral yang jujur, tanpa
+                       klaim "kode dikirim ke email" dan tanpa tombol
+                       kirim ulang simulasi. */
                     <div className="otp-help-row">
-                      <span className="otp-help-text">Tidak menerima kode?</span>
-                      <button
-                        type="button"
-                        className="resend-link"
-                        onClick={kirimUlangKode}
-                        disabled={sisaKirimUlang > 0}
-                      >
-                        {sisaKirimUlang > 0
-                          ? `Kirim Ulang (${sisaKirimUlang})`
-                          : "Kirim Ulang Kode"}
-                      </button>
+                      <span className="otp-help-text">
+                        Akun ini belum menyiapkan aplikasi autentikator.
+                        Pada tahap ini gunakan kode contoh 123456, atau
+                        masuk dengan kode pemulihan Anda.
+                      </span>
                     </div>
-                  )}
-                  {pesanKirimUlang && !otpError && (
-                    <p className="otp-help-text" role="status">
-                      {pesanKirimUlang}
-                    </p>
                   )}
                 </>
               ) : (
@@ -651,8 +622,6 @@ export default function HomePage() {
             className="back-link"
             onClick={() => {
               setOtpError("");
-              setPesanKirimUlang("");
-              setSisaKirimUlang(0);
               setModeVerifikasi("autentikator");
               setKodePemulihan("");
               setStep("login");

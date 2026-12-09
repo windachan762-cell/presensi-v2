@@ -14,7 +14,7 @@ import {
   slugGuru,
   type EntriJadwalGuru,
 } from "../../lib/jadwal-guru";
-import { AKUN_DUMMY } from "../../lib/dummy";
+import { identitasGuruBerjalan } from "../../lib/identitas-guru";
 import { dataSudahDikosongkan } from "../../lib/data-dikosongkan";
 import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
 import PdfViewer from "../../components/PdfViewer";
@@ -239,7 +239,8 @@ export default function JadwalPage() {
           ? []
           : [entriJadwalBenih()],
     );
-    const slugSaya = slugGuru(AKUN_DUMMY.nama);
+    /* Jadwal milik guru SESI efektif (F1) — bukan guru dummy. */
+    const slugSaya = identitasGuruBerjalan().slug;
     setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));
   }, []);
 

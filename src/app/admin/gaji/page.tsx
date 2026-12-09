@@ -21,14 +21,16 @@ import {
   periodePertama,
 } from "../../../lib/periode";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
+import { jpEfektifSesi } from "../../../lib/sesi";
 import {
   bacaGuruEdit,
   bacaGuruTambahan,
   bacaGuruTerhapus,
+  bacaMapelGuru,
   gabungGuru,
+  penugasanDari,
 } from "../../../lib/admin-data";
 import {
-  GAJI_GURU,
   ID_CAIR_AWAL,
   bacaIdCair,
   bacaLabelModeGajian,
@@ -142,6 +144,10 @@ type Modal =
   | null;
 
 export default function AdminGajiPage() {
+  /* Daftar gaji DIBANGUN dari dataset guru penuh (F2) — dulu memakai
+     daftar contoh hardcoded GAJI_GURU sehingga guru dataset baru
+     tidak pernah muncul di halaman ini. */
+  const [daftarGaji, setDaftarGaji] = useState<GuruGaji[]>([]);
   const [idCair, setIdCair] = useState<string[]>([...ID_CAIR_AWAL]);
   const [labelMode, setLabelMode] = useState("Periode Penggajian 2 Minggu");
   /** Label periode dari resolver periode berjalan (bukan label statis). */
@@ -171,16 +177,57 @@ export default function AdminGajiPage() {
     const periode = periodeBerjalan() ?? periodePertama();
     setLabelPeriodeAktif(labelPeriode(periode));
     setTarifJp(bacaPengaturanHonor().tarifJp);
-    const daftarGuru = gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus());
+    /* F2: susun daftar dari DATASET GURU PENUH (gabungGuru, pola yang
+       sama dengan halaman Data). JP mengajar & piket dihitung dari
+       sesi Di-ACC guru itu pada periode berjalan (sumber gabungan
+       yang sama dengan halaman Honor guru & slip). Guru tanpa sesi
+       tetap tampil dengan 0 JP — tidak ada nama contoh yang tersisa. */
+    const dataset = gabungGuru(
+      bacaGuruTambahan(),
+      bacaGuruEdit(),
+      bacaGuruTerhapus(),
+    );
+    const petaMapel = bacaMapelGuru();
+    const semuaSesi = bacaSesiGabungan();
+    const dibangun: GuruGaji[] = dataset.map((g) => {
+      const slug = slugGuru(g.nama);
+      let jp = 0;
+      let piket = 0;
+      for (const s of semuaSesi) {
+        if (
+          slugGuru(s.guruNama) === slug &&
+          s.statusVerifikasi === "acc" &&
+          s.tanggal >= periode.dari &&
+          s.tanggal < periode.sampai
+        ) {
+          if (s.jenis === "piket") piket += jpEfektifSesi(s);
+          else jp += jpEfektifSesi(s);
+        }
+      }
+      const mapelTugas = Array.from(
+        new Set(penugasanDari(petaMapel, g).map((p) => p.mapel)),
+      );
+      return {
+        id: g.id,
+        nama: g.nama,
+        inisial: g.inisial,
+        mapel: mapelTugas.length > 0 ? mapelTugas.join(", ") : g.mapel,
+        jenjang: g.jenjang,
+        jp,
+        piket,
+        potongan: 0,
+        bersih: 0,
+      };
+    });
+    setDaftarGaji(dibangun);
     const petaTunjangan: Record<string, number> = {};
-    for (const g of GAJI_GURU) {
-      const cocok = daftarGuru.find((x) => slugGuru(x.nama) === slugGuru(g.nama));
-      if (cocok) petaTunjangan[g.id] = cocok.tunjanganJabatan;
+    for (const g of dataset) {
+      petaTunjangan[g.id] = g.tunjanganJabatan;
     }
     setTunjangan(petaTunjangan);
     const peta: Record<string, number> = {};
     const petaEntri: Record<string, PenyesuaianGuru[]> = {};
-    for (const g of GAJI_GURU) {
+    for (const g of dataset) {
       const entri = bacaPenyesuaianPeriode(slugGuru(g.nama), periode.dari, periode.sampai);
       if (entri.length > 0) {
         petaEntri[g.id] = entri;
@@ -251,12 +298,13 @@ export default function AdminGajiPage() {
   }
 
   /**
-   * Nominal bersih DIHITUNG dari komponen dataset (angka `bersih` statis
-   * lama tidak dipakai karena bertentangan dengan komponennya):
-   * JP × tarif berlaku + tunjangan jabatan − potongan dataset.
+   * Nominal bersih DIHITUNG dari komponen (tidak pernah dari angka
+   * statis): (JP mengajar + JP piket) × tarif berlaku + tunjangan
+   * jabatan − potongan. JP piket ikut dibayar, sama seperti halaman
+   * Honor guru & slip PDF.
    */
   const bersihDasar = (g: GuruGaji) =>
-    g.jp * tarifJp + (tunjangan[g.id] ?? 0) - g.potongan;
+    (g.jp + g.piket) * tarifJp + (tunjangan[g.id] ?? 0) - g.potongan;
 
   /** Nominal bersih akhir = bersih komponen + penyesuaian periode berjalan. */
   const bersihAkhir = (g: GuruGaji) => bersihDasar(g) + (penyesuaian[g.id] ?? 0);
@@ -271,15 +319,15 @@ export default function AdminGajiPage() {
   }, [modal]);
 
   const sudahCair = (g: GuruGaji) => idCair.includes(g.id);
-  const daftarBelum = GAJI_GURU.filter((g) => !sudahCair(g));
-  const daftarCair = GAJI_GURU.filter((g) => sudahCair(g));
-  const totalBersih = GAJI_GURU.reduce((s, g) => s + bersihAkhir(g), 0);
+  const daftarBelum = daftarGaji.filter((g) => !sudahCair(g));
+  const daftarCair = daftarGaji.filter((g) => sudahCair(g));
+  const totalBersih = daftarGaji.reduce((s, g) => s + bersihAkhir(g), 0);
   const totalBelum = daftarBelum.reduce((s, g) => s + bersihAkhir(g), 0);
   const tampil =
-    filter === "semua" ? GAJI_GURU : filter === "belum" ? daftarBelum : daftarCair;
+    filter === "semua" ? daftarGaji : filter === "belum" ? daftarBelum : daftarCair;
 
   function cairkan(ids: string[]) {
-    const namaCair = GAJI_GURU.filter((g) => ids.includes(g.id));
+    const namaCair = daftarGaji.filter((g) => ids.includes(g.id));
     const totalCair = namaCair.reduce((s, g) => s + bersihAkhir(g), 0);
     setIdCair((prev) => {
       const baru = Array.from(new Set([...prev, ...ids]));
@@ -339,7 +387,7 @@ export default function AdminGajiPage() {
             <p className="g-total-label">Total Anggaran Gaji Seluruh Guru</p>
             <div className="g-total-baris">
               <span className="g-total-angka">{formatRp(totalBersih)}</span>
-              <span className="g-total-guru">{GAJI_GURU.length} Guru (SMP &amp; SMA)</span>
+              <span className="g-total-guru">{daftarGaji.length} Guru (SMP &amp; SMA)</span>
             </div>
             <div className="g-rincian-cair">
               <div>
@@ -373,7 +421,7 @@ export default function AdminGajiPage() {
             className={"a-filter" + (filter === "semua" ? " aktif" : "")}
             onClick={() => setFilter("semua")}
           >
-            Semua ({GAJI_GURU.length})
+            Semua ({daftarGaji.length})
           </button>
           <button
             type="button"
@@ -404,7 +452,7 @@ export default function AdminGajiPage() {
           {tampil.map((g) => {
             const cair = sudahCair(g);
             const adj = penyesuaian[g.id] ?? 0;
-            const idx = GAJI_GURU.indexOf(g);
+            const idx = daftarGaji.indexOf(g);
             return (
               <article
                 key={g.id}

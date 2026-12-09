@@ -21,6 +21,7 @@ import {
   bacaCatatanGagalSinkron,
   type CatatanGagalSinkron,
 } from "../../lib/sinkron-server";
+import { hariIniWIB, labelTanggalLengkap } from "../../lib/periode";
 import { KUNCI_MODE } from "./pengaturan/bagian";
 import "./admin.css";
 import "./beranda.css";
@@ -387,8 +388,12 @@ export default function BerandaAdminPage() {
   const [tindakan, setTindakan] = useState<ItemTindakan[] | null>(null);
   const [labelGaji, setLabelGaji] = useState("Kelola Gaji (2 Minggu)");
   const [gagalSinkron, setGagalSinkron] = useState<CatatanGagalSinkron | null>(null);
+  /* Tanggal kepala halaman = hari ini WIB sebenarnya (F4 — dulu
+     hardcoded "Senin, 7 Desember 2026"). */
+  const [tanggalLabel, setTanggalLabel] = useState("");
 
   useEffect(() => {
+    setTanggalLabel(labelTanggalLengkap(hariIniWIB()));
     setMenunggu(hitungMenungguVerifikasi());
     // Guru Aktif: hanya guru aktif===true, yang terhapus dikeluarkan
     // (gabungGuru menerima daftar tombstone terhapus).
@@ -444,7 +449,7 @@ export default function BerandaAdminPage() {
           <h2>Assalamu&apos;alaikum, Admin Sekolah</h2>
           <div className="ab-hero-tanggal">
             <CalendarIcon />
-            <span>Senin, 7 Desember 2026</span>
+            <span>{tanggalLabel || " "}</span>
           </div>
         </div>
         <div className="ab-hero-ikon">

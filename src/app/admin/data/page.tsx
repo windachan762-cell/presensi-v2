@@ -15,6 +15,7 @@ import {
   GuruAdmin,
   Jenjang,
   KatalogMapel,
+  PenugasanMapel,
   PetaMapelGuru,
   PeranAkun,
   RESET_AWAL,
@@ -259,6 +260,9 @@ export default function DataGuruPage() {
   }
   const [pilihJenjangMapel, setPilihJenjangMapel] = useState<"SMP" | "SMA">("SMP");
   const [pilihMapel, setPilihMapel] = useState("");
+  /* Penugasan mapel yang sedang disusun pada form TAMBAH guru (F12);
+     disimpan ke peta mapel guru bersamaan dengan guru barunya. */
+  const [penugasanTambah, setPenugasanTambah] = useState<PenugasanMapel[]>([]);
   const [pesanMapelGuru, setPesanMapelGuruMentah] = useState<string | null>(null);
   function setPesanMapelGuru(teks: string | null) {
     setPesanMapelGuruMentah(teks);
@@ -371,6 +375,12 @@ export default function DataGuruPage() {
   function bukaTambah() {
     setForm(FORM_KOSONG);
     setPesanForm(null);
+    /* F12: penugasan mapel form TAMBAH mulai kosong, diisi lewat
+       bagian Kelola Mapel di modal yang sama (dulu harus Edit dulu). */
+    setPenugasanTambah([]);
+    setPesanMapelGuru(null);
+    setPilihJenjangMapel("SMP");
+    setPilihMapel("");
     setModalTambah(true);
   }
 
@@ -450,13 +460,23 @@ export default function DataGuruPage() {
         pesan: `Data ${nama} telah disimpan.`,
       });
     } else {
+      /* F12: penugasan mapel dari form tambah ikut menentukan mapel
+         utama & jenjang record baru (kedua jenjang → "SMP/SMA"), dan
+         disimpan ke peta penugasan bersamaan dengan guru barunya. */
+      const jenjangDariTugas: Jenjang =
+        penugasanTambah.length === 0
+          ? form.jenjang
+          : penugasanTambah.some((p) => p.jenjang === "SMP") &&
+              penugasanTambah.some((p) => p.jenjang === "SMA")
+            ? "SMP/SMA"
+            : penugasanTambah[0].jenjang;
       const baru: GuruAdmin = {
         id: `guru-${Date.now()}`,
         nama,
         email,
         nip,
-        mapel: "",
-        jenjang: form.jenjang,
+        mapel: penugasanTambah[0]?.mapel ?? "",
+        jenjang: jenjangDariTugas,
         inisial: inisialDariNama(nama),
         avatar: warnaDariNama(nama),
         aktif: form.aktif,
@@ -469,11 +489,19 @@ export default function DataGuruPage() {
       const daftarBaru = [...tambahan, baru];
       setTambahan(daftarBaru);
       simpanGuruTambahan(daftarBaru);
+      if (penugasanTambah.length > 0) {
+        const petaBaru = { ...mapelGuru, [baru.id]: penugasanTambah };
+        setMapelGuru(petaBaru);
+        simpanMapelGuru(petaBaru);
+      }
       setModalTambah(false);
       mintaPopupHasil({
         sukses: true,
         judul: "Guru Ditambahkan",
-        pesan: `${nama} telah ditambahkan ke daftar guru.`,
+        pesan:
+          penugasanTambah.length > 0
+            ? `${nama} telah ditambahkan dengan ${penugasanTambah.length} penugasan mapel.`
+            : `${nama} telah ditambahkan ke daftar guru.`,
       });
     }
   }
@@ -520,6 +548,41 @@ export default function DataGuruPage() {
       judul: "Penugasan Mapel Dihapus",
       pesan: `${mapel} ${jenjang} tidak lagi ditugaskan ke ${guruEdit.nama}.`,
     });
+  }
+
+  /* ----- Kelola Mapel pada form TAMBAH guru (F12) -----
+     Logika yang sama dengan Kelola Mapel di modal edit (katalog yang
+     sama, cegah ganda yang sama), hanya sasarannya daftar lokal yang
+     disimpan bersama guru baru saat form dikirim. */
+
+  function tambahPenugasanMapelBaru() {
+    const mapel = pilihMapel || katalog[pilihJenjangMapel === "SMP" ? "smp" : "sma"][0] || "";
+    if (!mapel) {
+      setPesanMapelGuru(`Katalog mapel ${pilihJenjangMapel} masih kosong.`);
+      return;
+    }
+    if (
+      penugasanTambah.some(
+        (p) => p.jenjang === pilihJenjangMapel && p.mapel === mapel,
+      )
+    ) {
+      setPesanMapelGuru(`${mapel} ${pilihJenjangMapel} sudah ditambahkan.`);
+      return;
+    }
+    setPenugasanTambah([
+      ...penugasanTambah,
+      { jenjang: pilihJenjangMapel, mapel },
+    ]);
+    setPesanMapelGuru(null);
+  }
+
+  function hapusPenugasanMapelBaru(jenjang: "SMP" | "SMA", mapel: string) {
+    setPenugasanTambah(
+      penugasanTambah.filter(
+        (p) => !(p.jenjang === jenjang && p.mapel === mapel),
+      ),
+    );
+    setPesanMapelGuru(null);
   }
 
   /* ----- Kelola Jabatan per guru (di modal edit) ----- */
@@ -960,7 +1023,7 @@ export default function DataGuruPage() {
                   <span className="d-chip" key={mapel}>
                     <span className="d-chip-teks">
                       <span className="d-chip-nama">{mapel}</span>
-                      <span className="d-chip-pakai">dipakai {pemakai} guru</span>
+                      <span className="d-chip-pakai">{`dipakai ${pemakai} guru`}</span>
                     </span>
                     <button
                       type="button"
@@ -1018,7 +1081,7 @@ export default function DataGuruPage() {
                 <span className="d-chip-teks">
                   <span className="d-chip-nama">{j.nama}</span>
                   <span className="d-chip-pakai">
-                    {formatRp(j.tunjangan)} · dipakai {pemakai} guru
+                    {`${formatRp(j.tunjangan)} · dipakai ${pemakai} guru`}
                   </span>
                 </span>
                 <button
@@ -1202,6 +1265,78 @@ export default function DataGuruPage() {
                   <span className="d-saklar-knob" />
                 </button>
               </div>
+            {!guruEdit && (
+              /* Kelola Mapel untuk guru BARU (F12) — komponen & logika
+                 yang sama dengan seksi edit di bawah. */
+              <div className="d-seksi-modal">
+                <h3>Kelola Mapel — Guru Baru</h3>
+                <div className="d-chip-baris">
+                  {penugasanTambah.length === 0 ? (
+                    <p className="d-teks-kosong">Belum ada mapel yang ditugaskan.</p>
+                  ) : (
+                    penugasanTambah.map((p) => (
+                      <span className="d-chip" key={`${p.jenjang}-${p.mapel}`}>
+                        <span className="d-chip-teks">
+                          <span className="d-chip-nama">{p.mapel}</span>
+                          <span className="d-chip-pakai">{p.jenjang}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="d-chip-x"
+                          aria-label={`Hapus mapel ${p.mapel} ${p.jenjang}`}
+                          onClick={() => hapusPenugasanMapelBaru(p.jenjang, p.mapel)}
+                        >
+                          {IkonTutup}
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+                <label className="a-label" htmlFor="d-pilih-jenjang-mapel-baru">
+                  Jenjang
+                </label>
+                <select
+                  id="d-pilih-jenjang-mapel-baru"
+                  className="a-select"
+                  value={pilihJenjangMapel}
+                  onChange={(e) => {
+                    setPilihJenjangMapel(e.target.value as "SMP" | "SMA");
+                    setPilihMapel("");
+                  }}
+                >
+                  <option value="SMP">SMP</option>
+                  <option value="SMA">SMA</option>
+                </select>
+                <label className="a-label" htmlFor="d-pilih-mapel-baru">
+                  Mapel dari Katalog {pilihJenjangMapel}
+                </label>
+                <select
+                  id="d-pilih-mapel-baru"
+                  className="a-select"
+                  value={pilihMapel || katalogPilih[0] || ""}
+                  onChange={(e) => setPilihMapel(e.target.value)}
+                >
+                  {katalogPilih.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="a-btn a-btn-hijau d-btn-seksi"
+                  onClick={tambahPenugasanMapelBaru}
+                >
+                  {IkonTambah}
+                  Tambah Mapel
+                </button>
+                {pesanMapelGuru && (
+                  <p className="a-error d-pesan-form" role="alert">
+                    {pesanMapelGuru}
+                  </p>
+                )}
+              </div>
+            )}
               {pesanForm && (
                 <p className="a-error d-pesan-form" role="alert">
                   {pesanForm}

@@ -13,6 +13,7 @@ import { bacaSesi, type SesiPresensi } from "./sesi";
 import { AKUN_DUMMY } from "./dummy";
 import { hariIniWIB, NAMA_BULAN_SINGKAT } from "./periode";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
+import { slugGuru } from "./jadwal-guru";
 
 /* ---------- Data contoh tampilan (benih) ---------- */
 
@@ -93,6 +94,48 @@ export function bacaSesiGabungan(): SesiPresensi[] {
   if (dataSudahDikosongkan()) return store;
   const idStore = new Set(store.map((s) => s.id));
   return [...store, ...SESI_CONTOH.filter((c) => !idStore.has(c.id))];
+}
+
+/**
+ * SUMBER TUNGGAL hitungan honor guru (F5): sesi Di-ACC milik guru
+ * `slug` pada rentang [dari, sampai), dari daftar gabungan yang sama
+ * yang tampil di Riwayat. Halaman Honor dan Ringkasan Honor Beranda
+ * WAJIB memakai fungsi ini agar daftar, total JP, dan hitungan sesi
+ * antar-halaman tidak pernah bertentangan.
+ */
+export function sesiAccGuruPeriode(
+  slug: string,
+  dari: string,
+  sampai: string,
+): SesiPresensi[] {
+  return saringSesiAccGuru(bacaSesiGabungan(), slug, dari, sampai);
+}
+
+/** Bentuk murni dari saringan yang sama, untuk daftar yang sudah
+    dimuat halaman (keadaan React) — semantik identik, satu sumber. */
+export function saringSesiAccGuru(
+  daftar: SesiPresensi[],
+  slug: string,
+  dari: string,
+  sampai: string,
+): SesiPresensi[] {
+  return daftar
+    .filter(
+      (s) =>
+        slugGuru(s.guruNama) === slug &&
+        s.statusVerifikasi === "acc" &&
+        s.tanggal >= dari &&
+        s.tanggal < sampai,
+    )
+    .sort((a, b) =>
+      a.tanggal !== b.tanggal
+        ? a.tanggal < b.tanggal
+          ? -1
+          : 1
+        : a.jamMulai < b.jamMulai
+          ? -1
+          : 1,
+    );
 }
 
 /** Cari record untuk halaman Detail: store dulu, lalu contoh

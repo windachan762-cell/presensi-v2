@@ -40,7 +40,14 @@ export const AKUN_ADMIN_BIASA = {
 // Kunci peta = email ASLI akun dummy; nilai = email/sandi pengganti.
 export const KUNCI_KREDENSIAL_UBAH = "presensi-v2:kredensial-ubah";
 
-export type OverrideKredensial = { emailBaru?: string; sandiBaru?: string };
+export type OverrideKredensial = {
+  emailBaru?: string;
+  sandiBaru?: string;
+  /** ISO waktu sandi terakhir diubah lewat override ini (F8) — dasar
+      teks "Terakhir diubah …" di halaman Keamanan; tanpa catatan ini
+      halaman menampilkan teks netral, BUKAN klaim karangan. */
+  sandiDiubahPada?: string;
+};
 export type PetaKredensialUbah = Record<string, OverrideKredensial>;
 
 export type AkunDummy = {
@@ -81,10 +88,24 @@ export function simpanKredensialUbah(
     const peta = bacaKredensialUbah();
     const kunci = emailAkun.trim().toLowerCase();
     peta[kunci] = { ...(peta[kunci] ?? {}), ...ubah };
+    // Setiap penulisan sandi baru mencatat waktunya (F8).
+    if (ubah.sandiBaru) {
+      peta[kunci].sandiDiubahPada = new Date().toISOString();
+    }
     window.localStorage.setItem(KUNCI_KREDENSIAL_UBAH, JSON.stringify(peta));
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
+}
+
+/**
+ * Waktu sandi akun terakhir diubah (ISO), dari catatan override
+ * kredensial akun itu; null bila belum pernah ada perubahan tercatat
+ * (halaman Keamanan menampilkan "Belum ada catatan perubahan").
+ */
+export function bacaSandiDiubahPada(emailAsli: string): string | null {
+  const o = bacaKredensialUbah()[emailAsli.trim().toLowerCase()];
+  return o?.sandiDiubahPada ?? null;
 }
 
 /** Terapkan override ganti email/sandi pada satu akun. */

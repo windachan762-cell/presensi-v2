@@ -6,17 +6,20 @@ import { useRouter } from "next/navigation";
 import {
   guruIzinNama,
   KATEGORI_IZIN,
-  SESI_IZIN,
-  TANGGAL_IZIN,
   bacaIzin,
   buatIdIzin,
   hapusIzin,
   hitungHariKerja,
   kunciKlaimIzin,
+  labelHariIniIzin,
+  labelJenisIzin,
+  opsiTanggalIzin,
   sesiById,
+  sesiIzinUntukGuru,
   simpanIzin,
   type ModeIzin,
   type PengajuanIzin,
+  type SesiIzin,
 } from "../../lib/izin";
 import { bacaKlaim, simpanKlaim } from "../../lib/piket";
 import { kirimNotif } from "../../lib/notifikasi";
@@ -181,8 +184,6 @@ function NavAbsen() {
 
 /* ---------- Halaman ---------- */
 
-const ALASAN_AWAL =
-  "Menghadiri acara keluarga mendadak di luar kota bersama orang tua.";
 const BATAS_BUKTI = 5 * 1024 * 1024;
 
 export default function IzinPage() {
@@ -191,14 +192,16 @@ export default function IzinPage() {
 
   const [tersimpan, setTersimpan] = useState<PengajuanIzin | null>(null);
   const [mode, setMode] = useState<ModeIzin>("hari");
-  const [mulai, setMulai] = useState(TANGGAL_IZIN[0]);
-  const [selesai, setSelesai] = useState(TANGGAL_IZIN[2]);
-  const [sesiIds, setSesiIds] = useState<string[]>([
-    SESI_IZIN[0].id,
-    SESI_IZIN[2].id,
-  ]);
-  const [kategori, setKategori] = useState("Keperluan Keluarga");
-  const [alasan, setAlasan] = useState(ALASAN_AWAL);
+  /* F3: nilai awal form TIDAK lagi contoh desain — tanggal mulai &
+     selesai = HARI INI (WIB) yang sebenarnya, opsi tanggal dibangun
+     dari hari ini, sesi dari jadwal resmi guru, alasan kosong. */
+  const [opsiTanggal, setOpsiTanggal] = useState<string[]>([]);
+  const [namaGuru, setNamaGuru] = useState("");
+  const [mulai, setMulai] = useState("");
+  const [selesai, setSelesai] = useState("");
+  const [sesiIds, setSesiIds] = useState<string[]>([]);
+  const [kategori, setKategori] = useState(KATEGORI_IZIN[0]);
+  const [alasan, setAlasan] = useState("");
   const [bukti, setBukti] = useState<{ nama: string; ukuran: number } | null>(
     null
   );
@@ -221,6 +224,26 @@ export default function IzinPage() {
   useEffect(() => {
     setTersimpan(bacaIzin());
   }, []);
+
+  /* Nilai awal nyata (F3): opsi & pilihan tanggal dari HARI INI (WIB),
+     nama guru dari sesi yang masuk — dasar pilihan sesi jadwal. */
+  useEffect(() => {
+    const hariIni = labelHariIniIzin();
+    setOpsiTanggal(opsiTanggalIzin());
+    setMulai((lama) => lama || hariIni);
+    setSelesai((lama) => lama || hariIni);
+    setNamaGuru(guruIzinNama());
+  }, []);
+
+  /* Sesi yang dapat dipilih: jadwal RESMI guru berjalan pada tanggal
+     mulai terpilih. Ganti tanggal/guru → pilihan sesi di-nol-kan. */
+  const sesiPilihan: SesiIzin[] = useMemo(
+    () => (namaGuru && mulai ? sesiIzinUntukGuru(namaGuru, mulai) : []),
+    [namaGuru, mulai],
+  );
+  useEffect(() => {
+    setSesiIds([]);
+  }, [mulai, namaGuru]);
 
   const hariKerja = useMemo(
     () => (mode === "jp" ? 1 : Math.max(0, hitungHariKerja(mulai, selesai))),
@@ -247,12 +270,22 @@ export default function IzinPage() {
   }
 
   function kirim() {
+    if (!mulai || !selesai) {
+      setError("Tanggal izin belum termuat. Tunggu sebentar lalu coba lagi.");
+      return;
+    }
     if (mode === "hari" && hitungHariKerja(mulai, selesai) < 0) {
       setError("Tanggal Selesai tidak boleh sebelum Tanggal Mulai.");
       return;
     }
-    if (sesiIds.length === 0) {
-      setError("Pilih minimal satu mata pelajaran & JP.");
+    /* Mode JP: sesi wajib dipilih dari jadwal resmi hari itu. Mode
+       rentang hari: sesi opsional (seluruh hari tercakup izin). */
+    if (mode === "jp" && sesiIds.length === 0) {
+      setError(
+        sesiPilihan.length === 0
+          ? "Tidak ada jadwal mengajar pada tanggal ini, jadi tidak ada sesi yang bisa diizinkan."
+          : "Pilih minimal satu mata pelajaran & JP.",
+      );
       return;
     }
     if (!alasan.trim()) {
@@ -264,7 +297,7 @@ export default function IzinPage() {
       mode,
       mulai,
       selesai: mode === "hari" ? selesai : mulai,
-      sesiIds: SESI_IZIN.filter((s) => sesiIds.includes(s.id)).map((s) => s.id),
+      sesiIds: sesiPilihan.filter((s) => sesiIds.includes(s.id)).map((s) => s.id),
       kategori,
       alasan: alasan.trim(),
       buktiNama: bukti?.nama ?? null,
@@ -301,11 +334,14 @@ export default function IzinPage() {
     hapusIzin();
     setTersimpan(null);
     setMode("hari");
-    setMulai(TANGGAL_IZIN[0]);
-    setSelesai(TANGGAL_IZIN[2]);
-    setSesiIds([SESI_IZIN[0].id, SESI_IZIN[2].id]);
-    setKategori("Keperluan Keluarga");
-    setAlasan(ALASAN_AWAL);
+    /* Reset ke keadaan awal yang JUJUR: hari ini, tanpa sesi
+       tercentang, tanpa alasan contoh. */
+    const hariIni = labelHariIniIzin();
+    setMulai(hariIni);
+    setSelesai(hariIni);
+    setSesiIds([]);
+    setKategori(KATEGORI_IZIN[0]);
+    setAlasan("");
     setBukti(null);
     setError("");
     mintaPopupHasil({
@@ -367,11 +403,7 @@ export default function IzinPage() {
             <dl className="z-summary">
               <div className="z-summary-row">
                 <dt>Jenis Izin</dt>
-                <dd>
-                  {tersimpan.mode === "hari"
-                    ? "Beberapa Hari"
-                    : "Mapel / JP Tertentu"}
-                </dd>
+                <dd>{labelJenisIzin(tersimpan)}</dd>
               </div>
               <div className="z-summary-row">
                 <dt>{tersimpan.mode === "hari" ? "Rentang Tanggal" : "Tanggal Izin"}</dt>
@@ -461,7 +493,8 @@ export default function IzinPage() {
               <div className="z-card-head">
                 <h2 className="z-card-title">Rentang Tanggal Izin</h2>
                 <span className="z-pill-mint">
-                  {mode === "hari" ? "Beberapa Hari" : "Mapel / JP Tertentu"}
+                  {/* Label mengikuti rentang sebenarnya (F3). */}
+                  {labelJenisIzin({ mode, mulai, selesai })}
                 </span>
               </div>
 
@@ -481,7 +514,7 @@ export default function IzinPage() {
                     if (error) setError("");
                   }}
                 >
-                  {TANGGAL_IZIN.map((t) => (
+                  {opsiTanggal.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
@@ -510,7 +543,7 @@ export default function IzinPage() {
                         if (error) setError("");
                       }}
                     >
-                      {TANGGAL_IZIN.map((t) => (
+                      {opsiTanggal.map((t) => (
                         <option key={t} value={t}>
                           {t}
                         </option>
@@ -539,7 +572,14 @@ export default function IzinPage() {
               </div>
               <p className="z-card-sub">Tanggal Izin: {mulai}</p>
               <div className="z-sesi-list">
-                {SESI_IZIN.map((sesi) => {
+                {sesiPilihan.length === 0 && (
+                  <p className="z-teks-kosong" role="note">
+                    Tidak ada jadwal mengajar pada tanggal ini menurut
+                    Setting Jadwal Guru. Izin rentang hari tetap dapat
+                    diajukan tanpa memilih sesi.
+                  </p>
+                )}
+                {sesiPilihan.map((sesi) => {
                   const aktif = sesiIds.includes(sesi.id);
                   return (
                     <button

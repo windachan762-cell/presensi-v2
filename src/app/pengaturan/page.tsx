@@ -9,7 +9,7 @@ import {
   Saklar,
   useStatus2FA,
 } from "../../components/PengaturanBersama";
-import { useProfilAkun } from "../../lib/profil-akun";
+import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
 import AvatarAkun from "../../components/AvatarAkun";
 import { akhiriSesiLogin } from "../../lib/sesi-login";
 import ModeSwitch from "../../components/ModeSwitch";
@@ -216,10 +216,12 @@ export default function PengaturanPage() {
           <div className="s-profile-text">
             <h1 className="s-profile-name">{profil.nama}</h1>
             <p className="s-profile-nip">NIP: {profil.nip ?? "—"}</p>
-            <span className="s-pill-peach">
-              <ShieldIcon />
-              Matematika · SMP/SMA
-            </span>
+            {labelPenugasan(profil) && (
+              <span className="s-pill-peach">
+                <ShieldIcon />
+                {labelPenugasan(profil)}
+              </span>
+            )}
           </div>
         </section>
 
@@ -257,7 +259,7 @@ export default function PengaturanPage() {
               </span>
             </span>
             <span className="s-menu-kanan">
-              <Saklar aktif={status !== "nonaktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
+              <Saklar aktif={status === "aktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
             </span>
           </div>
 

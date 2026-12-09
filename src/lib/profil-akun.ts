@@ -101,6 +101,19 @@ export function bacaProfilAkun(): ProfilAkun {
   };
 }
 
+/**
+ * Label penugasan ringkas untuk pil identitas ("Matematika ·
+ * SMP/SMA") — diturunkan dari penugasan mapel akun di dataset guru,
+ * BUKAN teks hardcoded milik guru dummy. Null bila akun belum punya
+ * penugasan apa pun (pil disembunyikan, bukan diisi contoh).
+ */
+export function labelPenugasan(p: ProfilAkun): string | null {
+  if (!p.penugasan || p.penugasan.length === 0) return null;
+  const mapel = Array.from(new Set(p.penugasan.map((x) => x.mapel)));
+  const jenjang = Array.from(new Set(p.penugasan.map((x) => x.jenjang)));
+  return `${mapel.join(", ")} · ${jenjang.join("/")}`;
+}
+
 /** Siarkan bahwa profil berubah (dipakai semua penulis kunci profil). */
 export function siarkanProfilBerubah(): void {
   if (typeof window === "undefined") return;

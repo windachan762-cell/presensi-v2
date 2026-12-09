@@ -7,7 +7,19 @@
    Nanti diganti data + alur persetujuan dari backend asli. */
 
 import { profilGuruLogin } from "./dummy";
-import { slugGuru } from "./jadwal-guru";
+import {
+  bacaJadwalGuru,
+  jadwalPerGuru,
+  jamSelesaiDari,
+  slugGuru,
+  type EntriJadwalGuru,
+} from "./jadwal-guru";
+import {
+  NAMA_HARI_ID,
+  hariIniWIB,
+  labelTanggalLengkap,
+  tambahHari,
+} from "./periode";
 import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export interface SesiIzin {
@@ -44,6 +56,9 @@ export const SESI_IZIN: SesiIzin[] = [
   },
 ];
 
+/* TANGGAL_IZIN lama (12–17 Mei 2025) adalah tanggal contoh desain
+   yang membekukan halaman Izin (F3): hari ini tidak bisa dipilih.
+   Kini opsi tanggal DIBANGUN dari hari ini WIB yang sebenarnya. */
 export const TANGGAL_IZIN: string[] = [
   "Senin, 12 Mei 2025",
   "Selasa, 13 Mei 2025",
@@ -53,12 +68,105 @@ export const TANGGAL_IZIN: string[] = [
   "Sabtu, 17 Mei 2025",
 ];
 
+/**
+ * Opsi tanggal izin: label "Hari, D Bulan YYYY" mulai HARI INI (WIB)
+ * sebanyak `jumlah` hari ke depan — tanggal selalu nyata, tidak
+ * pernah membeku di contoh desain.
+ */
+export function opsiTanggalIzin(jumlah = 31): string[] {
+  const hasil: string[] = [];
+  let ymd = hariIniWIB();
+  for (let i = 0; i < jumlah; i++) {
+    hasil.push(labelTanggalLengkap(ymd));
+    ymd = tambahHari(ymd, 1);
+  }
+  return hasil;
+}
+
+/** Label tanggal izin untuk hari ini (WIB). */
+export function labelHariIniIzin(): string {
+  return labelTanggalLengkap(hariIniWIB());
+}
+
 export const KATEGORI_IZIN: string[] = [
   "Sakit",
   "Keperluan Keluarga",
   "Tugas Luar / Dinas",
   "Lainnya",
 ];
+
+/* ---------- Sesi izin dari JADWAL RESMI guru (F3) ----------
+   Pilihan sesi/JP pada form izin dulu katalog contoh statis
+   (SESI_IZIN). Kini sesi diturunkan dari Setting Jadwal Guru untuk
+   hari pada tanggal terpilih, milik guru yang sedang masuk — guru
+   tanpa jadwal pada hari itu mendapat daftar kosong yang jujur.
+   Id sesi memakai awalan "jadwal:" + id entri jadwal agar stabil
+   dan bisa diselesaikan kembali oleh sesiById (dipakai /piket dan
+   pencocokan izin di /presensi). */
+
+const AWALAN_SESI_JADWAL = "jadwal:";
+
+function jamTitikKeColon(jam: string): string {
+  return jam.replace(/\./g, ":");
+}
+
+/** Bangun satu SesiIzin dari entri jadwal + nomor JP awalnya hari itu. */
+function sesiIzinDariEntri(entri: EntriJadwalGuru, jpMulai: number): SesiIzin {
+  const jpAkhir = jpMulai + Math.max(1, entri.jp) - 1;
+  return {
+    id: `${AWALAN_SESI_JADWAL}${entri.id}`,
+    mapel: entri.mapel,
+    kelas: entri.kelas,
+    jp: jpAkhir > jpMulai ? `JP ${jpMulai}–${jpAkhir}` : `JP ${jpMulai}`,
+    jam: `${jamTitikKeColon(entri.jamMulai)} – ${jamTitikKeColon(
+      jamSelesaiDari(entri),
+    )}`,
+  };
+}
+
+/** Semua sesi izin (dari jadwal resmi) seorang guru pada satu hari. */
+function sesiIzinSehari(
+  entriHari: EntriJadwalGuru[],
+): SesiIzin[] {
+  const urut = [...entriHari].sort((a, b) =>
+    a.jamMulai.localeCompare(b.jamMulai),
+  );
+  let jpBerikut = 1;
+  return urut.map((e) => {
+    const sesi = sesiIzinDariEntri(e, jpBerikut);
+    jpBerikut += Math.max(1, e.jp);
+    return sesi;
+  });
+}
+
+/**
+ * Sesi yang bisa dipilih guru `namaGuru` untuk izin pada tanggal
+ * berlabel `tanggalLabel` ("Senin, 12 Mei 2025"): entri jadwal resmi
+ * guru itu pada hari tersebut. Minggu / hari tanpa jadwal → [].
+ */
+export function sesiIzinUntukGuru(
+  namaGuru: string,
+  tanggalLabel: string,
+): SesiIzin[] {
+  const tanggal = parseTanggalId(tanggalLabel);
+  if (!tanggal) return [];
+  const namaHari = NAMA_HARI_ID[tanggal.getDay()];
+  const entriHari = jadwalPerGuru(slugGuru(namaGuru)).filter(
+    (e) => e.hari === namaHari,
+  );
+  return sesiIzinSehari(entriHari);
+}
+
+/**
+ * Label jenis izin mengikuti RENTANG SEBENARNYA (F3): mode rentang
+ * satu hari TIDAK berlabel "Beberapa Hari".
+ */
+export function labelJenisIzin(
+  izin: Pick<PengajuanIzin, "mode" | "mulai" | "selesai">,
+): string {
+  if (izin.mode === "jp") return "Mapel / JP Tertentu";
+  return izin.mulai === izin.selesai ? "Satu Hari" : "Beberapa Hari";
+}
 
 /** Nama guru pemilik pengajuan izin = akun yang sedang login. */
 export function guruIzinNama(): string {
@@ -143,7 +251,22 @@ export function hitungHariKerja(mulai: string, selesai: string): number {
 /* ---------- Teks bantu ---------- */
 
 export function sesiById(id: string): SesiIzin | undefined {
-  return SESI_IZIN.find((s) => s.id === id);
+  const contoh = SESI_IZIN.find((s) => s.id === id);
+  if (contoh) return contoh;
+  /* Sesi dinamis dari jadwal resmi (id "jadwal:<id entri>"): bangun
+     kembali dari entri jadwalnya, dengan rentang JP dihitung dari
+     urutan entri guru itu pada hari yang sama. */
+  if (id.startsWith(AWALAN_SESI_JADWAL)) {
+    const idEntri = id.slice(AWALAN_SESI_JADWAL.length);
+    const semua = bacaJadwalGuru();
+    const entri = semua.find((e) => e.id === idEntri);
+    if (!entri) return undefined;
+    const seHari = semua.filter(
+      (e) => e.guruSlug === entri.guruSlug && e.hari === entri.hari,
+    );
+    return sesiIzinSehari(seHari).find((s) => s.id === id);
+  }
+  return undefined;
 }
 
 export function teksSesiIzin(sesi: SesiIzin): string {

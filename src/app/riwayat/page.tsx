@@ -10,6 +10,8 @@ import {
   labelStatusSesi,
 } from "../../lib/sesi-tampil";
 import { NAMA_BULAN, hariIniWIB } from "../../lib/periode";
+import { identitasGuruBerjalan, sesiMilikSlug } from "../../lib/identitas-guru";
+import { slugGuru } from "../../lib/jadwal-guru";
 import NotifBell from "../../components/NotifBell";
 
 /* ---------- Ikon ---------- */
@@ -464,11 +466,22 @@ export default function RiwayatPage() {
     return { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)) };
   });
 
-  /* Pengajuan izin + daftar sesi (store terpusat digabung contoh
-     benih, terbaru dulu) dibaca setelah halaman tampil. */
+  /* Pengajuan izin + daftar sesi dibaca setelah halaman tampil,
+     DISARING ke guru yang sedang masuk (F1): riwayat hanya berisi
+     sesi & izin milik guru sesi itu sendiri — sesi guru lain dan
+     sesi contoh guru dummy tidak lagi bocor ke guru dataset.
+     Kartu izin hanya tampil bila pengajuan itu milik guru ini. */
   useEffect(() => {
-    setIzin(bacaIzin());
-    setDaftar(bacaSesiGabungan());
+    const identitas = identitasGuruBerjalan();
+    const izinSaya = bacaIzin();
+    setIzin(
+      izinSaya && slugGuru(izinSaya.guru) === identitas.slug
+        ? izinSaya
+        : null,
+    );
+    setDaftar(
+      bacaSesiGabungan().filter((s) => sesiMilikSlug(s, identitas.slug)),
+    );
   }, []);
 
   function geserBulan(delta: number) {

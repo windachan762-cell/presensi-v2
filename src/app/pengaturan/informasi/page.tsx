@@ -8,6 +8,7 @@ import { bacaKontak } from "../../../lib/pengaturan";
 import { sesiPunyaHakAdmin } from "../../../lib/dummy";
 import { mintaPopupHasil, pesanGalat } from "../../../lib/popup-hasil";
 import {
+  labelPenugasan,
   simpanFotoProfil,
   useProfilAkun,
 } from "../../../lib/profil-akun";
@@ -279,10 +280,12 @@ export default function InformasiPage() {
                 {profil.email}
               </span>
             </p>
-            <span className="s-pill-peach">
-              <CapSmallIcon />
-              Matematika · SMP/SMA
-            </span>
+            {labelPenugasan(profil) && (
+              <span className="s-pill-peach">
+                <CapSmallIcon />
+                {labelPenugasan(profil)}
+              </span>
+            )}
             {fotoBaru ? (
               <p className="s-sukses">Foto profil diperbarui.</p>
             ) : null}

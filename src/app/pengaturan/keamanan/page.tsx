@@ -11,7 +11,11 @@ import {
   useStatus2FA,
 } from "../../../components/PengaturanBersama";
 import RiwayatLogin from "../../../components/RiwayatLogin";
-import { AKUN_DUMMY } from "../../../lib/dummy";
+import {
+  AKUN_DUMMY,
+  akunLoginAktif,
+  bacaSandiDiubahPada,
+} from "../../../lib/dummy";
 import {
   bacaRiwayatLogin,
   type EntriRiwayatLogin,
@@ -91,6 +95,12 @@ export default function KeamananPage() {
     selesaiPenyiapan,
   } = useStatus2FA();
   const [riwayatSaya, setRiwayatSaya] = useState<EntriRiwayatLogin[]>([]);
+  /* F8: teks "terakhir diubah" sandi diturunkan dari CATATAN perubahan
+     nyata akun ini; tanpa catatan → teks netral, bukan klaim karangan
+     seperti "3 bulan lalu" untuk akun yang baru berumur menit. */
+  const [sandiDiubahLabel, setSandiDiubahLabel] = useState(
+    "Belum ada catatan perubahan",
+  );
 
   useEffect(() => {
     // Riwayat milik akun sesi aktif (bawaan contoh: akun guru).
@@ -105,6 +115,22 @@ export default function KeamananPage() {
       /* abaikan */
     }
     setRiwayatSaya(bacaRiwayatLogin(email));
+    /* Catatan override dikunci oleh email ASLI akun (sebelum ganti). */
+    const diubahPada = bacaSandiDiubahPada(
+      akunLoginAktif()?.emailAsli ?? email,
+    );
+    if (diubahPada) {
+      const tanggal = new Date(diubahPada);
+      if (!Number.isNaN(tanggal.getTime())) {
+        setSandiDiubahLabel(
+          `Terakhir diubah ${new Intl.DateTimeFormat("id-ID", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }).format(tanggal)}`,
+        );
+      }
+    }
   }, []);
 
   return (
@@ -143,7 +169,7 @@ export default function KeamananPage() {
                     : "Nonaktif"}
               </span>
             </div>
-            <Saklar aktif={status !== "nonaktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
+            <Saklar aktif={status === "aktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
           </div>
           {status === "aktif" ? (
             <>
@@ -170,9 +196,10 @@ export default function KeamananPage() {
           ) : status === "perlu-penyiapan" ? (
             <>
               <p className="s-2fa-desc">
-                Saklar 2FA menyala, tetapi aplikasi autentikator belum
-                terhubung — 2FA belum benar-benar aktif. Siapkan sekarang
-                dengan memindai kode QR dari aplikasi autentikator Anda.
+                Penyiapan 2FA pernah dimulai, tetapi aplikasi autentikator
+                belum terhubung — 2FA belum benar-benar aktif dan saklar
+                tampil mati. Siapkan sekarang dengan memindai kode QR dari
+                aplikasi autentikator Anda.
               </p>
               <button
                 type="button"
@@ -230,9 +257,7 @@ export default function KeamananPage() {
             </span>
             <span className="s-menu-label">
               Ubah Kata Sandi
-              <span className="s-menu-sub-netral">
-                Terakhir diubah 3 bulan lalu
-              </span>
+              <span className="s-menu-sub-netral">{sandiDiubahLabel}</span>
             </span>
             <span className="s-menu-kanan">
               <ChevronIcon />

@@ -9,7 +9,11 @@ import {
   liburBerjalanHariIni,
   type PeriodeLibur,
 } from "../../lib/admin-lain";
-import { AKUN_DUMMY } from "../../lib/dummy";
+import {
+  identitasGuruBerjalan,
+  sesiMilikSlug,
+  type IdentitasGuru,
+} from "../../lib/identitas-guru";
 import {
   jadwalPerGuru,
   jamSelesaiDari,
@@ -482,6 +486,9 @@ export default function PresensiPage() {
   );
   /* Catatan sesi mengajar guru ini pada tanggal terkunci (hari ini). */
   const [sesiHariIni, setSesiHariIni] = useState<SesiPresensi[]>([]);
+  /* Identitas guru berjalan dari AKUN SESI efektif (F1) — dummy ATAU
+     dataset; semua cakupan jadwal & sesi halaman ini memakai slug-nya. */
+  const [identitas, setIdentitas] = useState<IdentitasGuru | null>(null);
   /* Daftar status JP hari ini (modal) sedang terbuka. */
   const [daftarTerbuka, setDaftarTerbuka] = useState(false);
 
@@ -489,8 +496,15 @@ export default function PresensiPage() {
      aktif, penegakan libur, menit per JP dari Pengaturan Honor, dan
      jadwal mengajar guru dari pengaturan Admin Sekolah. */
   useEffect(() => {
+    /* Identitas dari sesi efektif (F1): guru dataset melihat jadwal
+       & sesi MILIKNYA; guru dummy tetap melihat miliknya. */
+    const idt = identitasGuruBerjalan();
+    setIdentitas(idt);
     periksaSelesaiOtomatis();
-    setSesiAktif(sesiBerlangsung());
+    const berjalan = sesiBerlangsung();
+    setSesiAktif(
+      berjalan && sesiMilikSlug(berjalan, idt.slug) ? berjalan : null,
+    );
     setLiburAktif(liburBerjalanHariIni());
     setMenitPerJp(bacaPengaturanHonor().menitPerJp);
     const kini = sekarangWIB();
@@ -502,10 +516,10 @@ export default function PresensiPage() {
         (s) =>
           s.tanggal === kini.tanggal &&
           s.jenis === "mengajar" &&
-          s.guruNama === AKUN_DUMMY.nama
+          sesiMilikSlug(s, idt.slug)
       )
     );
-    setJadwalSaya(jadwalPerGuru(slugGuru(AKUN_DUMMY.nama)));
+    setJadwalSaya(jadwalPerGuru(idt.slug));
   }, []);
 
   /* Jam info pada kotak foto mengikuti waktu WIB terbaru; status
@@ -529,7 +543,7 @@ export default function PresensiPage() {
           (s) =>
             s.tanggal === kini.tanggal &&
             s.jenis === "mengajar" &&
-            s.guruNama === AKUN_DUMMY.nama
+            sesiMilikSlug(s, identitasGuruBerjalan().slug)
         )
       );
     }, 30000);
@@ -568,8 +582,7 @@ export default function PresensiPage() {
   const izinMencakup = (e: EntriJadwalGuru): boolean => {
     const iz = izinTersimpan;
     if (!iz || iz.status !== "Di-ACC") return false;
-    if (iz.guru.trim().toLowerCase() !== AKUN_DUMMY.nama.trim().toLowerCase())
-      return false;
+    if (!identitas || slugGuru(iz.guru) !== identitas.slug) return false;
     const mulai = parseTanggalId(iz.mulai);
     const selesai = parseTanggalId(iz.selesai);
     if (!mulai || !selesai) return false;
@@ -684,7 +697,10 @@ export default function PresensiPage() {
     setMemprosesFoto(true);
     setGalat("");
     try {
-      const hasil = await prosesFotoBukti(berkas, AKUN_DUMMY.nama);
+      const hasil = await prosesFotoBukti(
+        berkas,
+        identitas?.nama ?? identitasGuruBerjalan().nama,
+      );
       if (!hasil.dataUrl) {
         setGalat("Foto tidak dapat diproses. Silakan ambil ulang.");
         return;
@@ -734,7 +750,7 @@ export default function PresensiPage() {
     const sekarangIso = new Date().toISOString();
     const sesiBaru = tambahSesi({
       id: buatIdSesi(tanggal),
-      guruNama: AKUN_DUMMY.nama,
+      guruNama: identitas?.nama ?? identitasGuruBerjalan().nama,
       jenis: "mengajar",
       mapel: entriTerpilih.mapel,
       jenjang: entriTerpilih.jenjang,
@@ -762,7 +778,7 @@ export default function PresensiPage() {
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "presensi",
-      `Presensi masuk — ${AKUN_DUMMY.nama}`,
+      `Presensi masuk — ${identitas?.nama ?? identitasGuruBerjalan().nama}`,
       `${entriTerpilih.mapel} · Kelas ${entriTerpilih.kelas} · ${entriTerpilih.jamMulai}–${jamSelesaiRencana} WIB (${entriTerpilih.jp} JP)`
     );
     mintaPopupHasil({
@@ -869,9 +885,7 @@ export default function PresensiPage() {
               ) : entriHariIni.length === 0 ? (
                 <div className="ps-kosong" role="note">
                   <p>
-                    Tidak ada jadwal mengajar pada {hari ?? "hari yang dipilih"}{" "}
-                    menurut pengaturan Admin Sekolah. Hubungi Admin Sekolah
-                    bila ada perubahan jadwal.
+                    {`Tidak ada jadwal mengajar pada ${hari ?? "hari yang dipilih"} menurut pengaturan Admin Sekolah. Hubungi Admin Sekolah bila ada perubahan jadwal.`}
                   </p>
                 </div>
               ) : (

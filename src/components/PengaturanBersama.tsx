@@ -341,12 +341,13 @@ export function useStatus2FA() {
   const aktif = status === "aktif";
 
   const alihkan = useCallback(() => {
-    if (status === "nonaktif") {
-      /* Menyalakan = mulai pendaftaran autentikator (QR + kode). */
-      setModal("daftar");
-    } else {
-      /* Mematikan (aktif/perlu-penyiapan) wajib konfirmasi modal. */
+    if (status === "aktif") {
+      /* Mematikan 2FA yang benar-benar aktif wajib konfirmasi modal. */
       setModal("nonaktif");
+    } else {
+      /* Nonaktif ATAU perlu-penyiapan: saklar tampil MATI (F9) dan
+         menekannya (melanjutkan) penyiapan autentikator (QR + kode). */
+      setModal("daftar");
     }
   }, [status]);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AKUN_DUMMY } from "../lib/dummy";
+import { AKUN_DUMMY, akunLoginAktif } from "../lib/dummy";
 import {
   tandaiDibaca,
   tandaiSemuaDibaca,
@@ -135,9 +135,14 @@ function bacaAkunSesi(): AkunNotif {
     const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
     if (!mentah) return bawaan;
     const sesi = JSON.parse(mentah) as Partial<AkunNotif>;
+    /* Nama target notifikasi = nama AKUN SESI EFEKTIF (F1): diselesaikan
+       dari email sesi lewat rantai akun yang sama seperti login
+       (dummy/dataset/override), BUKAN nama dummy bawaan — guru dataset
+       tidak lagi menerima notifikasi yang ditujukan ke guru dummy. */
+    const akunEfektif = akunLoginAktif();
     return {
       email: sesi.email?.trim() ? sesi.email : bawaan.email,
-      nama: sesi.nama?.trim() ? sesi.nama : bawaan.nama,
+      nama: akunEfektif?.nama ?? (sesi.nama?.trim() ? sesi.nama : bawaan.nama),
       peran: sesi.peran?.trim() ? sesi.peran : bawaan.peran,
     };
   } catch {
