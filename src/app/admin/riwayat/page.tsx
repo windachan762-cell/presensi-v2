@@ -21,7 +21,9 @@ import {
   type GuruAdmin,
 } from "../../../lib/admin-data";
 import { bacaPengaturanHonor } from "../../../lib/pengaturan-honor";
+import DetailSesiModal from "../../../components/DetailSesiModal";
 import "../admin.css";
+import "../verifikasi.css";
 import "./riwayat.css";
 
 /* ---------- Ikon ---------- */
@@ -113,6 +115,8 @@ interface BarisSesi {
   alasanTolak?: string;
   menggantikan?: string;
   alasanPiket?: string;
+  /** Record sesi asli — sumber data lengkap modal detail sesi. */
+  sesi: SesiPresensi;
 }
 
 interface EntriGuru {
@@ -136,6 +140,7 @@ export default function RiwayatAdminPage() {
   const [tahun, setTahun] = useState("semua");
   const [halaman, setHalaman] = useState(1);
   const [siap, setSiap] = useState(false);
+  const [detailSesi, setDetailSesi] = useState<SesiPresensi | null>(null);
 
   useEffect(() => {
     // Penyaringan sama dengan Beranda Admin: guru terhapus dikeluarkan
@@ -190,6 +195,7 @@ export default function RiwayatAdminPage() {
         alasanTolak: s.alasanTolak,
         menggantikan: s.menggantikan,
         alasanPiket: s.alasanPiket,
+        sesi: s,
       });
     }
     Array.from(peta.values()).forEach((entri) => {
@@ -314,7 +320,14 @@ export default function RiwayatAdminPage() {
         </>
       ) : (
         <>
-          <button type="button" className="rw-kembali" onClick={() => setTerpilih(null)}>
+          <button
+            type="button"
+            className="rw-kembali"
+            onClick={() => {
+              setDetailSesi(null);
+              setTerpilih(null);
+            }}
+          >
             <BackIcon /> Semua Guru
           </button>
 
@@ -382,6 +395,8 @@ export default function RiwayatAdminPage() {
             </select>
           </div>
 
+          <p className="rw-petunjuk">Ketuk sesi untuk melihat data lengkapnya.</p>
+
           <main>
             {sesiTersaring.length === 0 ? (
               <div className="a-card rw-kartu-atas">
@@ -392,23 +407,29 @@ export default function RiwayatAdminPage() {
             ) : (
               <div className="a-card rw-kartu-atas">
                 {sesiHalaman.map((s) => (
-                  <div className="rw-sesi-baris" key={s.kunci}>
-                    <div className="rw-sesi-info">
-                      <div className="rw-sesi-tanggal">{formatTanggal(s.tanggal)}</div>
-                      <div className="rw-sesi-meta">
+                  <button
+                    type="button"
+                    className="rw-sesi-baris"
+                    key={s.kunci}
+                    onClick={() => setDetailSesi(s.sesi)}
+                    aria-label={`Detail sesi ${formatTanggal(s.tanggal)} — ${s.mapel}`}
+                  >
+                    <span className="rw-sesi-info">
+                      <span className="rw-sesi-tanggal">{formatTanggal(s.tanggal)}</span>
+                      <span className="rw-sesi-meta">
                         {s.mapel} · {s.jam} · {s.jpEfektif} JP
                         {s.jpRencana !== s.jpEfektif ? ` dari ${s.jpRencana} JP` : ""}
                         {s.jenis === "piket" && s.menggantikan
                           ? ` · Piket menggantikan ${s.menggantikan}`
                           : ""}
-                      </div>
+                      </span>
                       {s.keteranganGaji ? (
-                        <div className="rw-sesi-keterangan">{s.keteranganGaji}</div>
+                        <span className="rw-sesi-keterangan">{s.keteranganGaji}</span>
                       ) : null}
                       {s.status === "tolak" && s.alasanTolak ? (
-                        <div className="rw-sesi-keterangan">Alasan tolak: {s.alasanTolak}</div>
+                        <span className="rw-sesi-keterangan">Alasan tolak: {s.alasanTolak}</span>
                       ) : null}
-                    </div>
+                    </span>
                     <span
                       className={
                         "a-pill " +
@@ -425,7 +446,10 @@ export default function RiwayatAdminPage() {
                           ? "Ditolak"
                           : "Menunggu"}
                     </span>
-                  </div>
+                    <span className="rw-chevron">
+                      <ChevronIcon />
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -464,6 +488,10 @@ export default function RiwayatAdminPage() {
           </main>
         </>
       )}
+
+      {detailSesi ? (
+        <DetailSesiModal sesi={detailSesi} onTutup={() => setDetailSesi(null)} />
+      ) : null}
 
       <AdminNav aktif="verifikasi" />
     </div>

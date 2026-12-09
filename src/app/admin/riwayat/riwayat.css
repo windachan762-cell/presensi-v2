@@ -102,36 +102,59 @@
   margin-top: 14px;
 }
 
-/* Daftar sesi per guru */
+/* Petunjuk ketuk sesi */
+.rw-petunjuk {
+  font-size: clamp(12.5px, 3.6vw, 13.5px);
+  color: #5b6b66;
+  margin: 12px 2px 0;
+  line-height: 1.45;
+}
+
+/* Daftar sesi per guru — setiap baris tombol menuju detail sesi */
 .rw-sesi-baris {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  width: 100%;
   padding: 12px 0;
+  border: none;
   border-bottom: 1px solid #eef1f0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease-out, opacity 0.15s ease-out;
 }
+.rw-sesi-baris:hover { background: #f6f9f7; }
+.rw-sesi-baris:active { opacity: 0.85; }
 .rw-sesi-baris:first-child { padding-top: 2px; }
 .rw-sesi-baris:last-child { border-bottom: none; padding-bottom: 2px; }
-.rw-sesi-info { flex: 1; min-width: 0; }
+.rw-sesi-info { flex: 1; min-width: 0; display: block; }
 .rw-sesi-tanggal {
+  display: block;
   font-weight: 700;
   color: #14201c;
   font-size: clamp(14px, 4vw, 15.5px);
   line-height: 1.35;
 }
 .rw-sesi-meta {
+  display: block;
   font-size: clamp(12.5px, 3.5vw, 13.5px);
   color: #33413c;
   margin-top: 2px;
   line-height: 1.5;
 }
 .rw-sesi-keterangan {
+  display: block;
   font-size: clamp(12px, 3.4vw, 13px);
   color: #5b6b66;
   margin-top: 3px;
   line-height: 1.5;
 }
 .rw-sesi-baris .a-pill { flex: none; margin-top: 2px; }
+.rw-sesi-baris .rw-chevron { margin-top: 1px; }
+.rw-sesi-baris .rw-chevron svg { width: 20px; height: 20px; }
 
 /* Pagination kotak angka */
 .rw-halaman {
