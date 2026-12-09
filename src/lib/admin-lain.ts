@@ -9,6 +9,11 @@ import {
 } from "./izin";
 import { hariIniWIB } from "./periode";
 import { KUNCI_PENGAJUAN_SANDI } from "./pengaturan";
+import {
+  AKUN_DUMMY,
+  cariAkun,
+  simpanKredensialUbah,
+} from "./dummy";
 import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
 
@@ -239,20 +244,50 @@ export function simpanKeputusanContoh(id: string, status: StatusPengajuan) {
   simpanJson(KUNCI_PENGAJUAN_CONTOH, semua);
 }
 
-/* Pengajuan ubah kata sandi dari sisi guru (Pengaturan Guru). */
+/* Pengajuan ubah kata sandi dari sisi guru (Pengaturan Guru).
+   Record kini membawa identitas pengaju (email + nama) dan sandi
+   baru yang diusulkan: sebelumnya record hanya berisi waktu, antrean
+   admin selalu menempelkan nama/email akun guru dummy, dan sandi
+   usulan tidak pernah tersimpan sehingga ACC admin tidak mengubah
+   apa pun. Sandi usulan dibuang dari record begitu diputuskan. */
 export interface PengajuanSandi {
   diajukanPada?: string;
   status?: string;
+  /** Email akun pengaju (efektif saat mengajukan). */
+  email?: string;
+  /** Nama pengaju untuk tampilan antrean admin. */
+  nama?: string;
+  /** Sandi baru yang diusulkan pengaju; berlaku sesudah di-ACC. */
+  sandiBaru?: string;
 }
 
 export function bacaPengajuanSandi(): PengajuanSandi | null {
   return bacaJson<PengajuanSandi>(KUNCI_PENGAJUAN_SANDI);
 }
 
-export function accPengajuanSandi() {
+/**
+ * Putuskan pengajuan ubah kata sandi. Pada "Di-ACC", sandi usulan
+ * pengaju menjadi sandi efektif akunnya lewat override kredensial
+ * (kunci = emailAsli akun; pengajuan lama tanpa email diarahkan ke
+ * akun guru dummy — satu-satunya pengaju yang mungkin saat itu).
+ * Apa pun keputusannya, sandi usulan tidak disimpan lagi sesudahnya.
+ */
+export function putuskanPengajuanSandi(keputusan: "Di-ACC" | "Ditolak") {
   const data = bacaPengajuanSandi();
   if (!data) return;
-  simpanJson(KUNCI_PENGAJUAN_SANDI, { ...data, status: "Di-ACC" });
+  if (keputusan === "Di-ACC" && data.sandiBaru) {
+    const email = data.email?.trim() ? data.email.trim() : AKUN_DUMMY.email;
+    const akun = cariAkun(email);
+    simpanKredensialUbah(akun?.emailAsli ?? email, {
+      sandiBaru: data.sandiBaru,
+    });
+  }
+  const { sandiBaru: _dibuang, ...sisa } = data;
+  simpanJson(KUNCI_PENGAJUAN_SANDI, { ...sisa, status: keputusan });
+}
+
+export function accPengajuanSandi() {
+  putuskanPengajuanSandi("Di-ACC");
 }
 
 /* ---------- Libur Sekolah ---------- */

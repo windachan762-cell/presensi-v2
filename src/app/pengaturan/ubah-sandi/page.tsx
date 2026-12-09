@@ -166,9 +166,19 @@ export default function UbahSandiPage() {
       return;
     }
     try {
+      /* Record pengajuan membawa identitas pengaju + sandi usulan:
+         antrean admin menampilkan guru yang benar (termasuk guru
+         dataset, bukan selalu akun dummy) dan ACC admin menerapkan
+         sandi usulan ini sebagai sandi efektif akun pengaju. */
+      const akun = akunUntukAksiKeamanan();
       window.localStorage.setItem(
         KUNCI_PENGAJUAN_SANDI,
-        JSON.stringify({ diajukanPada: new Date().toISOString() })
+        JSON.stringify({
+          diajukanPada: new Date().toISOString(),
+          email: akun.email,
+          nama: akun.nama,
+          sandiBaru,
+        })
       );
     } catch {
       /* abaikan */

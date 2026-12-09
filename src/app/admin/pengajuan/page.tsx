@@ -217,7 +217,9 @@ export default function PengajuanPage() {
             <section className="a-card">
               <div className="l-pengajuan-kepala">
                 <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                  <div className="l-pengajuan-judul">Pengajuan Ubah Kata Sandi — Akun Guru</div>
+                  <div className="l-pengajuan-judul">
+                    Pengajuan Ubah Kata Sandi — {sandi.nama?.trim() ? sandi.nama : "Akun Guru"}
+                  </div>
                   <div className="l-pengajuan-meta">
                     Kata sandi baru aktif setelah di-ACC Admin Sekolah.
                     {tanggalSandi ? ` Diajukan ${tanggalSandi}.` : ""}

@@ -1,6 +1,12 @@
 // AKUN DUMMY — hanya untuk testing login di tahap frontend.
 // Bukan backend/database: kredensial ini dicek di sisi klien saja
 // dan WAJIB diganti dengan autentikasi backend sungguhan nanti.
+import {
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+  gabungGuru,
+} from "./admin-data";
 export const AKUN_DUMMY = {
   nama: "Nabila Windasari, S.Pd.",
   nip: "198504122010011002",
@@ -81,18 +87,86 @@ export function simpanKredensialUbah(
   }
 }
 
-/** Daftar akun dummy SETELAH override ganti email/sandi diterapkan. */
+/** Terapkan override ganti email/sandi pada satu akun. */
+function terapkanOverride(
+  akun: AkunDummy,
+  peta: PetaKredensialUbah,
+): AkunDummy {
+  const o = peta[akun.emailAsli.toLowerCase()];
+  if (!o) return akun;
+  return {
+    ...akun,
+    email: o.emailBaru?.trim() ? o.emailBaru.trim() : akun.email,
+    kataSandi: o.sandiBaru ? o.sandiBaru : akun.kataSandi,
+  };
+}
+
+/**
+ * Akun login dari DATASET guru (halaman Data Guru admin).
+ *
+ * Perbaikan bug yang dilaporkan user 2026-12-10: guru yang baru
+ * ditambahkan admin TIDAK bisa masuk — selalu "NIP/Email atau kata
+ * sandi salah" padahal benar — karena pencocokan login sebelumnya
+ * hanya mengenal 3 akun dummy; record dataset tidak pernah menjadi
+ * akun. Kini dataset ikut diselesaikan menjadi akun:
+ * - hanya guru berstatus AKTIF yang punya email DAN sandi akun
+ *   (field `sandiAwal` pada dataset) — guru nonaktif tidak menjadi
+ *   akun sama sekali, sehingga loginnya ditolak dengan pesan umum
+ *   yang sama seperti sandi salah;
+ * - `emailAsli` = email dataset, menjadi kunci override
+ *   kredensial-ubah (sandi sementara hasil ACC lupa/reset sandi dan
+ *   sandi baru hasil ACC ubah sandi berlaku lewat mekanisme itu);
+ * - peran selalu "guru"; NIP kosong → akun tanpa NIP (masuk lewat
+ *   email saja — NIP memang boleh kosong sejak perbaikan yang sama).
+ */
+export function akunDariDatasetGuru(): AkunDummy[] {
+  const dataset = gabungGuru(
+    bacaGuruTambahan(),
+    bacaGuruEdit(),
+    bacaGuruTerhapus(),
+  );
+  const hasil: AkunDummy[] = [];
+  for (const g of dataset) {
+    const email = (g.email ?? "").trim();
+    const sandi = g.sandiAwal ?? "";
+    if (!email || !sandi.trim()) continue;
+    if (g.aktif === false) continue;
+    const nip = (g.nip ?? "").trim();
+    hasil.push({
+      nama: g.nama,
+      nip: nip ? nip : undefined,
+      email,
+      emailAsli: email,
+      kataSandi: sandi,
+      kodeOtp: AKUN_DUMMY.kodeOtp,
+      peran: "guru",
+    });
+  }
+  return hasil;
+}
+
+/**
+ * SEMUA akun yang bisa masuk: akun dummy + akun dataset guru, dengan
+ * override ganti email/sandi diterapkan di atas semuanya. Untuk email
+ * yang sama akun dummy menang atas dataset — record dataset milik
+ * guru dummy (mis. Nabila) adalah orang yang sama dengan akun dummy.
+ */
 export function akunEfektif(): AkunDummy[] {
   const peta = bacaKredensialUbah();
-  return AKUN_DASAR.map((akun) => {
-    const o = peta[akun.emailAsli.toLowerCase()];
-    if (!o) return akun;
-    return {
-      ...akun,
-      email: o.emailBaru?.trim() ? o.emailBaru.trim() : akun.email,
-      kataSandi: o.sandiBaru ? o.sandiBaru : akun.kataSandi,
-    };
-  });
+  const dasar = AKUN_DASAR.map((akun) => terapkanOverride(akun, peta));
+  const emailDummy = new Set<string>([
+    ...AKUN_DASAR.map((a) => a.emailAsli.toLowerCase()),
+    ...dasar.map((a) => a.email.toLowerCase()),
+  ]);
+  const hasil = [...dasar];
+  for (const akunMentah of akunDariDatasetGuru()) {
+    if (emailDummy.has(akunMentah.emailAsli.toLowerCase())) continue;
+    const akun = terapkanOverride(akunMentah, peta);
+    const kunci = akun.email.toLowerCase();
+    if (hasil.some((a) => a.email.toLowerCase() === kunci)) continue;
+    hasil.push(akun);
+  }
+  return hasil;
 }
 
 /** Cari akun efektif berdasarkan email efektifnya (tidak peka huruf). */

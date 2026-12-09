@@ -207,6 +207,9 @@ export function simpanGuruEdit(peta: Record<string, GuruAdmin>) {
 function normalisasiGuru(g: GuruAdmin): GuruAdmin {
   return {
     ...g,
+    // NIP boleh kosong (permintaan user 2026-12-10); record lama
+    // tanpa field NIP dinormalkan menjadi string kosong.
+    nip: typeof g.nip === "string" ? g.nip : "",
     aktif: g.aktif !== false,
     peranAkun: g.peranAkun ?? "guru",
     duaFa: g.duaFa === true,
