@@ -141,6 +141,77 @@ export function profilGuruLogin(): AkunDummy {
   return { ...AKUN_DUMMY, emailAsli: AKUN_DUMMY.email };
 }
 
+/* ---------- Verifikasi sandi untuk AKSI KEAMANAN (Bagian C) ----------
+   Perbaikan bug 2026-12-10: modal nonaktifkan 2FA dan halaman ubah
+   sandi guru dulu membandingkan sandi masukan dengan AKUN_DUMMY
+   mentah (sandi akun guru bawaan) — pemilik yang masuk sebagai
+   admin lalu beralih ke mode guru ditolak "sandi salah" padahal
+   memasukkan sandi adminnya yang BENAR, dan override ganti sandi
+   pun diabaikan. SEMUA pemeriksaan sandi aksi keamanan kini wajib
+   lewat resolusi di bawah: akun SESI yang berjalan + kredensial
+   EFEKTIF (override diterapkan) — persis resolusi yang dipakai
+   login (cocokkanLogin). */
+
+/** Akun pasangan dua-wajah dari satu akun efektif: akun guru dummy
+    dan akun pemilik adalah dua wajah orang yang sama (model yang
+    sama seperti foto profil di lib/profil-akun). Akun lain (staf)
+    tidak punya pasangan → null. */
+export function akunPasangan(akun: AkunDummy): AkunDummy | null {
+  const target =
+    akun.emailAsli === AKUN_DUMMY.email
+      ? AKUN_ADMIN.email
+      : akun.emailAsli === AKUN_ADMIN.email
+        ? AKUN_DUMMY.email
+        : null;
+  if (!target) return null;
+  return akunEfektif().find((a) => a.emailAsli === target) ?? null;
+}
+
+/** Akun yang identitasnya dipakai aksi keamanan yang sedang berjalan:
+    akun sesi efektif; tanpa sesi → akun guru bawaan EFEKTIF
+    (override tetap diterapkan; konvensi akses langsung aplikasi). */
+export function akunUntukAksiKeamanan(): AkunDummy {
+  return (
+    akunLoginAktif() ??
+    cariAkun(AKUN_DUMMY.email) ?? { ...AKUN_DUMMY, emailAsli: AKUN_DUMMY.email }
+  );
+}
+
+/**
+ * Verifikasi kata sandi untuk aksi keamanan terhadap akun yang
+ * sedang berjalan (kredensial efektif, override termasuk).
+ * `terimaPasangan` = true HANYA untuk saklar bersama milik orang
+ * yang sama pada kedua wajah (status 2FA disimpan sebagai SATU
+ * kunci global, bukan per akun) — sandi efektif wajah pasangan pun
+ * diterima. Untuk mengganti sandi akun, JANGAN pakai opsi ini:
+ * sandi yang diverifikasi harus sandi akun itu sendiri.
+ */
+export function verifikasiSandiBerjalan(
+  sandi: string,
+  terimaPasangan = false,
+): boolean {
+  const akun = akunUntukAksiKeamanan();
+  if (sandi === akun.kataSandi) return true;
+  if (terimaPasangan) {
+    const pasangan = akunPasangan(akun);
+    if (pasangan && sandi === pasangan.kataSandi) return true;
+  }
+  return false;
+}
+
+/** Peran efektif sesi yang berjalan (dari akun sesi efektif);
+    null bila tidak ada sesi yang cocok. */
+export function peranSesiBerjalan(): string | null {
+  return akunLoginAktif()?.peran ?? null;
+}
+
+/** true bila sesi berjalan adalah admin/pemilik (punya hak switch
+    mode) — penentu alur langsung vs alur pengajuan di sisi guru. */
+export function sesiPunyaHakAdmin(): boolean {
+  const peran = peranSesiBerjalan();
+  return peran === "admin" || peran === "pemilik";
+}
+
 /** Profil admin/pemilik yang sedang login (bawaan: akun pemilik). */
 export function profilAdminLogin(): AkunDummy {
   const akun = akunLoginAktif();

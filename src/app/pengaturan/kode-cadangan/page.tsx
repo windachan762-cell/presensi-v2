@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import { buatKodeCadanganBaru } from "../../../lib/pengaturan";
-import { profilGuruLogin } from "../../../lib/dummy";
+import { akunLoginAktif, profilGuruLogin } from "../../../lib/dummy";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bacaAtauBuatCatatanKodePemulihan,
@@ -62,7 +62,12 @@ export default function KodeCadanganPage() {
     // Catatan kode kini per akun login; halaman ini menerbitkan
     // catatan dari kode yang ditampilkan bila akun belum punya,
     // dan memigrasikan kode lama dari kunci tunggal sebelumnya.
-    const akun = profilGuruLogin();
+    // Kunci catatan = akun yang BENAR-BENAR masuk (sesi efektif):
+    // dulu halaman ini selalu memakai wajah guru, sehingga kode
+    // milik pemilik tersimpan di bawah email guru dan tidak berlaku
+    // saat ia masuk sebagai admin (perbaikan Bagian C3). Tanpa sesi,
+    // kembali ke akun guru bawaan seperti sebelumnya.
+    const akun = akunLoginAktif() ?? profilGuruLogin();
     setEmail(akun.email);
     setCatatan(bacaAtauBuatCatatanKodePemulihan(akun.email));
   }, []);
