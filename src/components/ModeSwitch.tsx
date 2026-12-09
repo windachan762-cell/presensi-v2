@@ -10,7 +10,7 @@ type Mode = "guru" | "admin";
 
 function CapIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
       <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
       <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
@@ -20,7 +20,7 @@ function CapIcon() {
 
 function ShieldIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 2.8 5 5.4v5.5c0 4.6 3 7.9 7 9.7 4-1.8 7-5.1 7-9.7V5.4L12 2.8Z" />
       <path d="m9.1 11.7 2.1 2.1 3.7-3.9-1.3-1.2-2.4 2.5-.8-.9-1.3 1.4Z" fill="#fff" />
     </svg>

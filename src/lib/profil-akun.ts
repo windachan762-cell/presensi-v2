@@ -13,7 +13,9 @@
 
 import { useEffect, useState } from "react";
 import {
+  AKUN_ADMIN,
   AKUN_DUMMY,
+  akunEfektif,
   akunLoginAktif,
   profilGuruLogin,
   type AkunDummy,
@@ -87,16 +89,45 @@ function tulisFotoProfilLokal(dataUrl: string | null): boolean {
   return true;
 }
 
+/** Daftar email kunci foto profil untuk ORANG yang sedang login, urut
+    prioritas (email akun sesi lebih dulu). Model identitas aplikasi:
+    akun guru dummy dan akun pemilik adalah dua wajah orang yang sama —
+    dummy.ts sendiri memetakannya dua arah lewat profilGuruLogin() /
+    profilAdminLogin() — jadi foto profil mengikuti ORANGNYA, bukan
+    wajah/mode yang sedang aktif: foto yang dipasang dari mode guru
+    tampil juga di mode admin dan sebaliknya. Akun tanpa wajah pasangan
+    (mis. staf) hanya memakai emailnya sendiri. Memakai email EFEKTIF
+    (sesudah override ganti email) yang dicocokkan lewat emailAsli. */
+export function daftarEmailFotoProfil(): string[] {
+  const akun = akunDasar();
+  const daftar = [akun.email];
+  const emailAsliPasangan =
+    akun.emailAsli === AKUN_DUMMY.email
+      ? AKUN_ADMIN.email
+      : akun.emailAsli === AKUN_ADMIN.email
+        ? AKUN_DUMMY.email
+        : null;
+  if (emailAsliPasangan) {
+    const pasangan = akunEfektif().find((a) => a.emailAsli === emailAsliPasangan);
+    if (pasangan && pasangan.email.toLowerCase() !== akun.email.toLowerCase()) {
+      daftar.push(pasangan.email);
+    }
+  }
+  return daftar;
+}
+
 /** Simpan/hapus foto profil akun (satu-satunya penulis kunci foto).
     Selain lokal, foto juga diunggah ke server (Turso, tabel
-    foto_profil) secara fire-and-forget — foto profil di server TIDAK
+    foto_profil) secara fire-and-forget ke SEMUA email wajah orang ini
+    (lihat daftarEmailFotoProfil) — foto profil di server TIDAK
     PERNAH dihapus otomatis; kegagalan unggah tidak menghalangi
     penyimpanan lokal. */
 export function simpanFotoProfil(dataUrl: string | null): boolean {
   const ok = tulisFotoProfilLokal(dataUrl);
   if (ok && dataUrl) {
-    const email = akunDasar().email;
-    if (email) void unggahFotoProfil(email, dataUrl);
+    for (const email of daftarEmailFotoProfil()) {
+      if (email) void unggahFotoProfil(email, dataUrl);
+    }
   }
   return ok;
 }
@@ -106,14 +137,27 @@ export function simpanFotoProfil(dataUrl: string | null): boolean {
     versi server dipakai & lokal diperbarui — agar ganti perangkat
     foto profil ikut tampil. Foto server tidak pernah terhapus
     otomatis, jadi aman dijadikan rujukan. */
+/* Email yang sudah disinkronkan pada sesi halaman ini — banyak
+   permukaan memasang useProfilAkun bersamaan; tanpa penanda ini
+   semuanya menembak permintaan foto yang sama berulang-ulang. */
+const emailSudahSinkron = new Set<string>();
+
 async function sinkronFotoProfilDariServer(): Promise<void> {
   try {
-    const email = akunDasar().email;
-    if (!email) return;
-    const dariServer = await ambilFotoProfilServer(email);
-    if (!dariServer) return;
-    if (dariServer !== bacaFotoProfil()) {
-      tulisFotoProfilLokal(dariServer);
+    const daftar = daftarEmailFotoProfil();
+    const kunci = daftar[0];
+    if (!kunci || emailSudahSinkron.has(kunci)) return;
+    emailSudahSinkron.add(kunci);
+    /* Coba tiap email wajah orang ini sampai ketemu: foto bisa saja
+       tersimpan di bawah email wajah pasangannya (dipasang dari mode
+       sebelah sebelum penyelarasan unggah dua arah berlaku). */
+    for (const email of daftar) {
+      const dariServer = await ambilFotoProfilServer(email);
+      if (!dariServer) continue;
+      if (dariServer !== bacaFotoProfil()) {
+        tulisFotoProfilLokal(dariServer);
+      }
+      return;
     }
   } catch {
     /* abaikan — lokal tetap sumber cepat */

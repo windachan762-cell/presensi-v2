@@ -93,14 +93,36 @@ export async function simpanFotoProfil(
   });
 }
 
+/* Pasangan wajah email SATU ORANG yang sama: akun guru dummy
+   (AKUN_DUMMY di lib/dummy.ts) dan akun pemilik (AKUN_ADMIN) adalah dua
+   wajah orang yang sama — aplikasi sendiri memetakannya dua arah lewat
+   profilGuruLogin()/profilAdminLogin() (sesi pemilik disajikan persona
+   guru di mode guru, dan sebaliknya). Foto profil mengikuti ORANGNYA,
+   bukan mode tampilannya: foto yang dipasang dari mode guru harus
+   terbaca juga saat diminta dengan email wajah admin, dan sebaliknya.
+   Akun lain (mis. staf) tidak punya pasangan dan tidak dipetakan. */
+export const PASANGAN_EMAIL_PROFIL: Record<string, string> = {
+  "nabila@ypp.sch.id": "admin@ypp.sch.id",
+  "admin@ypp.sch.id": "nabila@ypp.sch.id",
+};
+
 /** Ambil foto profil per email; null bila pemiliknya belum pernah ganti foto.
     Bentuk baca sama dengan ambilFotoBukti di atas (baca tabel penuh,
-    pilih di kode) — lihat catatan bentuk baca di sana. */
+    pilih di kode) — lihat catatan bentuk baca di sana.
+    Bila email yang diminta belum punya foto, dicoba email wajah
+    pasangannya (lihat PASANGAN_EMAIL_PROFIL) sebelum menyerah. */
 export async function ambilFotoProfil(db: Client, email: string): Promise<FotoTersimpan | null> {
   const r = await db.execute('SELECT * FROM "foto_profil"');
   const baris = r.rows.find((x) => String(x.email) === email);
-  if (!baris) return null;
-  return { base64: String(baris.data), mime: String(baris.mime) };
+  if (baris) return { base64: String(baris.data), mime: String(baris.mime) };
+  const pasangan = PASANGAN_EMAIL_PROFIL[email];
+  if (pasangan) {
+    const barisPasangan = r.rows.find((x) => String(x.email) === pasangan);
+    if (barisPasangan) {
+      return { base64: String(barisPasangan.data), mime: String(barisPasangan.mime) };
+    }
+  }
+  return null;
 }
 
 /**

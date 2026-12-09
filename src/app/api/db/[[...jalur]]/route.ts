@@ -291,10 +291,12 @@ async function tanganiFotoProfilGet(emailMentah: string) {
     const email = decodeURIComponent(emailMentah).trim().toLowerCase();
     const foto = await ambilFotoProfil(db, email);
     if (!foto) {
-      return NextResponse.json(
-        { ok: false, pesan: "Foto profil belum ada di server." },
-        { status: 404 }
-      );
+      /* Bukan 404: "akun ini memang belum punya foto" adalah keadaan
+         normal yang ditanyakan klien setiap sinkronisasi — menjawab 404
+         membuat konsol peramban berisik dengan "Failed to load resource"
+         berulang. Balas 200 JSON { ada: false }; klien memeriksa tipe
+         konten sebelum memperlakukan respons sebagai gambar. */
+      return NextResponse.json({ ok: true, ada: false });
     }
     return responsGambar(foto);
   } catch (e) {

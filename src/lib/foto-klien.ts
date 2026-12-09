@@ -50,6 +50,11 @@ export async function ambilFotoProfilServer(email: string): Promise<string | nul
       cache: "no-store",
     });
     if (!r.ok) return null;
+    /* Server menjawab 200 JSON { ada: false } bila akun belum punya
+       foto — itu bukan gambar, perlakukan sebagai "belum ada". */
+    if ((r.headers.get("content-type") ?? "").includes("application/json")) {
+      return null;
+    }
     const blob = await r.blob();
     return await new Promise<string | null>((resolve) => {
       const fr = new FileReader();
