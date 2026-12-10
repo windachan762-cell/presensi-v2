@@ -20,6 +20,7 @@ import {
 import { jpEfektifSesi, type SesiPresensi } from "./sesi";
 import { formatTanggalSesi } from "./sesi-tampil";
 import { bacaNamaTtdAdmin, bacaTtdAdmin, bacaTtdGuru } from "./ttd";
+import { bacaLogoSekolahCermin } from "./logo-sekolah";
 import {
   hariIniWIB,
   NAMA_BULAN,
@@ -198,14 +199,34 @@ async function bangunDokumenSlip(
   };
 
   /* ---------- Kepala surat ---------- */
+  /* Logo sekolah dari setelan (lib/logo-sekolah) di kiri kop bila
+     admin sudah mengaturnya; tanpa logo, kop teks seperti semula.
+     Gambar yang gagal digambar TIDAK boleh menggagalkan slip. */
+  let geserKop = 0;
+  const logoKop = bacaLogoSekolahCermin();
+  if (logoKop) {
+    const formatKop = logoKop.startsWith("data:image/jpeg")
+      ? "JPEG"
+      : logoKop.startsWith("data:image/png")
+        ? "PNG"
+        : null;
+    if (formatKop) {
+      try {
+        doc.addImage(logoKop, formatKop, x0, y - 2, 32, 32);
+        geserKop = 40;
+      } catch {
+        geserKop = 0;
+      }
+    }
+  }
   doc.setTextColor(...INK);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  teks("YPP Iqomatur Risalah", x0, y + 10);
+  teks("YPP Iqomatur Risalah", x0 + geserKop, y + 10);
   doc.setTextColor(...MUTED);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
-  teks("Aplikasi Presensi & Gaji Guru", x0, y + 24);
+  teks("Aplikasi Presensi & Gaji Guru", x0 + geserKop, y + 24);
   y += 34;
   doc.setDrawColor(...TEAL);
   doc.setLineWidth(1.6);

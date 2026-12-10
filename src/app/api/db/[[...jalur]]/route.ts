@@ -161,6 +161,11 @@ import {
                                         untuk judul aplikasi)
      POST /api/db/nama-sekolah        → simpan nama sekolah/yayasan
                                         (dari Pengaturan Admin)
+     GET  /api/db/logo-sekolah        → logo sekolah (publik, untuk
+                                        halaman masuk & kepala halaman;
+                                        nilai dari setelan "logo-sekolah",
+                                        simpanan penulisnya tetap jalur
+                                        setelan dari Pengaturan Admin)
      GET  /api/db/sumber-peta         → provider peta kartu lokasi
                                         (publik: { provider })
      POST /api/db/sumber-peta         → simpan provider peta
@@ -1284,6 +1289,39 @@ async function tanganiNamaSekolahPost(req: Request) {
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan nama sekolah." },
+      { status: 500 }
+    );
+  }
+}
+
+/* ---------- logo sekolah (bacaan publik dari setelan) ---------- */
+
+/* Logo dibaca publik (tanpa sesi) agar halaman masuk dapat
+   menampilkannya — pola yang sama dengan nama-sekolah. Nilainya
+   hidup sebagai setelan "logo-sekolah" (penulisnya jalur setelan
+   dari kartu Logo admin); endpoint ini hanya menyajikan bacaan
+   { logo } dengan Cache-Control: no-store. Logo adalah data URL
+   sebaris di dalam JSON — tidak ada berkas gambar ber-URL yang
+   bisa tertahan cache peramban, jadi logo baru selalu tampil pada
+   muatan berikutnya. */
+async function tanganiLogoSekolahGet() {
+  if (!tursoTerkonfigurasi()) {
+    return NextResponse.json(
+      { logo: null },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const nilai = await bacaSetelanServer(db, "logo-sekolah");
+    return NextResponse.json(
+      { logo: typeof nilai === "string" ? nilai : null },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca logo sekolah." },
       { status: 500 }
     );
   }
@@ -2632,7 +2670,7 @@ type Konteks = { params: { jalur?: string[] } };
 
 /* Penegakan Tahap B + pengerasan total 2026-12-10: daftar publik
    TANPA sesi hanya ip, config-publik captcha, nama-sekolah (GET),
-   sumber-peta (GET), metode-pembayaran (GET), data-dikosongkan
+   logo-sekolah (GET), sumber-peta (GET), metode-pembayaran (GET), data-dikosongkan
    (GET) + endpoint masuk auth (login/verifikasi/migrasi/
    lupa-sandi — gerbangnya bukti kredensial / jawaban generik) dan
    cron/reset-operator (gerbang CRON_SECRET). Semua jalur lain
@@ -2647,6 +2685,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "ip") return tanganiIpGet(req);
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-publik") return tanganiCaptchaPublikGet();
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
+  if (j.length === 1 && j[0] === "logo-sekolah") return tanganiLogoSekolahGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
   if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranGet();
   if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();

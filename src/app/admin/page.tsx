@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../components/NamaSekolah";
+import LogoSekolah from "../../components/LogoSekolah";
 import Link from "next/link";
 import AdminNav from "../../components/AdminNav";
 import NotifBell from "../../components/NotifBell";
@@ -431,7 +432,9 @@ export default function BerandaAdminPage() {
     <div className="a-shell">
       <header className="a-header">
         <div className="a-logo">
-          <CapIcon />
+          <LogoSekolah>
+            <CapIcon />
+          </LogoSekolah>
         </div>
         <div>
           <h1><NamaSekolah /></h1>

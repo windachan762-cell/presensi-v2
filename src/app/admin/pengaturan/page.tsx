@@ -3,6 +3,7 @@ import { headerOtorisasi } from "../../../lib/auth-klien";
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
+import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "../admin.css";
@@ -14,7 +15,9 @@ import { AKUN_ADMIN } from "../../../lib/dummy";
 import { bangunAntrean } from "../../../lib/keamanan";
 import { akhiriSesiLogin, bacaTokenSesi } from "../../../lib/sesi-login";
 import { keluarDariServer } from "../../../lib/auth-klien";
-import { KUNCI_FIREBASE_SA, KUNCI_LOGO, KUNCI_MODE } from "./bagian";
+import { KUNCI_FIREBASE_SA, KUNCI_MODE } from "./bagian";
+import AvatarAkun from "../../../components/AvatarAkun";
+import { useProfilAkun } from "../../../lib/profil-akun";
 import { tarikSetelanSekali } from "../../../lib/setelan-klien";
 
 /* ---------- Ikon ---------- */
@@ -235,10 +238,10 @@ interface ItemMenu {
 
 export default function PengaturanAdminPage() {
   const router = useRouter();
+  const profil = useProfilAkun();
   const [email, setEmail] = useState<string>(AKUN_ADMIN.email);
   const [nama, setNama] = useState<string>(AKUN_ADMIN.nama);
   const [peran, setPeran] = useState<string>("pemilik");
-  const [logo, setLogo] = useState<string | null>(null);
   const [subMode, setSubMode] = useState("Per 2 Minggu");
   const [subFb, setSubFb] = useState("Belum terhubung");
   const [subAntrean, setSubAntrean] = useState("Reset, lupa & ubah kata sandi guru");
@@ -258,11 +261,10 @@ export default function PengaturanAdminPage() {
       if (menungguSandi > 0) {
         setSubAntrean(`${menungguSandi} menunggu keputusan Anda`);
       }
-      setLogo(window.localStorage.getItem(KUNCI_LOGO));
       const m = window.localStorage.getItem(KUNCI_MODE);
       setSubMode(m === "bulan" ? "Per Bulan" : "Per 2 Minggu");
-      // Migrasi Tahap A: logo & mode gajian adalah setelan server —
-      // picu tarikan; subjudul & logo diterapkan ulang saat tiba.
+      // Migrasi Tahap A: mode gajian adalah setelan server —
+      // picu tarikan; subjudul diterapkan ulang saat tiba.
       const aksesHub = (kunci: string, terapkan: () => void) => ({
         bacaCerminMentah: () => {
           try {
@@ -281,16 +283,6 @@ export default function PengaturanAdminPage() {
         },
         sesudahTarik: terapkan,
       });
-      tarikSetelanSekali(
-        "logo-sekolah",
-        aksesHub(KUNCI_LOGO, () => {
-          try {
-            setLogo(window.localStorage.getItem(KUNCI_LOGO));
-          } catch {
-            /* abaikan */
-          }
-        })
-      );
       tarikSetelanSekali(
         "mode-gajian",
         aksesHub(KUNCI_MODE, () => {
@@ -397,7 +389,9 @@ export default function PengaturanAdminPage() {
       <div className="a-shell">
         <header className="a-header">
           <span className="a-logo">
-            <CapIcon />
+            <LogoSekolah>
+              <CapIcon />
+            </LogoSekolah>
           </span>
           <div>
             <h1>Pengaturan Admin</h1>
@@ -410,14 +404,17 @@ export default function PengaturanAdminPage() {
         </header>
 
         <section className="s-profile-card" style={{ marginTop: 6 }}>
-          {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="s-avatar-img" src={logo} alt="Logo sekolah" />
-          ) : (
-            <span className="s-avatar l-avatar-ikon">
-              <CapIcon />
-            </span>
-          )}
+          {/* Kartu profil ADMIN: avatarnya adalah FOTO PROFIL akun
+              (sumber tunggal lib/profil-akun), BUKAN logo sekolah —
+              keduanya pernah tertukar di sini sehingga mengganti
+              logo tampak seperti mengganti foto profil. */}
+          <AvatarAkun
+            foto={profil.siap ? profil.foto : null}
+            inisial={profil.siap ? profil.inisial : "…"}
+            nama={nama}
+            kelasImg="s-avatar-img"
+            kelasInisial="s-avatar"
+          />
           <div className="s-profile-text">
             <h1 className="s-profile-name">{nama}</h1>
             <p className="s-profile-nip">{email}</p>

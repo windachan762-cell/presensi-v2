@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
+import LogoSekolah from "../../../components/LogoSekolah";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
@@ -582,7 +583,9 @@ export default function RekapPage() {
     <div className="a-shell">
       <header className="a-header">
         <span className="a-logo">
-          <LogoIcon />
+          <LogoSekolah>
+            <LogoIcon />
+          </LogoSekolah>
         </span>
         <div>
           <h1>Rekap Kehadiran Guru</h1>

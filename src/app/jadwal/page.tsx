@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import LogoSekolah from "../../components/LogoSekolah";
 import {
   bacaDaftarJadwal,
   entriJadwalBenih,
@@ -264,7 +265,9 @@ export default function JadwalPage() {
       <header className="b-header">
         <div className="b-header-inner">
           <div className="j-brand">
-            <CapOutlineIcon />
+            <LogoSekolah kelasImg="j-cap-icon">
+              <CapOutlineIcon />
+            </LogoSekolah>
             <h1 className="j-title">Jadwal Mengajar</h1>
           </div>
           <NotifBell />

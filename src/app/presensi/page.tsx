@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../../components/NamaSekolah";
+import LogoSekolah from "../../components/LogoSekolah";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -794,7 +795,9 @@ export default function PresensiPage() {
       <header className="b-header">
         <div className="b-header-inner">
           <div className="p-brand">
-            <CapOutlineIcon />
+            <LogoSekolah kelasImg="j-cap-icon">
+              <CapOutlineIcon />
+            </LogoSekolah>
             <div className="p-head-text">
               <h1 className="p-title">Presensi Mengajar</h1>
               <p className="p-subtitle"><NamaSekolah /></p>

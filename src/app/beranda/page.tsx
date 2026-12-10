@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../components/NamaSekolah";
+import LogoSekolah from "../../components/LogoSekolah";
 import Link from "next/link";
 import {
   formatTanggalInput,
@@ -422,7 +423,9 @@ export default function BerandaPage() {
         <div className="b-header-inner">
           <div className="b-brand">
             <span className="b-brand-box">
-              <CapIcon />
+              <LogoSekolah>
+                <CapIcon />
+              </LogoSekolah>
             </span>
             <span className="b-brand-name"><NamaSekolah /></span>
           </div>
