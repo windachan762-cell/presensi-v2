@@ -72,7 +72,15 @@ export async function daftarTabelDb(db: Client): Promise<string[]> {
     absen dari berkas, pemulihan mengosongkannya (fase pemulihan
     mengosongkan tabel yang absen) — semua sesi tercabut dan semua
     pengguna masuk lagi, persis aturan pemulihan Tahap B. */
-export const TABEL_TANPA_BACKUP = ["sesi_server", "tantangan_login", "login_gagal"];
+export const TABEL_TANPA_BACKUP = [
+  "sesi_server",
+  "tantangan_login",
+  "login_gagal",
+  // Token FCM perangkat: keadaan hidup per perangkat — perangkat
+  // mendaftar ulang sendiri saat aplikasi dibuka; memulihkan token
+  // lama hanya menghidupkan perangkat yang mungkin sudah berganti.
+  "token_fcm",
+];
 
 /** Baca SEMUA tabel yang ada menjadi satu berkas backup terstruktur. */
 export async function bacaBackupDb(db: Client): Promise<BerkasBackupDb> {

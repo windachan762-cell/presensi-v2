@@ -26,6 +26,8 @@ import { bacaKonfigCaptcha, verifikasiTokenTurnstile } from "./captcha-server";
 import { konfigCaptchaPublikDari } from "./captcha";
 import { DEFINISI_DOMAIN, bacaDomain, gantiDomain } from "./data-server";
 import { naikkanVersiDomain } from "./versi-domain-server";
+import { kirimPushNotifikasiBaru } from "./fcm-server";
+import type { ItemNotif } from "./notifikasi-inti";
 
 function scryptAsync(
   sandi: string,
@@ -1060,6 +1062,11 @@ export async function prosesLupaSandiPublik(
           kunciEntitas,
         });
         await gantiDomain(db, defNotif, notif.slice(0, 200));
+        // Push FCM ke perangkat Admin Sekolah (diam bila Service
+        // Account belum diunggah — tidak pernah melempar).
+        await kirimPushNotifikasiBaru(db, [
+          notif[0] as unknown as ItemNotif,
+        ]);
       }
     } catch {
       /* notifikasi gagal tidak mengubah jawaban generik publik */
