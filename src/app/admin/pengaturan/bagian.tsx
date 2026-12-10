@@ -1048,6 +1048,8 @@ export function KartuFirebase() {
     }
   }
   const [fbEdit, setFbEdit] = useState(true);
+  const [fbPerangkat, setFbPerangkat] = useState<number | null>(null);
+  const [fbUjiBerjalan, setFbUjiBerjalan] = useState(false);
   const [tandaFb, setTandaFb] = useState(false);
   const fbRef = useRef<HTMLInputElement>(null);
 
@@ -1091,8 +1093,10 @@ export function KartuFirebase() {
           terhubung?: boolean;
           projectId?: string;
           clientEmail?: string;
+          perangkat?: number;
         };
         if (!data.ok) return;
+        if (typeof data.perangkat === "number") setFbPerangkat(data.perangkat);
         if (data.terhubung && data.projectId && data.clientEmail) {
           setFbInfo({ projectId: data.projectId, clientEmail: data.clientEmail });
           setFbEdit(false);
@@ -1256,6 +1260,40 @@ export function KartuFirebase() {
     })();
   }
 
+  function kirimUjiFb() {
+    if (fbUjiBerjalan) return;
+    setFbUjiBerjalan(true);
+    void (async () => {
+      try {
+        const r = await fetch("/api/db/firebase/uji", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json", ...headerOtorisasi() },
+          body: "{}",
+        });
+        const data = (await r.json().catch(() => null)) as {
+          ok?: boolean;
+          pesan?: string;
+        } | null;
+        mintaPopupHasil({
+          sukses: !!data?.ok,
+          judul: data?.ok ? "Push Uji Terkirim" : "Push Uji Gagal",
+          pesan:
+            data?.pesan ??
+            "Server tidak memberi jawaban yang jelas. Periksa koneksi lalu coba lagi.",
+        });
+      } catch {
+        mintaPopupHasil({
+          sukses: false,
+          judul: "Push Uji Gagal",
+          pesan: "Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.",
+        });
+      } finally {
+        setFbUjiBerjalan(false);
+      }
+    })();
+  }
+
   function hapusFb() {
     void fetch("/api/db/firebase", { method: "DELETE", headers: { ...headerOtorisasi() } }).catch(() => {
       /* abaikan — penghapusan lokal tetap berjalan */
@@ -1299,12 +1337,26 @@ export function KartuFirebase() {
               <span>Client Email</span>
               <span className="l-info-angka">{fbInfo.clientEmail}</span>
             </div>
+            <div className="l-info-baris">
+              <span>Perangkat Terdaftar</span>
+              <span className="l-info-angka">
+                {fbPerangkat === null ? "…" : `${fbPerangkat} perangkat`}
+              </span>
+            </div>
           </div>
           <p className="l-catatan">
             Kunci Service Account tersimpan di server aplikasi. Isi kunci (private key)
             tidak pernah ditampilkan di layar dan tidak pernah dikirim balik ke peramban.
           </p>
           <div className="l-aksi-row">
+            <button
+              type="button"
+              className="a-btn a-btn-hijau"
+              onClick={kirimUjiFb}
+              disabled={fbUjiBerjalan}
+            >
+              {fbUjiBerjalan ? "Mengirim…" : "Kirim Uji"}
+            </button>
             <button
               type="button"
               className="a-btn a-btn-outline"
@@ -1351,8 +1403,9 @@ export function KartuFirebase() {
             </li>
             <li>Klik &quot;Simpan Service Account&quot;.</li>
             <li>
-              Status berubah menjadi Terhubung dan notifikasi push siap dipakai pada
-              tahap backend.
+              Status berubah menjadi Terhubung. Buka aplikasi Presensi (APK) dan masuk
+              agar perangkat terdaftar, lalu tekan &quot;Kirim Uji&quot; untuk membuktikan
+              push sampai ke HP.
             </li>
           </ol>
 
@@ -1393,6 +1446,14 @@ export function KartuFirebase() {
             <button type="button" className="a-btn a-btn-hijau" onClick={simpanFb}>
               Simpan Service Account
             </button>
+            <button
+              type="button"
+              className="a-btn a-btn-outline"
+              onClick={kirimUjiFb}
+              disabled={fbUjiBerjalan}
+            >
+              {fbUjiBerjalan ? "Mengirim…" : "Kirim Uji"}
+            </button>
             {fbInfo && (
               <button
                 type="button"
@@ -1411,9 +1472,10 @@ export function KartuFirebase() {
       )}
 
       <p className="l-catatan">
-        Catatan: pada tahap ini berkas tersimpan hanya di peramban perangkat ini;
-        pengiriman push sungguhan aktif pada tahap backend. Berkas Service Account
-        setara kata sandi — jangan dibagikan ke siapa pun.
+        Kunci Service Account tersimpan di server aplikasi dan dipakai mengirim
+        notifikasi push (FCM) ke perangkat guru/admin yang membuka aplikasi Presensi.
+        Berkas Service Account setara kata sandi — jangan dibagikan ke siapa pun dan
+        jangan dikirim lewat chat.
       </p>
     </section>
   );

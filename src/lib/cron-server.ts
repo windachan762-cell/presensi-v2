@@ -15,6 +15,9 @@ import { hapusFotoBuktiKedaluwarsa } from "./foto-server";
 import { bacaSetelanServer, simpanSetelanServer } from "./setelan-server";
 import { jalankanCronInti, type ItemCron } from "./cron-inti";
 import { naikkanVersiDomain } from "./versi-domain-server";
+import { kirimPushNotifikasiBaru } from "./fcm-server";
+import { itemNotifBaru } from "./fcm-inti";
+import type { ItemNotif } from "./notifikasi-inti";
 
 export interface RingkasanCron {
   ok: true;
@@ -91,6 +94,14 @@ export async function jalankanCronServer(
   }
   if (hasil.notifikasiBerubah) {
     await gantiDomain(db, DEFINISI_DOMAIN["notifikasi"], hasil.notifikasiBaru);
+    // Push FCM hanya untuk notifikasi yang benar-benar baru dibuat
+    // cron ini (sesi macet/pengingat/ringkasan) — pembersihan
+    // notifikasi lama tidak mendorong apa pun.
+    const baru = itemNotifBaru(
+      notifikasi as unknown as ItemNotif[],
+      hasil.notifikasiBaru as unknown as ItemNotif[],
+    );
+    if (baru.length) await kirimPushNotifikasiBaru(db, baru);
   }
   const foto = await hapusFotoBuktiKedaluwarsa(db);
   const domainBerubah: string[] = [];

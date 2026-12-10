@@ -8,6 +8,7 @@
 // itu server juga menanam cookie httpOnly saat login (lihat gateway).
 
 import { bacaTokenSesi } from "./sesi-login";
+import { bacaTokenFcmApk } from "./jembatan-apk";
 
 export interface AkunServer {
   email: string;
@@ -139,7 +140,19 @@ export async function validasiSesiServer(
 }
 
 export async function keluarDariServer(token: string): Promise<void> {
-  await panggil("/auth/keluar", { method: "POST", token, body: {} });
+  // Token FCM perangkat ikut dikirim agar server menghapusnya —
+  // perangkat berhenti menerima push akun yang baru keluar.
+  const tokenFcm = bacaTokenFcmApk();
+  try {
+    window.localStorage.removeItem("presensi-v2:fcm-terdaftar");
+  } catch {
+    /* abaikan */
+  }
+  await panggil("/auth/keluar", {
+    method: "POST",
+    token,
+    body: tokenFcm ? { tokenFcm } : {},
+  });
 }
 
 export interface SayaServer {

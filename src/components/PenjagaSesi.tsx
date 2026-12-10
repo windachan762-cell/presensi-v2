@@ -18,6 +18,7 @@ import { validasiSesiServer } from "../lib/auth-klien";
 import { periksaGenerasiData } from "../lib/sinkron-server";
 import { mulaiSinkronRealtime } from "../lib/sinkron-realtime";
 import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
+import { daftarkanTokenFcmPerangkat } from "../lib/token-fcm-klien";
 
 /**
  * Penjaga sesi satu perangkat (dipasang di layout akar).
@@ -92,6 +93,36 @@ export default function PenjagaSesi() {
   /* Validasi token sesi ke SERVER pada irama penjaga yang sama
      (15 detik / fokus): token gugur, kedaluwarsa, atau dicabut
      login perangkat lain → keluar bersih ke halaman login. */
+  /* FCM: daftarkan token perangkat APK untuk akun sesi. Token
+     Firebase bisa belum siap pada detik pertama — coba lagi
+     berkala + saat fokus sampai terdaftar. Peramban biasa diam. */
+  useEffect(() => {
+    let batal = false;
+    let selesai = false;
+    const coba = () => {
+      if (batal || selesai) return;
+      void daftarkanTokenFcmPerangkat()
+        .then((ok) => {
+          if (ok) selesai = true;
+        })
+        .catch(() => {
+          /* coba lagi putaran berikutnya */
+        });
+    };
+    coba();
+    const t1 = window.setTimeout(coba, 5000);
+    const t2 = window.setTimeout(coba, 15000);
+    const t3 = window.setTimeout(coba, 45000);
+    window.addEventListener("focus", coba);
+    return () => {
+      batal = true;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.removeEventListener("focus", coba);
+    };
+  }, [pathname]);
+
   const validasiBerjalanRef = useRef(false);
   useEffect(() => {
     if (pathname === "/") return;
