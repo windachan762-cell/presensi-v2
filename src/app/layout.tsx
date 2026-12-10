@@ -9,6 +9,7 @@ import "./judul-utuh.css";
 import { CSS_KRITIS } from "./css-kritis";
 import GerbangMuat from "../components/GerbangMuat";
 import GerbangRute from "../components/GerbangRute";
+import { FaviconLogoSekolah } from "../components/LogoSekolah";
 import NavProgress from "../components/NavProgress";
 import PenjagaSesi from "../components/PenjagaSesi";
 import PopupHasilGlobal from "../components/PopupHasilGlobal";
@@ -39,6 +40,8 @@ export default function RootLayout({
             terangkat mulus sesudah window load / batas aman. */}
         <style dangerouslySetInnerHTML={{ __html: CSS_KRITIS }} />
         <GerbangMuat />
+        {/* Favicon situs mengikuti logo sekolah yang diatur admin. */}
+        <FaviconLogoSekolah />
         <NavProgress />
         <PenjagaSesi />
         <PopupHasilGlobal />

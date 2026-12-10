@@ -373,6 +373,38 @@ export function KartuNamaSekolah() {
 
 /* ---------- Kartu Logo Sekolah ---------- */
 
+/** Ukuran berkas logo terbesar yang diterima (sesuai instruksi di
+    kartu: maksimal 2 MB). */
+const MAKS_BERKAS_LOGO = 2 * 1024 * 1024;
+
+/** AUTO PAS logo: gambar apa pun (lanskap, potret, ukuran berapa
+    pun) dipaskan UTUH — contain, tanpa memotong isi logo — ke
+    tengah kanvas persegi berlatang transparan, lalu diekspor PNG.
+    Sisi mulai 512 piksel; bila data URL masih di atas ±250 KB
+    (batas aman setelan server 300 ribu karakter), sisi diturunkan
+    bertahap 384 → 256 sampai cukup kecil. Mengembalikan data URL
+    hasil olahan, atau null bila kanvas tidak tersedia. */
+function paskanLogoPersegi(img: HTMLImageElement): string | null {
+  const lebar = img.naturalWidth || img.width;
+  const tinggi = img.naturalHeight || img.height;
+  if (!lebar || !tinggi) return null;
+  let hasil: string | null = null;
+  for (const sisi of [512, 384, 256]) {
+    const canvas = document.createElement("canvas");
+    canvas.width = sisi;
+    canvas.height = sisi;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const skala = Math.min(sisi / lebar, sisi / tinggi);
+    const w = Math.max(1, Math.round(lebar * skala));
+    const h = Math.max(1, Math.round(tinggi * skala));
+    ctx.drawImage(img, Math.round((sisi - w) / 2), Math.round((sisi - h) / 2), w, h);
+    hasil = canvas.toDataURL("image/png");
+    if (hasil.length <= 250_000) break;
+  }
+  return hasil;
+}
+
 export function KartuLogo() {
   const logoRef = useRef<HTMLInputElement>(null);
   const [logo, setLogo] = useState<string | null>(null);
@@ -392,20 +424,38 @@ export function KartuLogo() {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    if (f.size > MAKS_BERKAS_LOGO) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Berkas Logo Terlalu Besar",
+        pesan: "Ukuran berkas logo maksimal 2 MB. Kecilkan dulu berkas gambarnya, lalu coba lagi.",
+      });
+      return;
+    }
     const url = URL.createObjectURL(f);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const maks = 256;
-      const skala = Math.min(1, maks / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * skala));
-      canvas.height = Math.max(1, Math.round(img.height * skala));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL("image/png");
+      /* Hasil olahan AUTO PAS inilah yang jadi pratinjau & yang
+         disimpan — bukan berkas mentahnya. */
+      const dataUrl = paskanLogoPersegi(img);
+      if (!dataUrl) {
+        mintaPopupHasil({
+          sukses: false,
+          judul: "Logo Gagal Diproses",
+          pesan: "Gambar tidak dapat diolah di peramban ini. Coba gambar lain berformat PNG atau JPG.",
+        });
+        return;
+      }
       setLogoBaru(dataUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Berkas Bukan Gambar",
+        pesan: "Berkas yang dipilih tidak dapat dibaca sebagai gambar. Pilih berkas PNG atau JPG.",
+      });
     };
     img.src = url;
   }
@@ -451,7 +501,15 @@ export function KartuLogo() {
         </span>
         <div style={{ flex: "1 1 180px", minWidth: 0 }}>
           <p style={{ margin: 0, color: "#5b6b66", fontSize: "clamp(13px, 3.7vw, 14.5px)", lineHeight: 1.55 }}>
-            Logo tampil di halaman masuk dan kepala halaman aplikasi.
+            Logo tampil di halaman masuk, kepala halaman aplikasi, dan ikon situs
+            (favicon). Kotak di samping adalah pratinjau hasil akhirnya.
+          </p>
+          <p className="l-catatan" style={{ marginTop: 8 }}>
+            Ukuran ideal: persegi 512 × 512 piksel · Format PNG atau JPG · Maksimal
+            2 MB. Gambar yang diunggah otomatis dipaskan secara utuh (tanpa terpotong)
+            ke bingkai persegi oleh aplikasi, jadi gambar lanskap atau potret pun
+            tetap pas. Logo tampil berbentuk lingkaran — pastikan lambang berada di
+            tengah gambar agar tidak terpotong masker lingkarannya.
           </p>
           <button
             type="button"
@@ -460,10 +518,11 @@ export function KartuLogo() {
           >
             Ganti Logo
           </button>
-          <input ref={logoRef} type="file" accept="image/*" hidden onChange={pilihLogo} />
+          <input ref={logoRef} type="file" accept="image/png,image/jpeg" hidden onChange={pilihLogo} />
           {logoBaru && (
             <p className="l-catatan" style={{ marginTop: 10 }}>
-              Logo baru sudah dipilih dan tampil sebagai pratinjau. Klik Simpan untuk
+              Logo baru sudah dipilih, dipaskan otomatis, dan tampil sebagai
+              pratinjau persis seperti hasil akhirnya. Klik Simpan untuk
               menerapkannya.
             </p>
           )}

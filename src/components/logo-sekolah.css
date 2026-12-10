@@ -1,50 +1,65 @@
 /* Gambar logo sekolah di dalam kotak bermerek yang sudah ada.
-   Kotaknya sendiri (ukuran, warna latar, radius) tidak berubah —
-   aturan ini hanya memastikan gambar logo memenuhi kotak dengan
-   rapi (contain, tidak gepeng, tidak meluber). */
+   Aturan tampil logo (permintaan user 2026-12-10):
+   - Bila logo khusus tampil sebagai GAMBAR, wadahnya TANPA latar /
+     bingkai hijau dan tanpa bayangan bingkai — transparan, gambar
+     menyatu dengan halaman (aturan :has(> img) di bawah).
+   - Gambar logo selalu PAS BULAT: masker lingkaran
+     (border-radius: 50%) + object-fit: cover, jadi lambang memenuhi
+     lingkaran tanpa gepeng dan sudut gambar (mis. sudut putih logo
+     berlatar putih) termasker keluar.
+   - Bila logo BELUM diatur, yang tampil adalah ikon topi bawaan
+     (SVG) di dalam kotak hijau seperti semula — aturan :has hanya
+     menyasar wadah yang berisi <img>, bukan yang berisi SVG. */
 
-/* Kelas bawaan komponen LogoSekolah: penuhi kotak induk. */
+/* Kelas bawaan komponen LogoSekolah: penuhi kotak induk, pas bulat. */
 .logo-sekolah-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  border-radius: 50%;
   display: block;
 }
 
-/* Kotak logo halaman masuk (gradien hijau besar). */
+/* Kotak logo halaman masuk. */
 .logo-box img {
-  width: 82%;
-  height: 82%;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
   display: block;
-  border-radius: clamp(10px, 2.6vw, 16px);
+}
+.logo-box:has(> img) {
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Kotak merek kepala halaman guru. */
 .b-brand-box img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
-  padding: 5px;
-  box-sizing: border-box;
-  border-radius: inherit;
+  border-radius: 50%;
+}
+.b-brand-box:has(> img) {
+  background: transparent;
 }
 
 /* Kotak logo kepala halaman admin. */
 .a-logo img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
-  padding: 5px;
-  box-sizing: border-box;
-  border-radius: inherit;
+  border-radius: 50%;
+}
+.a-header .a-logo:has(> img) {
+  background: transparent;
 }
 
 /* Ikon judul halaman Presensi/Jadwal memakai kelas j-cap-icon yang
-   sama dengan SVG-nya; versi gambarnya diberi object-fit. */
+   sama dengan SVG-nya; versi gambarnya pas bulat juga. */
 img.j-cap-icon {
-  object-fit: contain;
-  border-radius: 8px;
+  object-fit: cover;
+  border-radius: 50%;
 }

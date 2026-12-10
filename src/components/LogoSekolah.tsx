@@ -9,9 +9,12 @@
    Render awal memakai cermin perangkat, lalu satu ambilan publik
    (tanpa sesi) per muatan halaman menyegarkannya dari server;
    perubahan mengikuti event siaran, event storage antar-tab, dan
-   fokus jendela — pola yang sama dengan komponen NamaSekolah. */
+   fokus jendela — pola yang sama dengan komponen NamaSekolah.
+   FaviconLogoSekolah (dipasang di layout akar) membuat ikon situs
+   (favicon & apple-touch-icon) ikut berubah mengikuti logo yang
+   sama, langsung tanpa muat ulang penuh. */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   EVT_LOGO_SEKOLAH_BERUBAH,
   ambilLogoSekolahPublik,
@@ -64,4 +67,85 @@ export default function LogoSekolah({ kelasImg, children }: PropsLogoSekolah) {
     );
   }
   return <>{children}</>;
+}
+
+/* ---------- Favicon dinamis mengikuti logo sekolah ---------- */
+
+interface TautanIkonAsli {
+  el: HTMLLinkElement;
+  href: string | null;
+  type: string | null;
+  dibuat: boolean;
+}
+
+const PILIHAN_TAUTAN_IKON =
+  'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]';
+
+function cariAtauBuatTautan(rel: string): HTMLLinkElement {
+  let el = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+  if (!el) {
+    el = document.createElement("link");
+    el.rel = rel;
+    document.head.appendChild(el);
+  }
+  return el;
+}
+
+/** Ikon situs mengikuti logo sekolah: setiap logo termuat/berubah,
+    href semua <link rel="icon"> & <link rel="apple-touch-icon"> di
+    document.head ditimpa dengan data URL logo (elemen dibuat bila
+    belum ada — Next menyajikan /icon.svg & /apple-icon.png statis,
+    href-nya ditimpa di klien). Bila logo belum pernah diatur (atau
+    dikosongkan lagi), href asli bawaan dipulihkan persis. Karena
+    memakai useLogoSekolah, perubahan logo dari admin mengganti
+    favicon seketika TANPA muat ulang penuh. Tidak merender apa pun. */
+export function FaviconLogoSekolah() {
+  const logo = useLogoSekolah();
+  const asliRef = useRef<TautanIkonAsli[] | null>(null);
+
+  useEffect(() => {
+    if (logo) {
+      if (!asliRef.current) {
+        // Rekam keadaan bawaan sekali, sebelum penimpaan pertama.
+        const terekam: TautanIkonAsli[] = [];
+        for (const el of Array.from(
+          document.querySelectorAll<HTMLLinkElement>(PILIHAN_TAUTAN_IKON),
+        )) {
+          terekam.push({
+            el,
+            href: el.getAttribute("href"),
+            type: el.getAttribute("type"),
+            dibuat: false,
+          });
+        }
+        for (const rel of ["icon", "apple-touch-icon"]) {
+          if (!document.querySelector(`link[rel="${rel}"]`)) {
+            const el = cariAtauBuatTautan(rel);
+            terekam.push({ el, href: null, type: null, dibuat: true });
+          }
+        }
+        asliRef.current = terekam;
+      }
+      for (const el of Array.from(
+        document.querySelectorAll<HTMLLinkElement>(PILIHAN_TAUTAN_IKON),
+      )) {
+        el.setAttribute("href", logo);
+        if (el.rel !== "apple-touch-icon") el.setAttribute("type", "image/png");
+      }
+    } else if (asliRef.current) {
+      for (const t of asliRef.current) {
+        if (t.dibuat) {
+          t.el.remove();
+        } else {
+          if (t.href === null) t.el.removeAttribute("href");
+          else t.el.setAttribute("href", t.href);
+          if (t.type === null) t.el.removeAttribute("type");
+          else t.el.setAttribute("type", t.type);
+        }
+      }
+      asliRef.current = null;
+    }
+  }, [logo]);
+
+  return null;
 }
