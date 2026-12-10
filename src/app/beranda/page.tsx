@@ -35,7 +35,9 @@ import { sesiAccGuruPeriode } from "../../lib/sesi-tampil";
 import NotifBell from "../../components/NotifBell";
 import ModeSwitch from "../../components/ModeSwitch";
 import AvatarAkun from "../../components/AvatarAkun";
-import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
+import { useProfilAkun } from "../../lib/profil-akun";
+import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
+import JamWib from "../../components/JamWib";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import "./beranda-sesi.css";
 
@@ -447,15 +449,13 @@ export default function BerandaPage() {
               kelasInisial="b-greet-avatar"
             />
             <div className="b-greet-text">
-              <p className="b-date">{tanggalLabel || " "}</p>
+              <div className="b-date-row"><p className="b-date">{tanggalLabel || " "}</p><JamWib /></div>
               <h1 className="b-greeting">
                 {profil.siap
                   ? `Assalamu'alaikum, ${profil.nama}`
                   : "Assalamu'alaikum…"}
               </h1>
-              {labelPenugasan(profil) && (
-                <span className="b-pill">{labelPenugasan(profil)}</span>
-              )}
+              <BarisIdentitasGuru profil={profil} />
             </div>
           </div>
         </section>
