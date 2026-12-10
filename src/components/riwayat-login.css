@@ -67,9 +67,16 @@
   white-space: nowrap;
 }
 
-.rl-pill-sesi {
+/* Lencana status sesi: Aktif = hijau menonjol (sesi yang sedang
+   dipakai di perangkat ini); Tidak Aktif = redup. */
+.rl-pill-aktif {
   background: #0a5f45;
   color: #ffffff;
+}
+
+.rl-pill-nonaktif {
+  background: #edf1ee;
+  color: #71807a;
 }
 
 .rl-baris-perangkat {

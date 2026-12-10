@@ -280,7 +280,9 @@ export default function KeamananPage() {
           Akun hanya dapat masuk pada satu perangkat dalam waktu bersamaan —
           masuk di perangkat lain akan mengakhiri sesi di perangkat ini.
           Lokasi hanya dicatat bila izin lokasi sudah diberikan di perangkat
-          itu; tanpa izin, catatan tampil tanpa lokasi.
+          itu; tanpa izin, catatan tampil tanpa lokasi. Status
+          Aktif/Tidak Aktif pada tiap catatan menilai sesi pada
+          perangkat/peramban ini.
         </p>
 
         <div className="s-info-abu">

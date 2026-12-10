@@ -28,18 +28,20 @@
 }
 .l-back-btn:active { background: #e8ecea; }
 .l-back-btn svg { width: 26px; height: 26px; }
-/* Blok judul boleh menyusut + ellipsis; kelompok kanan (saklar + lonceng)
+/* Blok judul boleh menyusut; kelompok kanan (saklar + lonceng)
    dan tombol kembali tidak pernah terdorong keluar layar. */
 .l-subheader > div:not(.ms-wadah) { min-width: 0; flex: 1 1 auto; }
+/* Judul halaman tampil UTUH: membungkus ke baris berikutnya bila
+   sempit, TIDAK pernah dipotong ellipsis (aturan user — sebelumnya
+   "Setting Jadwal Guru" tampil "Setting Jadw…" di layar sempit). */
 .l-subheader h1 {
   font-size: clamp(19px, 5.4vw, 24px);
   font-weight: 700;
   color: #0b5345;
   line-height: 1.15;
   margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 /* Subjudul boleh membungkus sampai 2 baris (judul tetap ellipsis 1 baris). */
 /* Audit R11: tanpa clamp — subjudul membungkus wajar. */
@@ -63,9 +65,9 @@
   font-weight: 700;
   font-size: clamp(15px, 4.3vw, 17px);
   color: #14201c;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Nama berkas tampil penuh — membungkus, bukan ellipsis. */
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .l-file-meta {
   display: flex;
@@ -192,9 +194,9 @@
   font-weight: 700;
   font-size: clamp(14px, 4vw, 16px);
   color: #14201c;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Nama berkas tampil penuh — membungkus, bukan ellipsis. */
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .l-pdf-head-sub { color: #5b6b66; font-size: clamp(12px, 3.4vw, 13px); }
 

@@ -139,6 +139,10 @@ export default function HonorPenyesuaianPage() {
 
   /* Penyesuaian per guru */
   const [daftarGuru, setDaftarGuru] = useState<GuruAdmin[]>([]);
+  /* Penanda selesai-muat daftar guru — pemilih membedakan "sedang
+     memuat" dari "selesai memuat & memang belum ada guru" (pola
+     tiga keadaan yang sama dengan Setting Jadwal Guru). */
+  const [guruSiap, setGuruSiap] = useState(false);
   const [guruId, setGuruId] = useState("");
   const [entriGuru, setEntriGuru] = useState<PenyesuaianGuru[]>([]);
   const [baris, setBaris] = useState<BarisForm[]>([barisKosong()]);
@@ -180,6 +184,7 @@ export default function HonorPenyesuaianPage() {
       setGuruId(idAwal);
       muatEntriGuru(idAwal);
     }
+    setGuruSiap(true);
   }, []);
 
   /* ----- Pengaturan ----- */
@@ -506,8 +511,14 @@ export default function HonorPenyesuaianPage() {
             id="h-guru"
             className="a-select"
             value={guruId}
+            disabled={guruSiap && daftarGuru.length === 0}
             onChange={(e) => gantiGuru(e.target.value)}
           >
+            {!guruSiap ? (
+              <option value="">Memuat daftar guru…</option>
+            ) : daftarGuru.length === 0 ? (
+              <option value="">Belum ada guru — tambahkan dulu di menu Data</option>
+            ) : null}
             {daftarGuru.map((g) => (
               <option key={g.id} value={slugGuru(g.nama)}>
                 {g.nama}
@@ -540,7 +551,11 @@ export default function HonorPenyesuaianPage() {
               </div>
             ))}
             {entriGuru.length === 0 && (
-              <p className="a-kosong">Belum ada penyesuaian untuk guru ini.</p>
+              <p className="a-kosong">
+                {guruSiap && daftarGuru.length === 0
+                  ? "Belum ada data guru. Tambahkan guru terlebih dahulu di menu Data."
+                  : "Belum ada penyesuaian untuk guru ini."}
+              </p>
             )}
           </div>
           {entriGuru.length > 0 && (

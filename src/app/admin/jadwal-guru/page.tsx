@@ -189,6 +189,12 @@ export default function SettingJadwalGuruPage() {
   const terblokir = peranTerbaca && peranSesi === "guru";
 
   const [dataset, setDataset] = useState<GuruAdmin[]>([]);
+  /* Penanda selesai-muat dataset: pemilih guru membedakan "sedang
+     memuat" (datasetSiap = false) dari "selesai memuat & memang
+     kosong" (datasetSiap = true, daftar kosong → "Belum ada guru").
+     Tanpa penanda ini daftar kosong abadi tampil sebagai "Memuat
+     daftar guru…" (bug laporan user pada basis data kosong). */
+  const [datasetSiap, setDatasetSiap] = useState(false);
   const [katalog, setKatalog] = useState<KatalogMapel>({ smp: [], sma: [] });
   const [daftar, setDaftar] = useState<EntriJadwalGuru[]>([]);
   const [slugTerpilih, setSlugTerpilih] = useState("");
@@ -258,6 +264,7 @@ export default function SettingJadwalGuruPage() {
     setDaftar(bacaJadwalGuru());
     setMenitPerJp(bacaPengaturanHonor().menitPerJp);
     if (ds.length > 0) setSlugTerpilih(slugGuru(ds[0].nama));
+    setDatasetSiap(true);
   }, []);
 
   /* Hitungan JP otomatis dari rentang jam formulir — langsung berubah
@@ -587,15 +594,26 @@ export default function SettingJadwalGuruPage() {
             id="pilih-guru"
             className="a-select"
             value={slugTerpilih}
+            disabled={datasetSiap && opsiGuru.length === 0}
             onChange={(e) => gantiGuru(e.target.value)}
           >
-            {opsiGuru.length === 0 && <option value="">Memuat daftar guru…</option>}
+            {!datasetSiap ? (
+              <option value="">Memuat daftar guru…</option>
+            ) : opsiGuru.length === 0 ? (
+              <option value="">Belum ada guru — tambahkan dulu di menu Data</option>
+            ) : null}
             {opsiGuru.map((o) => (
               <option key={o.slug} value={o.slug}>
                 {o.nama}
               </option>
             ))}
           </select>
+          {datasetSiap && opsiGuru.length === 0 && (
+            <p className="a-kosong" role="note" style={{ marginTop: 10 }}>
+              Belum ada data guru. Tambahkan guru terlebih dahulu di menu
+              Data agar jadwal mengajarnya dapat diatur di sini.
+            </p>
+          )}
           <p style={{ margin: "10px 0 0", color: "#5b6b66", fontSize: "clamp(13px, 3.7vw, 14.5px)", lineHeight: 1.55 }}>
             Jadwal di bawah adalah jadwal mengajar mingguan guru terpilih. Guru
             melihat jadwal yang sama di menu Jadwal pada aplikasinya.
@@ -804,7 +822,9 @@ export default function SettingJadwalGuruPage() {
         {grup.length === 0 ? (
           <section className="a-card">
             <p className="a-kosong">
-              Belum ada jadwal untuk guru ini. Tambahkan lewat formulir di bawah.
+              {datasetSiap && opsiGuru.length === 0
+                ? "Belum ada guru yang dapat diatur jadwalnya. Tambahkan guru terlebih dahulu di menu Data."
+                : "Belum ada jadwal untuk guru ini. Tambahkan lewat formulir di bawah."}
             </p>
           </section>
         ) : (

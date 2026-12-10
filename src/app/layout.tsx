@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+/* Sesudah globals.css: judul halaman tampil utuh (tanpa ellipsis). */
+import "./judul-utuh.css";
 import { CSS_KRITIS } from "./css-kritis";
 import GerbangMuat from "../components/GerbangMuat";
 import NavProgress from "../components/NavProgress";
