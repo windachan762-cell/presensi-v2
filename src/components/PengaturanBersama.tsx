@@ -15,6 +15,7 @@ import {
   konfirmasiPendaftaranTotp,
   mulaiPendaftaranTotp,
   nonaktifkan2FAAkun,
+  penyiapan2FABelumSelesai,
   status2FAAkun,
   totpTerdaftar,
   verifikasiMasukTotp,
@@ -314,23 +315,29 @@ export function Saklar({
 }
 
 /* ---------- Status 2FA bersama (halaman Pengaturan + Keamanan) ----------
-   Status jujur PER AKUN sesi berjalan (lib/totp status2FAAkun):
-   "aktif" hanya bila akun ini punya secret autentikator
-   terkonfirmasi; "perlu-penyiapan" untuk warisan akun dummy yang
-   belum menyiapkan autentikator; selain itu "nonaktif". Menyalakan
-   TIDAK lagi langsung aktif — saklar membuka alur pendaftaran kode
-   QR (ModalDaftar2FA). */
+   Status jujur PER AKUN sesi berjalan (lib/totp status2FAAkun,
+   ATURAN FINAL): "aktif" HANYA bila akun ini punya secret
+   autentikator terkonfirmasi — persis keadaan yang menuntut kode
+   saat login. Selain itu "nonaktif", dan login berjalan tanpa kode.
+   Sisa keadaan warisan (saklar lama menyala / penyiapan dimulai
+   tetapi belum selesai) dilaporkan TERPISAH sebagai perluPenyiapan
+   agar kartu menampilkannya sebagai tidak aktif + tawaran
+   menyelesaikan penyiapan, bukan sebagai perlindungan yang aktif.
+   Menyalakan TIDAK langsung aktif — saklar membuka alur pendaftaran
+   kode QR (ModalDaftar2FA). */
 
 export type Modal2FA = "nonaktif" | "daftar" | "atur-ulang" | null;
 
 export function useStatus2FA() {
   const [status, setStatus] = useState<Status2FAAkun>("nonaktif");
+  const [perluPenyiapan, setPerluPenyiapan] = useState(false);
   const [disiapkanPada, setDisiapkanPada] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal2FA>(null);
 
   const segarkan = useCallback(() => {
     const akun = akunUntukAksiKeamanan();
     setStatus(status2FAAkun(akun.email));
+    setPerluPenyiapan(penyiapan2FABelumSelesai(akun.email));
     setDisiapkanPada(bacaCatatanTotp(akun.email)?.disiapkanPada ?? null);
   }, []);
 
@@ -345,8 +352,9 @@ export function useStatus2FA() {
       /* Mematikan 2FA yang benar-benar aktif wajib konfirmasi modal. */
       setModal("nonaktif");
     } else {
-      /* Nonaktif ATAU perlu-penyiapan: saklar tampil MATI (F9) dan
-         menekannya (melanjutkan) penyiapan autentikator (QR + kode). */
+      /* Nonaktif (termasuk keadaan warisan penyiapan belum selesai):
+         saklar tampil MATI dan menekannya membuka/melanjutkan
+         penyiapan autentikator (QR + kode). */
       setModal("daftar");
     }
   }, [status]);
@@ -387,6 +395,7 @@ export function useStatus2FA() {
   return {
     status,
     aktif,
+    perluPenyiapan,
     disiapkanPada,
     modal,
     setModal,

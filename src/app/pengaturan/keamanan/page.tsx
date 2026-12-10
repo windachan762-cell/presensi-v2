@@ -86,6 +86,7 @@ export default function KeamananPage() {
   const router = useRouter();
   const {
     status,
+    perluPenyiapan,
     disiapkanPada,
     modal,
     tutupModal,
@@ -158,18 +159,10 @@ export default function KeamananPage() {
               <h2 className="s-2fa-title">Autentikasi Dua Faktor (2FA)</h2>
               <span
                 className={`s-status-pill${
-                  status === "nonaktif"
-                    ? " s-status-pill-off"
-                    : status === "perlu-penyiapan"
-                      ? " s-status-pill-waspada"
-                      : ""
+                  status === "nonaktif" ? " s-status-pill-off" : ""
                 }`}
               >
-                {status === "aktif"
-                  ? "Aktif"
-                  : status === "perlu-penyiapan"
-                    ? "Perlu Penyiapan"
-                    : "Nonaktif"}
+                {status === "aktif" ? "Aktif" : "Nonaktif"}
               </span>
             </div>
             <Saklar aktif={status === "aktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
@@ -196,13 +189,15 @@ export default function KeamananPage() {
                 Atur Ulang Autentikator
               </button>
             </>
-          ) : status === "perlu-penyiapan" ? (
+          ) : perluPenyiapan ? (
             <>
               <p className="s-2fa-desc">
-                Penyiapan 2FA pernah dimulai, tetapi aplikasi autentikator
-                belum terhubung — 2FA belum benar-benar aktif dan saklar
-                tampil mati. Siapkan sekarang dengan memindai kode QR dari
-                aplikasi autentikator Anda.
+                2FA akun ini <strong>tidak aktif</strong>: penyiapan
+                aplikasi autentikator belum pernah selesai, jadi saat
+                ini Anda masuk hanya dengan kata sandi — tanpa kode
+                verifikasi. Selesaikan penyiapan sekarang agar 2FA
+                benar-benar aktif dan kode wajib dimasukkan setiap
+                kali masuk.
               </p>
               <button
                 type="button"

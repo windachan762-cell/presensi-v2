@@ -10,7 +10,10 @@ export const KUNCI_FOTO_PROFIL = "presensi-v2:foto-profil";
 export const KUNCI_KONTAK = "presensi-v2:kontak";
 /* Kunci saklar 2FA GLOBAL lama — TIDAK lagi menentukan apa pun.
    Keadaan 2FA kini per akun di lib/totp; nilai kunci ini hanya dibaca
-   totp sebagai bawaan migrasi untuk tiga akun dummy dasar. */
+   totp (penyiapan2FABelumSelesai) untuk mengenali keadaan warisan
+   "saklar menyala tanpa penyiapan selesai" pada tiga akun dummy
+   dasar agar kartu Keamanan menampilkannya dengan jujur sebagai
+   tidak aktif — ia tidak pernah menuntut kode saat login. */
 export const KUNCI_2FA = "presensi-v2:2fa-aktif";
 export const KUNCI_KODE_CADANGAN = "presensi-v2:kode-cadangan";
 export const KUNCI_PENGAJUAN_SANDI = "presensi-v2:pengajuan-sandi";

@@ -12,7 +12,6 @@ export const AKUN_DUMMY = {
   nip: "198504122010011002",
   email: "nabila@ypp.sch.id",
   kataSandi: "dummy123",
-  kodeOtp: "123456",
   peran: "guru",
 } as const;
 
@@ -21,7 +20,6 @@ export const AKUN_ADMIN = {
   nama: "Admin Utama",
   email: "admin@ypp.sch.id",
   kataSandi: "admin123",
-  kodeOtp: "123456",
   peran: "pemilik",
 } as const;
 
@@ -30,7 +28,6 @@ export const AKUN_ADMIN_BIASA = {
   nama: "Staf Admin",
   email: "staf@ypp.sch.id",
   kataSandi: "staf123",
-  kodeOtp: "123456",
   peran: "admin",
 } as const;
 
@@ -57,7 +54,6 @@ export type AkunDummy = {
   /** Email asli akun (sebelum override) — kunci peta override. */
   emailAsli: string;
   kataSandi: string;
-  kodeOtp: string;
   peran: string;
 };
 
@@ -159,7 +155,6 @@ export function akunDariDatasetGuru(): AkunDummy[] {
       email,
       emailAsli: email,
       kataSandi: sandi,
-      kodeOtp: AKUN_DUMMY.kodeOtp,
       peran: "guru",
     });
   }
@@ -275,10 +270,10 @@ export function akunUntukAksiKeamanan(): AkunDummy {
 /**
  * Verifikasi kata sandi untuk aksi keamanan terhadap akun yang
  * sedang berjalan (kredensial efektif, override termasuk).
- * `terimaPasangan` = true HANYA untuk saklar bersama milik orang
- * yang sama pada kedua wajah (status 2FA disimpan sebagai SATU
- * kunci global, bukan per akun) — sandi efektif wajah pasangan pun
- * diterima. Untuk mengganti sandi akun, JANGAN pakai opsi ini:
+ * `terimaPasangan` = true HANYA untuk keadaan bersama milik orang
+ * yang sama pada kedua wajah (keadaan 2FA disimpan per ORANG di
+ * lib/totp dan dibagikan kedua wajah) — sandi efektif wajah
+ * pasangan pun diterima. Untuk mengganti sandi akun, JANGAN pakai opsi ini:
  * sandi yang diverifikasi harus sandi akun itu sendiri.
  */
 export function verifikasiSandiBerjalan(

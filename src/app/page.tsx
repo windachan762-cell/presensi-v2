@@ -21,7 +21,7 @@ import {
 } from "../lib/sesi-login";
 import { siapkanInfoLogin } from "../lib/riwayat-login";
 import LoadingScreen from "../components/LoadingScreen";
-import { status2FAAkun, verifikasiMasukTotp } from "../lib/totp";
+import { totpTerdaftar, verifikasiMasukTotp } from "../lib/totp";
 import {
   MAKS_PERCOBAAN_VERIFIKASI,
   bacaCatatanKodePemulihan,
@@ -279,25 +279,21 @@ export default function HomePage() {
     ? hitungCaptchaWajib(konfigCaptcha, jumlahGagal)
     : false;
 
-  // Akun yang sedang masuk (guru/admin) — menentukan email di layar 2FA,
-  // kode yang diterima, dan tujuan setelah verifikasi berhasil.
+  // Akun yang sedang masuk (guru/admin) — menentukan email di layar
+  // 2FA dan tujuan setelah verifikasi berhasil. Keadaan ini HANYA
+  // terisi untuk akun berstatus 2FA aktif sungguhan (secret TOTP
+  // terkonfirmasi): aturan final user — akun lain tidak pernah
+  // sampai ke langkah kode sama sekali.
   const [akunAktif, setAkunAktif] = useState<{
     email: string;
-    kodeOtp: string;
     tujuan: string;
     peran: string;
     nama: string;
-    /** true bila akun punya autentikator TOTP terkonfirmasi —
-        verifikasi memakai kode sungguhan dari aplikasi, BUKAN
-        kode contoh. */
-    totp: boolean;
   }>({
     email: AKUN_DUMMY.email,
-    kodeOtp: AKUN_DUMMY.kodeOtp,
     tujuan: "/beranda",
     peran: AKUN_DUMMY.peran,
     nama: AKUN_DUMMY.nama,
-    totp: false,
   });
   // Mode langkah verifikasi: kode autentikator (6 kotak OTP) atau
   // kode pemulihan (satu isian — kode cadangan dari Pengaturan).
@@ -487,21 +483,22 @@ export default function HomePage() {
                   }
                   return;
                 }
-                /* Akun TOTP: kode diverifikasi sungguhan terhadap
-                   secret autentikatornya — kode contoh 123456 tidak
-                   lagi diterima. Akun tanpa secret: perilaku lama. */
-                const lolos = akunAktif.totp
-                  ? verifikasiMasukTotp(akunAktif.email, otp.join(""))
-                  : otp.join("") === akunAktif.kodeOtp;
+                /* Halaman ini HANYA terpasang untuk akun berstatus
+                   2FA aktif sungguhan, jadi kode selalu diverifikasi
+                   terhadap secret autentikatornya. Jalur kode bawaan
+                   untuk akun tanpa secret sudah pensiun — akun
+                   seperti itu tidak pernah melihat halaman ini. */
+                const lolos = verifikasiMasukTotp(
+                  akunAktif.email,
+                  otp.join(""),
+                );
                 if (lolos) {
                   setOtpError("");
                   berhasilMasuk();
                 } else {
                   gagalVerifikasi(
                     (sisa) =>
-                      akunAktif.totp
-                        ? `Kode autentikator salah, coba lagi. Sisa percobaan: ${sisa}.`
-                        : `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`,
+                      `Kode autentikator salah, coba lagi. Sisa percobaan: ${sisa}.`,
                   );
                 }
               }}
@@ -534,26 +531,12 @@ export default function HomePage() {
                       {otpError}
                     </p>
                   )}
-                  {akunAktif.totp ? (
-                    <div className="otp-help-row">
-                      <span className="otp-help-text">
-                        Kode berubah setiap 30 detik di aplikasi
-                        autentikator Anda.
-                      </span>
-                    </div>
-                  ) : (
-                    /* F10: akun belum penyiapan TIDAK menerima kode lewat
-                       jalur apa pun — salinan netral yang jujur, tanpa
-                       klaim "kode dikirim ke email" dan tanpa tombol
-                       kirim ulang simulasi. */
-                    <div className="otp-help-row">
-                      <span className="otp-help-text">
-                        Akun ini belum menyiapkan aplikasi autentikator.
-                        Pada tahap ini gunakan kode contoh 123456, atau
-                        masuk dengan kode pemulihan Anda.
-                      </span>
-                    </div>
-                  )}
+                  <div className="otp-help-row">
+                    <span className="otp-help-text">
+                      Kode berubah setiap 30 detik di aplikasi
+                      autentikator Anda.
+                    </span>
+                  </div>
                 </>
               ) : (
                 <>
@@ -705,18 +688,18 @@ export default function HomePage() {
             kosongkanGagal(window.localStorage, kunciAkunGagal(cocok.email));
             setJumlahGagal(0);
             const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
-            /* 2FA kini PER AKUN (status2FAAkun di lib/totp): langkah
-               kode HANYA muncul bila akun yang sedang masuk ini
-               2FA-nya aktif/perlu-penyiapan untuk akunnya sendiri.
-               - "aktif" (secret terkonfirmasi) → kode TOTP sungguhan.
-               - "perlu-penyiapan" (warisan akun dummy dari saklar
-                 global lama) → kode contoh 123456 agar tak terkunci.
-               - "nonaktif" → langsung masuk sesudah sandi. Akun guru
-                 BARU (dataset) bawaannya nonaktif — dulu ia ikut
-                 dituntut kode karena gerbang ini membaca saklar
-                 global bersama (bug yang dilaporkan user). */
-            const status2FA = status2FAAkun(cocok.email);
-            if (status2FA === "nonaktif") {
+            /* ATURAN FINAL 2FA (perintah user 2026-12-10): langkah
+               kode HANYA untuk akun berstatus 2FA AKTIF SUNGGUHAN —
+               penyiapan autentikator selesai (totpTerdaftar: secret
+               terkonfirmasi milik akun/orang ini sendiri, resolusi
+               per orang lib/totp). Semua keadaan lain — belum pernah
+               mengaktifkan, sudah dinonaktifkan, warisan saklar lama
+               menyala tanpa penyiapan selesai — LEWATI halaman kode:
+               langsung masuk sesudah sandi. Keputusan diambil
+               SINKRON dari penyimpanan di dalam penangan kirim ini,
+               SEBELUM langkah kode dipasang, jadi akun yang dilewati
+               tidak pernah melihat halaman kode walau sekejap. */
+            if (!totpTerdaftar(cocok.email)) {
               mulaiSesiLogin(
                 {
                   email: cocok.email,
@@ -730,11 +713,9 @@ export default function HomePage() {
             }
             setAkunAktif({
               email: cocok.email,
-              kodeOtp: cocok.kodeOtp,
               tujuan,
               peran: cocok.peran,
               nama: cocok.nama,
-              totp: status2FA === "aktif",
             });
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);

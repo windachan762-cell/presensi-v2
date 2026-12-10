@@ -146,6 +146,7 @@ export default function PengaturanPage() {
   const router = useRouter();
   const {
     status,
+    perluPenyiapan,
     modal,
     tutupModal,
     alihkan,
@@ -257,8 +258,8 @@ export default function PengaturanPage() {
               <span className={`s-menu-sub${status === "nonaktif" ? " s-menu-sub-off" : ""}`}>
                 {status === "aktif"
                   ? "Aktif"
-                  : status === "perlu-penyiapan"
-                    ? "Perlu Penyiapan"
+                  : perluPenyiapan
+                    ? "Nonaktif · Penyiapan belum selesai"
                     : "Nonaktif"}
               </span>
             </span>
