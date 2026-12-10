@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
+import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
 import "../admin.css";
 import "../lain.css";
@@ -244,7 +245,9 @@ export default function KelolaJadwalPage() {
       <div className="a-shell">
         <header className="a-header">
           <span className="a-logo">
-            <CapIcon />
+            <LogoSekolah>
+              <CapIcon />
+            </LogoSekolah>
           </span>
           <div>
             <h1>Kelola Jadwal (PDF)</h1>

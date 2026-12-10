@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import LogoSekolah from "../../components/LogoSekolah";
 import { bacaIzin, type PengajuanIzin } from "../../lib/izin";
 import type { SesiPresensi } from "../../lib/sesi";
 import {
@@ -511,7 +512,9 @@ export default function RiwayatPage() {
         <div className="b-header-inner">
           <div className="b-brand">
             <span className="b-brand-box">
-              <CapIcon />
+              <LogoSekolah>
+                <CapIcon />
+              </LogoSekolah>
             </span>
             <span className="b-brand-name">Riwayat Presensi</span>
           </div>

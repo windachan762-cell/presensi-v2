@@ -47,6 +47,10 @@ import {
   tarikSetelanSekali,
 } from "../../../lib/setelan-klien";
 import {
+  bacaLogoSekolahCermin,
+  simpanLogoSekolah,
+} from "../../../lib/logo-sekolah";
+import {
   bacaNamaTtdAdmin as bacaNamaTtdAdminLib,
   bacaTtdAdmin as bacaTtdAdminLib,
   simpanNamaTtdAdmin as simpanNamaTtdAdminLib,
@@ -377,11 +381,7 @@ export function KartuLogo() {
 
   useEffect(() => {
     const terapkanDariCermin = () => {
-      try {
-        setLogo(window.localStorage.getItem(KUNCI_LOGO));
-      } catch {
-        /* abaikan */
-      }
+      setLogo(bacaLogoSekolahCermin());
     };
     terapkanDariCermin();
     // Migrasi Tahap A: logo sekolah adalah setelan server.
@@ -412,9 +412,12 @@ export function KartuLogo() {
 
   function simpanLogo() {
     if (!logoBaru) return;
-    try {
-      window.localStorage.setItem(KUNCI_LOGO, logoBaru);
-    } catch {
+    /* Satu-satunya jalur tulis logo: lib/logo-sekolah menulis
+       cermin logo + menyiarkan perubahan ke semua permukaan +
+       mendorong setelan server. Jalur ini TIDAK menyentuh
+       foto profil akun sama sekali (kunci & tabel berbeda). */
+    simpanLogoSekolah(logoBaru);
+    if (bacaLogoSekolahCermin() !== logoBaru) {
       mintaPopupHasil({
         sukses: false,
         judul: "Logo Gagal Disimpan",
@@ -422,7 +425,6 @@ export function KartuLogo() {
       });
       return;
     }
-    dorongSetelan("logo-sekolah", logoBaru);
     setLogo(logoBaru);
     setLogoBaru(null);
     tandaiTersimpan(setTandaLogo);

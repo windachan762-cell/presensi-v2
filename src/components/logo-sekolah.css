@@ -1,0 +1,50 @@
+/* Gambar logo sekolah di dalam kotak bermerek yang sudah ada.
+   Kotaknya sendiri (ukuran, warna latar, radius) tidak berubah —
+   aturan ini hanya memastikan gambar logo memenuhi kotak dengan
+   rapi (contain, tidak gepeng, tidak meluber). */
+
+/* Kelas bawaan komponen LogoSekolah: penuhi kotak induk. */
+.logo-sekolah-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Kotak logo halaman masuk (gradien hijau besar). */
+.logo-box img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  display: block;
+  border-radius: clamp(10px, 2.6vw, 16px);
+}
+
+/* Kotak merek kepala halaman guru. */
+.b-brand-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: inherit;
+}
+
+/* Kotak logo kepala halaman admin. */
+.a-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: inherit;
+}
+
+/* Ikon judul halaman Presensi/Jadwal memakai kelas j-cap-icon yang
+   sama dengan SVG-nya; versi gambarnya diberi object-fit. */
+img.j-cap-icon {
+  object-fit: contain;
+  border-radius: 8px;
+}

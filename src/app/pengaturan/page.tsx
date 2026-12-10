@@ -10,6 +10,7 @@ import {
   useStatus2FA,
 } from "../../components/PengaturanBersama";
 import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
+import LogoSekolah from "../../components/LogoSekolah";
 import AvatarAkun from "../../components/AvatarAkun";
 import { akhiriSesiLogin, bacaTokenSesi } from "../../lib/sesi-login";
 import { keluarDariServer } from "../../lib/auth-klien";
@@ -198,7 +199,9 @@ export default function PengaturanPage() {
         <div className="b-header-inner">
           <div className="b-brand">
             <span className="b-brand-box">
-              <CapIcon />
+              <LogoSekolah>
+                <CapIcon />
+              </LogoSekolah>
             </span>
             <span className="s-header-title">Pengaturan</span>
           </div>

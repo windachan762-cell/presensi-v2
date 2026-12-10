@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
+import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
@@ -398,7 +399,9 @@ export default function VerifikasiPage() {
     <div className="a-shell">
       <header className="a-header">
         <span className="a-logo">
-          <LogoIcon />
+          <LogoSekolah>
+            <LogoIcon />
+          </LogoSekolah>
         </span>
         <div>
           <h1><NamaSekolah /></h1>

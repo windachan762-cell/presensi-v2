@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
+import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
 import AdminNav from "../../../components/AdminNav";
 import PdfViewer from "../../../components/PdfViewer";
@@ -351,7 +352,9 @@ export default function AdminGajiPage() {
       <div className="a-shell">
         <header className="a-header">
           <span className="a-logo">
-            <CapIcon />
+            <LogoSekolah>
+              <CapIcon />
+            </LogoSekolah>
           </span>
           <div>
             <h1>Kelola Gaji &amp; Honor</h1>

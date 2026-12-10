@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AvatarAkun from "../../components/AvatarAkun";
+import LogoSekolah from "../../components/LogoSekolah";
 import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
 import { identitasGuruBerjalan } from "../../lib/identitas-guru";
 import {
@@ -873,7 +874,9 @@ export default function HonorPage() {
         <div className="b-header-inner">
           <div className="b-brand">
             <span className="b-brand-box">
-              <CapIcon />
+              <LogoSekolah>
+                <CapIcon />
+              </LogoSekolah>
             </span>
             <span className="b-brand-name">Slip Honor &amp; Gaji</span>
           </div>

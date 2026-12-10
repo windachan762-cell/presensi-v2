@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../components/NamaSekolah";
+import LogoSekolah from "../components/LogoSekolah";
 import { useRouter } from "next/navigation";
 import {
   kirimLupaSandiPublik,
@@ -626,7 +627,9 @@ export default function HomePage() {
   return (
     <main className="login-wrap">
       <div className="logo-box">
-        <GraduationCapIcon />
+        <LogoSekolah>
+          <GraduationCapIcon />
+        </LogoSekolah>
       </div>
       <h1 className="login-title">Masuk Akun Guru</h1>
       <p className="login-subtitle"><NamaSekolah /> · SMP &amp; SMA</p>
