@@ -18,6 +18,7 @@
    Berkas ini TANPA impor React agar aman dipakai route server;
    hook React-nya tinggal di komponen SumberPeta. */
 
+import { headerOtorisasi } from "./auth-klien";
 import { urlPetaSematan, urlPetaSematanGoogle } from "./lokasi";
 
 export type ProviderPeta = "google" | "osm";
@@ -101,7 +102,7 @@ interface BalasanSumberPeta {
     bila server tidak terjangkau). */
 export async function ambilSumberPetaPublik(): Promise<ProviderPeta> {
   try {
-    const r = await fetch("/api/db/sumber-peta", { cache: "no-store" });
+    const r = await fetch("/api/db/sumber-peta", { cache: "no-store", headers: { ...headerOtorisasi() } });
     if (r.ok) {
       const data = (await r.json()) as BalasanSumberPeta;
       const provider = uraiProviderPeta(data.provider);
@@ -129,7 +130,7 @@ export async function simpanSumberPetaKeServer(
   try {
     r = await fetch("/api/db/sumber-peta", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ provider }),
     });
   } catch {

@@ -1,3 +1,4 @@
+import { headerOtorisasi } from "./auth-klien";
 /* Sinkronisasi SETELAN aplikasi generik ke server (Migrasi Tahap A) —
    pasangan klien lib/setelan-server.ts lewat gateway yang sama.
 
@@ -73,7 +74,7 @@ async function kirimNilai(nama: string, nilai: unknown): Promise<boolean> {
   try {
     const r = await fetch(`/api/db/setelan/${encodeURIComponent(nama)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ nilai }),
     });
     return r.ok;

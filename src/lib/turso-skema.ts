@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "5";
+export const VERSI_SKEMA = "6";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -278,6 +278,68 @@ export const SKEMA_DDL: string[] = [
     unggahan_id TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (id_jadwal, urutan)
   )`,
+  /* ---- Skema v6 (Migrasi Tahap B — AUTH SERVER) ----
+     Pengguna ternormalisasi: sandi HANYA sebagai hash scrypt
+     (lib/auth-server), secret TOTP tersimpan di server, sesi adalah
+     baris server dengan token ter-hash SHA-256 (token polos hanya
+     hidup di perangkat pemilik sesi). Kode pemulihan tersimpan
+     sebagai hash SHA-256 dari inti kode — kode polos hanya tampil
+     sekali saat dibuat. */
+  `CREATE TABLE IF NOT EXISTS pengguna (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL DEFAULT '',
+    nip TEXT NOT NULL DEFAULT '',
+    nama TEXT NOT NULL DEFAULT '',
+    peran TEXT NOT NULL DEFAULT 'guru',
+    sandi_hash TEXT NOT NULL DEFAULT '',
+    aktif INTEGER NOT NULL DEFAULT 1,
+    guru_id TEXT NOT NULL DEFAULT '',
+    totp_secret TEXT NOT NULL DEFAULT '',
+    totp_calon TEXT NOT NULL DEFAULT '',
+    totp_aktif INTEGER NOT NULL DEFAULT 0,
+    totp_sejak TEXT NOT NULL DEFAULT '',
+    migrasi_pada TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_pengguna_email ON pengguna (email)`,
+  `CREATE TABLE IF NOT EXISTS sesi_server (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL DEFAULT '',
+    pengguna_id TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    perangkat TEXT NOT NULL DEFAULT '{}',
+    ingat INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    kedaluwarsa TEXT NOT NULL DEFAULT '',
+    terakhir TEXT NOT NULL DEFAULT '',
+    dicabut INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sesi_server_pengguna ON sesi_server (pengguna_id, dicabut)`,
+  `CREATE TABLE IF NOT EXISTS tantangan_login (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL DEFAULT '',
+    pengguna_id TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '{}',
+    percobaan INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    kedaluwarsa TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS kode_pemulihan_server (
+    id TEXT PRIMARY KEY,
+    pengguna_id TEXT NOT NULL DEFAULT '',
+    kode_hash TEXT NOT NULL DEFAULT '',
+    terpakai INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_kode_pemulihan_pengguna ON kode_pemulihan_server (pengguna_id, terpakai)`,
+  /* Penghitung gagal sandi per akun untuk CAPTCHA adaptif di server:
+     data = JSON daftar cap waktu (ms) dalam jendela 15 menit. */
+  `CREATE TABLE IF NOT EXISTS login_gagal (
+    kunci TEXT PRIMARY KEY,
+    data TEXT NOT NULL DEFAULT '[]',
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
 ];
 
 /* Kolom tambahan skema v4 (audit 2026-12-09, butir S3): penanda
@@ -300,7 +362,7 @@ export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
 ];
 
 /** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql).
     Dipakai sebagai daftar CADANGAN/pengetahuan aplikasi — enumerasi
@@ -341,4 +403,9 @@ export const TABEL_V2 = [
   "piket_klaim",
   "jadwal_pdf",
   "jadwal_pdf_chunk",
+  "pengguna",
+  "sesi_server",
+  "tantangan_login",
+  "kode_pemulihan_server",
+  "login_gagal",
 ];
