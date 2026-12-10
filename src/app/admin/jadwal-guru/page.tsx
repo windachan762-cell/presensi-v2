@@ -39,6 +39,7 @@ import {
   PENGATURAN_HONOR_BAWAAN,
 } from "../../../lib/pengaturan-honor";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { peranSesiServer } from "../../../lib/akun-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import type { HasilBarisImpor } from "../../../lib/impor-jadwal";
 
@@ -120,16 +121,7 @@ function LockIcon() {
    peran "admin"/"pemilik" = akses penuh, peran "guru" = terblokir. */
 function bacaPeranSesi(): string | null {
   if (typeof window === "undefined") return null;
-  try {
-    const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
-    if (!mentah) return null;
-    const sesi = JSON.parse(mentah) as { peran?: string };
-    return typeof sesi.peran === "string" && sesi.peran.trim()
-      ? sesi.peran
-      : null;
-  } catch {
-    return null;
-  }
+  return peranSesiServer();
 }
 
 /* ---------- Pemilih jam titik 24 jam (pola TimeSelect form presensi) ----------

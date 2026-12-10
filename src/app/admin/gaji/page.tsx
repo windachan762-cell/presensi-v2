@@ -22,6 +22,7 @@ import {
   periodePertama,
 } from "../../../lib/periode";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
+import { tarikTtdSekali } from "../../../lib/ttd";
 import { jpEfektifSesi } from "../../../lib/sesi";
 import {
   bacaGuruEdit,
@@ -173,6 +174,9 @@ export default function AdminGajiPage() {
   } | null>(null);
 
   useEffect(() => {
+    /* Tarik setelan TTD sejak halaman dimuat agar cermin siap
+       sebelum slip dibangun (balapan unduh pertama). */
+    tarikTtdSekali();
     setIdCair(bacaIdCair());
     setLabelMode(bacaLabelModeGajian());
     const periode = periodeBerjalan() ?? periodePertama();
