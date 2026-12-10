@@ -210,8 +210,18 @@ export default function PengajuanSandiAdminPage() {
     }
   }
 
-  function putuskan(item: ItemAntrean, keputusan: KeputusanSandi) {
-    const hasil = putuskanPengajuan(item, keputusan);
+  async function putuskan(item: ItemAntrean, keputusan: KeputusanSandi) {
+    const hasil = await putuskanPengajuan(item, keputusan);
+    if (hasil.gagal) {
+      // Penerapan sandi di server gagal — keputusan tidak dicatat,
+      // item tetap di antrean, sebabnya ditampilkan apa adanya.
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Keputusan Gagal Diterapkan",
+        pesan: hasil.gagal,
+      });
+      return;
+    }
     if (keputusan === "Di-ACC" && hasil.sandiSementara) {
       // Sandi sementara diterbitkan (ACC lupa/reset): sampaikan ke guru
       // lewat notifikasi — perilaku sama seperti halaman keamanan lama.
@@ -378,7 +388,7 @@ export default function PengajuanSandiAdminPage() {
                 <button
                   type="button"
                   className="a-btn a-btn-hijau"
-                  onClick={() => putuskan(item, "Di-ACC")}
+                  onClick={() => void putuskan(item, "Di-ACC")}
                 >
                   <CheckIcon />
                   ACC
@@ -478,7 +488,7 @@ export default function PengajuanSandiAdminPage() {
                 onClick={() => {
                   const item = calonTolak;
                   setCalonTolak(null);
-                  putuskan(item, "Ditolak");
+                  void putuskan(item, "Ditolak");
                 }}
               >
                 Ya, Tolak

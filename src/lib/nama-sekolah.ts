@@ -1,3 +1,4 @@
+import { headerOtorisasi } from "./auth-klien";
 /* Nama sekolah/yayasan sebagai SETELAN aplikasi — bukan lagi teks
    tertanam di kode. Sumber nilai: tabel `pengaturan` Turso lewat
    gateway /api/db/nama-sekolah (GET publik + POST simpan dari admin).
@@ -95,7 +96,7 @@ interface BalasanNama {
     tidak terjangkau). */
 export async function ambilNamaSekolahPublik(): Promise<string> {
   try {
-    const r = await fetch("/api/db/nama-sekolah", { cache: "no-store" });
+    const r = await fetch("/api/db/nama-sekolah", { cache: "no-store", headers: { ...headerOtorisasi() } });
     if (r.ok) {
       const data = (await r.json()) as BalasanNama;
       const nama = uraiNamaSekolah(data.nama);
@@ -120,7 +121,7 @@ export async function simpanNamaSekolahKeServer(nama: string): Promise<string> {
   try {
     r = await fetch("/api/db/nama-sekolah", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ nama: nama.trim() }),
     });
   } catch {

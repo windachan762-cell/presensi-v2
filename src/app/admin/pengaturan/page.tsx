@@ -1,4 +1,5 @@
 "use client";
+import { headerOtorisasi } from "../../../lib/auth-klien";
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -11,7 +12,8 @@ import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { AKUN_ADMIN } from "../../../lib/dummy";
 import { bangunAntrean } from "../../../lib/keamanan";
-import { akhiriSesiLogin } from "../../../lib/sesi-login";
+import { akhiriSesiLogin, bacaTokenSesi } from "../../../lib/sesi-login";
+import { keluarDariServer } from "../../../lib/auth-klien";
 import { KUNCI_FIREBASE_SA, KUNCI_LOGO, KUNCI_MODE } from "./bagian";
 import { tarikSetelanSekali } from "../../../lib/setelan-klien";
 
@@ -303,7 +305,7 @@ export default function PengaturanAdminPage() {
       // Status Firebase kini dari server (teredaksi).
       void (async () => {
         try {
-          const r = await fetch("/api/db/firebase", { cache: "no-store" });
+          const r = await fetch("/api/db/firebase", { cache: "no-store", headers: { ...headerOtorisasi() } });
           if (!r.ok) return;
           const data = (await r.json()) as {
             ok?: boolean;
@@ -344,7 +346,10 @@ export default function PengaturanAdminPage() {
   useEffect(() => {
     if (!sedangKeluar) return;
     const t = window.setTimeout(() => {
-      // Akhiri sesi resmi: catat riwayat keluar + bersihkan sesi.
+      // Akhiri sesi resmi: cabut sesi di server (Tahap B) +
+      // bersihkan sesi lokal.
+      const tokenKeluar = bacaTokenSesi();
+      if (tokenKeluar) void keluarDariServer(tokenKeluar);
       akhiriSesiLogin("keluar");
       router.push("/");
     }, 900);

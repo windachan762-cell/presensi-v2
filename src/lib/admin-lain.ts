@@ -349,13 +349,10 @@ export function bacaPengajuanSandi(): PengajuanSandi | null {
 export function putuskanPengajuanSandi(keputusan: "Di-ACC" | "Ditolak") {
   const data = bacaPengajuanSandi();
   if (!data) return;
-  if (keputusan === "Di-ACC" && data.sandiBaru) {
-    const email = data.email?.trim() ? data.email.trim() : AKUN_DUMMY.email;
-    const akun = cariAkun(email);
-    simpanKredensialUbah(akun?.emailAsli ?? email, {
-      sandiBaru: data.sandiBaru,
-    });
-  }
+  /* TAHAP B: fungsi ini kini HANYA mencatat keputusan pada record.
+     Penerapan sandi usulan ke akun pengaju dilakukan pemanggil
+     (keamanan.putuskanPengajuan) lewat endpoint atur sandi SERVER
+     sesudah keputusan diambil — tidak ada lagi override lokal. */
   const { sandiBaru: _dibuang, ...sisa } = data;
   simpanJson(KUNCI_PENGAJUAN_SANDI, { ...sisa, status: keputusan });
   dorongPengajuanSandi();

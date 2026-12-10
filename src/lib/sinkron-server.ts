@@ -22,6 +22,7 @@
    lokal di bawah mencegah hasil tarikan basi menimpa tulisan lokal
    yang lebih baru yang terjadi selama tarikan berjalan. */
 
+import { headerOtorisasi } from "./auth-klien";
 import { saringBenihDomain } from "./benih-domain";
 
 export type DomainData =
@@ -180,7 +181,7 @@ async function kirimIsi(domain: DomainData, items: unknown[]): Promise<boolean> 
   try {
     const r = await fetch(`/api/db/data/${domain}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify(items),
     });
     return r.ok;
@@ -266,6 +267,39 @@ export function lupakanSinkronDomain(domain: DomainData): void {
   }
 }
 
+/* ---------- Generasi data (Tahap B) ----------
+   Server menaikkan penghitung "generasi data" setiap pulihkan /
+   reset. Klien membandingkannya saat muat/fokus: bila berubah,
+   SEMUA penanda "sudah tarik" dibatalkan agar cermin lokal dibaca
+   ulang dari server — menutup sisa Tahap A (keadaan sinkron basi
+   sesudah pulih dari perangkat lain). */
+
+export const KUNCI_GENERASI_DATA = "presensi-v2:generasi-data";
+
+export async function periksaGenerasiData(): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    const r = await fetch("/api/db/generasi", {
+      cache: "no-store",
+      headers: { ...headerOtorisasi() },
+    });
+    if (!r.ok) return;
+    const data = (await r.json()) as { generasi?: unknown };
+    if (typeof data.generasi !== "number") return;
+    const tersimpan = window.localStorage.getItem(KUNCI_GENERASI_DATA);
+    if (tersimpan === null) {
+      window.localStorage.setItem(KUNCI_GENERASI_DATA, String(data.generasi));
+      return;
+    }
+    if (Number(tersimpan) !== data.generasi) {
+      for (const domain of SEMUA_DOMAIN) lupakanSinkronDomain(domain);
+      window.localStorage.setItem(KUNCI_GENERASI_DATA, String(data.generasi));
+    }
+  } catch {
+    /* jaringan gagal — coba lagi pada pemeriksaan berikutnya */
+  }
+}
+
 function tandaiMigrasi(domain: DomainData) {
   try {
     window.localStorage.setItem(kunciMigrasi(domain), "1");
@@ -317,7 +351,7 @@ export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void
   void (async () => {
     let sukses = false;
     try {
-      const r = await fetch(`/api/db/data/${domain}`, { cache: "no-store" });
+      const r = await fetch(`/api/db/data/${domain}`, { cache: "no-store", headers: { ...headerOtorisasi() } });
       if (!r.ok) return;
       const data = (await r.json()) as unknown;
       if (!Array.isArray(data)) return;

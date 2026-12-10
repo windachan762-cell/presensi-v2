@@ -1,4 +1,12 @@
 "use client";
+import {
+  headerOtorisasi,
+  verifikasiSandiServer,
+} from "../../../lib/auth-klien";
+import {
+  bersihkanSesiLogin,
+  simpanCatatanLogin,
+} from "../../../lib/sesi-login";
 
 /* Modul bersama subhalaman Pengaturan Admin.
    Setiap kartu di sini adalah pindahan persis dari halaman Pengaturan
@@ -11,7 +19,6 @@ import TtdPad from "../../../components/TtdPad";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif as kirimNotifInbox } from "../../../lib/notifikasi";
-import { AKUN_ADMIN, akunEfektif, cariAkun } from "../../../lib/dummy";
 import {
   CATATAN_SUMBER_BATAS,
   PAKET_TURSO,
@@ -193,37 +200,10 @@ function kumpulkanUntukBackup(): Record<string, string> {
 }
 
 /**
- * Sandi EFEKTIF akun sesi yang sedang masuk — memakai akunEfektif()
- * (override ganti email/sandi diterapkan), BUKAN sandi dasar dummy,
- * agar konfirmasi Backup/Pulihkan/Reset tetap cocok setelah admin
- * mengganti sandinya sendiri.
+ * Konfirmasi sandi untuk Pulihkan/Reset kini diverifikasi SERVER
+ * (Tahap B): hash akun sesi yang menilai lewat endpoint
+ * auth/verifikasi-sandi — tidak ada lagi perbandingan sandi lokal.
  */
-
-/**
- * Sandi EFEKTIF akun sesi yang sedang masuk — memakai akunEfektif()
- * (override ganti email/sandi diterapkan), BUKAN sandi dasar dummy,
- * agar konfirmasi Backup/Pulihkan/Reset tetap cocok setelah admin
- * mengganti sandinya sendiri.
- */
-function sandiSesi(): string {
-  const mentah = bacaMentah(KUNCI_AKUN_AKTIF);
-  if (mentah) {
-    try {
-      const sesi = JSON.parse(mentah) as { email?: string; peran?: string };
-      if (sesi.email) {
-        const cocok = cariAkun(sesi.email);
-        if (cocok) return cocok.kataSandi;
-      }
-      if (sesi.peran) {
-        const viaPeran = akunEfektif().find((a) => a.peran === sesi.peran);
-        if (viaPeran) return viaPeran.kataSandi;
-      }
-    } catch {
-      /* abaikan */
-    }
-  }
-  return akunEfektif().find((a) => a.peran === "pemilik")?.kataSandi ?? AKUN_ADMIN.kataSandi;
-}
 
 function buatKunciCron(): string {
   const huruf = "abcdef0123456789";
@@ -315,7 +295,7 @@ export function KartuBackup() {
     const berkas: Record<string, unknown> = { ...data };
     let infoDbBagian: string;
     try {
-      const r = await fetch("/api/db/backup", { cache: "no-store" });
+      const r = await fetch("/api/db/backup", { cache: "no-store", headers: { ...headerOtorisasi() } });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const dump = (await r.json()) as {
         versiSkema?: string;
@@ -417,8 +397,9 @@ export function KartuBackup() {
      satu bagian gagal sementara yang lain berhasil. */
   async function terapkanPulih() {
     if (!pulihData) return;
-    if (sandiPulih !== sandiSesi()) {
-      setErrorPulih("Kata sandi admin tidak cocok.");
+    const verifPulih = await verifikasiSandiServer(sandiPulih);
+    if (!verifPulih.ok) {
+      setErrorPulih(verifPulih.pesan ?? "Kata sandi admin tidak cocok.");
       return;
     }
     setErrorPulih("");
@@ -457,7 +438,7 @@ export function KartuBackup() {
       try {
         const r = await fetch("/api/db/pulihkan", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...headerOtorisasi() },
           body: JSON.stringify({
             aplikasi: "presensi-v2",
             jenis: "backup-db",
@@ -516,6 +497,20 @@ export function KartuBackup() {
         pesan: teksPulihGagal,
       });
     }
+
+    if (pulihDb && dbOk) {
+      /* Pulihkan database mencabut SEMUA sesi di server (Tahap B) —
+         termasuk sesi admin yang sedang memulihkan ini. Akhiri sesi
+         lokal dengan jujur dan arahkan ke halaman masuk sesudah
+         popup hasil sempat terbaca. */
+      window.setTimeout(() => {
+        bersihkanSesiLogin();
+        simpanCatatanLogin(
+          "Backup dipulihkan. Semua sesi dicabut demi keamanan — silakan masuk kembali.",
+        );
+        window.location.assign("/");
+      }, 1800);
+    }
   }
 
   function bukaReset(jenis: JenisReset) {
@@ -542,8 +537,9 @@ export function KartuBackup() {
       setErrorReset(`Frasa konfirmasi belum sesuai. Ketik persis: ${frasaBenar}.`);
       return;
     }
-    if (sandiReset !== sandiSesi()) {
-      setErrorReset("Kata sandi admin tidak cocok.");
+    const verifReset = await verifikasiSandiServer(sandiReset);
+    if (!verifReset.ok) {
+      setErrorReset(verifReset.pesan ?? "Kata sandi admin tidak cocok.");
       return;
     }
     if (!setujuReset) {
@@ -555,7 +551,7 @@ export function KartuBackup() {
     try {
       const r = await fetch("/api/db/reset", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headerOtorisasi() },
         body: JSON.stringify({ cakupan: jenisReset }),
       });
       const hasil = (await r.json().catch(() => null)) as
@@ -1164,7 +1160,7 @@ export function KartuDatabase() {
     setMemuat(true);
     setGagalMuat(false);
     try {
-      const r = await fetch("/api/db/status", { cache: "no-store" });
+      const r = await fetch("/api/db/status", { cache: "no-store", headers: { ...headerOtorisasi() } });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = (await r.json()) as StatusTurso;
       setStatus(data);

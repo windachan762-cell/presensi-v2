@@ -101,6 +101,34 @@ import {
   bacaPenandaDikosongkanServer,
   simpanPenandaDikosongkanServer,
 } from "../../../../lib/data-dikosongkan-server";
+import {
+  aturSandiPengguna,
+  bacaGenerasiData,
+  batalkanPenyiapanTotp,
+  bersihkanAuthUntukResetTotal,
+  buatAtauPerbaruiPengguna,
+  buatUlangKodePemulihan,
+  cabutTokenSesi,
+  emailPasangan,
+  konfirmasiPenyiapanTotp,
+  migrasikanKredensial,
+  mulaiPenyiapanTotp,
+  naikkanGenerasiData,
+  nonaktifkanTotpServer,
+  pakaiKodePemulihanServer,
+  pasangKodePemulihanDariDaftar,
+  penggunaDariEmail,
+  prosesLoginSandi,
+  prosesVerifikasiKode,
+  sesudahPulihkanDb,
+  sisaKodePemulihanServer,
+  validasiTokenSesi,
+  verifikasiSandiAksiKeamanan,
+  verifikasiSandiPengguna,
+  verifikasiTotpServer,
+  type Pengguna,
+  type SesiServer,
+} from "../../../../lib/auth-server";
 
 /* GATEWAY TUNGGAL akses database Turso — SEMUA endpoint DB aplikasi
    dieksekusi oleh berkas route ini (satu fungsi serverless):
@@ -175,6 +203,123 @@ import {
    tidak pernah muncul di respons. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/* ---------- Sesi server (Migrasi Tahap B) ----------
+   Semua jalur gateway (kecuali daftar publik di PENJAGA di bawah)
+   mensyaratkan sesi server yang sah. Token dibaca dari header
+   "Authorization: Bearer <token>" (permintaan fetch klien) ATAU
+   cookie httpOnly "presensi-v2-sesi" ber-Path /api/db (ditanam
+   saat login; cookie inilah yang mengizinkan <img> foto bukti/profil
+   yang tidak bisa membawa header). Tulis administratif mensyaratkan
+   peran admin/pemilik. */
+
+const NAMA_COOKIE_SESI = "presensi-v2-sesi";
+
+interface KonteksSesi {
+  sesi: SesiServer;
+  pengguna: Pengguna;
+}
+
+function tokenDariPermintaan(req: Request): string {
+  const auth = req.headers.get("authorization") ?? "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  const cookie = req.headers.get("cookie") ?? "";
+  for (const bagian of cookie.split(";")) {
+    const [k, ...sisa] = bagian.split("=");
+    if (k?.trim() === NAMA_COOKIE_SESI) {
+      return decodeURIComponent(sisa.join("=").trim());
+    }
+  }
+  return "";
+}
+
+function cookieSesi(token: string, ingat: boolean): string {
+  const dasar = `${NAMA_COOKIE_SESI}=${encodeURIComponent(token)}; Path=/api/db; HttpOnly; SameSite=Lax; Secure`;
+  return ingat ? `${dasar}; Max-Age=${60 * 24 * 60 * 60}` : dasar;
+}
+
+function cookieSesiHapus(): string {
+  return `${NAMA_COOKIE_SESI}=; Path=/api/db; HttpOnly; SameSite=Lax; Secure; Max-Age=0`;
+}
+
+function tidakBerwenang(pesan = "Sesi tidak sah atau sudah berakhir. Silakan masuk kembali.") {
+  return NextResponse.json({ ok: false, pesan }, { status: 401 });
+}
+
+function peranDitolak() {
+  return NextResponse.json(
+    { ok: false, pesan: "Anda tidak memiliki izin untuk tindakan ini." },
+    { status: 403 }
+  );
+}
+
+type HasilGerbang =
+  | { konteks: KonteksSesi }
+  | { respons: NextResponse };
+
+/** Gerbang sesi: kembalikan konteks sesi atau respons galat siap
+    kirim. `peran` = daftar peran yang diizinkan (kosong = peran apa
+    pun). Database belum terkonfigurasi → 503 seperti jalur lain. */
+async function gerbangSesi(
+  req: Request,
+  peran: string[] = [],
+): Promise<HasilGerbang> {
+  if (!tursoTerkonfigurasi()) return { respons: belumTerhubung() };
+  const token = tokenDariPermintaan(req);
+  if (!token) return { respons: tidakBerwenang() };
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await validasiTokenSesi(db, token);
+    if (!hasil) return { respons: tidakBerwenang() };
+    if (peran.length > 0 && !peran.includes(hasil.pengguna.peran)) {
+      return { respons: peranDitolak() };
+    }
+    return { konteks: hasil };
+  } catch (e) {
+    return {
+      respons: NextResponse.json(
+        { ok: false, pesan: e instanceof Error ? e.message : "Pemeriksaan sesi gagal." },
+        { status: 500 },
+      ),
+    };
+  }
+}
+
+const PERAN_ADMIN = ["admin", "pemilik"];
+const PERAN_PEMILIK = ["pemilik"];
+
+/** Setelan yang boleh ditulis sesi peran apa pun (milik pengguna
+    sendiri); setelan lain adalah administratif (admin/pemilik). */
+const SETELAN_SESI_BEBAS = new Set(["ttd-guru"]);
+
+/** IP pemanggil dari header (semantik yang sama dengan /api/db/ip). */
+function ipDariPermintaan(req: Request): string | null {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const pertama = xff.split(",")[0]?.trim();
+    if (pertama) return pertama;
+  }
+  return req.headers.get("x-real-ip")?.trim() || null;
+}
+
+async function bacaJsonIsi(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const data = (await req.json()) as unknown;
+    return data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function teksIsi(isi: Record<string, unknown>, kunci: string): string {
+  const v = isi[kunci];
+  return typeof v === "string" ? v : "";
+}
 
 /* ---------- status ---------- */
 
@@ -471,7 +616,15 @@ async function tanganiPulihkanPost(req: Request) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     const ringkasan = await pulihkanBackupDb(db, hasil.berkas);
-    return NextResponse.json({ ok: true, ringkasan });
+    /* Tahap B: backup TIDAK memuat sesi — pemulihan mencabut SEMUA
+       sesi server (semua pengguna masuk lagi) dan menaikkan
+       generasi data agar klien membatalkan penanda sudah-tarik. */
+    await sesudahPulihkanDb(db);
+    return NextResponse.json({
+      ok: true,
+      ringkasan,
+      generasi: await bacaGenerasiData(db),
+    });
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Pemulihan database gagal." },
@@ -482,7 +635,7 @@ async function tanganiPulihkanPost(req: Request) {
 
 /* ---------- reset data (panel admin — audit K1) ---------- */
 
-async function tanganiResetPost(req: Request) {
+async function tanganiResetPost(req: Request, konteks?: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { cakupan?: unknown };
   try {
@@ -516,12 +669,26 @@ async function tanganiResetPost(req: Request) {
     if (isi.cakupan === "total") {
       penandaDikosongkan = new Date().toISOString();
       await simpanPenandaDikosongkanServer(db, penandaDikosongkan);
+      /* Tahap B: Reset Total mempertahankan HANYA pengguna pemilik
+         yang bertindak + sesinya; pengguna & sesi lain terhapus
+         (fungsi ini juga menaikkan generasi data). */
+      if (konteks) {
+        await bersihkanAuthUntukResetTotal(
+          db,
+          konteks.pengguna.id,
+          konteks.sesi.id,
+        );
+      }
+    } else {
+      // Pulihkan/reset menaikkan generasi data (aturan Tahap B).
+      await naikkanGenerasiData(db);
     }
     return NextResponse.json({
       ok: true,
       cakupan: isi.cakupan,
       terhapus,
       penandaDikosongkan,
+      generasi: await bacaGenerasiData(db),
     });
   } catch (e) {
     return NextResponse.json(
@@ -1490,6 +1657,801 @@ async function tanganiJadwalPdfDelete(req: Request) {
   }
 }
 
+/* ---------- auth server (Migrasi Tahap B) ---------- */
+
+function infoPerangkatDari(isi: Record<string, unknown>) {
+  const info = (isi.info ?? {}) as Record<string, unknown>;
+  return {
+    ua: typeof info.ua === "string" ? info.ua : "",
+    modelPetunjuk:
+      typeof info.modelPetunjuk === "string" ? info.modelPetunjuk : null,
+    versiPlatformPetunjuk:
+      typeof info.versiPlatformPetunjuk === "string"
+        ? info.versiPlatformPetunjuk
+        : null,
+    infoApk:
+      info.infoApk && typeof info.infoApk === "object"
+        ? (info.infoApk as Record<string, unknown>)
+        : null,
+    sumberPerangkat:
+      typeof info.sumberPerangkat === "string" ? info.sumberPerangkat : "",
+    lokasi:
+      info.lokasi && typeof info.lokasi === "object"
+        ? (info.lokasi as Record<string, unknown>)
+        : null,
+  };
+}
+
+function responsSesiBerhasil(hasil: {
+  akun?: unknown;
+  token?: string;
+  idSesi?: string;
+  kedaluwarsa?: string;
+  sisaKodePemulihan?: number | null;
+}, ingat: boolean) {
+  const respons = NextResponse.json(
+    {
+      ok: true,
+      akun: hasil.akun,
+      token: hasil.token,
+      idSesi: hasil.idSesi,
+      kedaluwarsa: hasil.kedaluwarsa,
+      ...(hasil.sisaKodePemulihan !== undefined
+        ? { sisaKodePemulihan: hasil.sisaKodePemulihan }
+        : {}),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+  if (hasil.token) {
+    respons.headers.append("Set-Cookie", cookieSesi(hasil.token, ingat));
+  }
+  return respons;
+}
+
+async function tanganiAuthLogin(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const identitas = teksIsi(isi, "identitas");
+  const sandi = teksIsi(isi, "sandi");
+  if (!identitas || !sandi) {
+    return NextResponse.json(
+      { ok: false, pesan: "NIP/Email dan kata sandi wajib diisi." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await prosesLoginSandi(db, {
+      identitas,
+      sandi,
+      ingatSaya: isi.ingatSaya === true,
+      tokenCaptcha:
+        typeof isi.tokenCaptcha === "string" ? isi.tokenCaptcha : undefined,
+      ip: ipDariPermintaan(req),
+      info: infoPerangkatDari(isi),
+    });
+    if (!hasil.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          pesan: hasil.pesan,
+          jumlahGagal: hasil.jumlahGagal ?? 0,
+          perluCaptcha: hasil.perluCaptcha === true,
+        },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (hasil.perluKode) {
+      return NextResponse.json(
+        {
+          ok: true,
+          perluKode: true,
+          tokenPending: hasil.tokenPending,
+          sisaKodePemulihan: hasil.sisaKodePemulihan ?? null,
+          akun: hasil.akun,
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    return responsSesiBerhasil(hasil, isi.ingatSaya === true);
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Login server gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthVerifikasi(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await prosesVerifikasiKode(db, {
+      tokenPending: teksIsi(isi, "tokenPending"),
+      kode: teksIsi(isi, "kode") || undefined,
+      kodePemulihan: teksIsi(isi, "kodePemulihan") || undefined,
+      ip: ipDariPermintaan(req),
+    });
+    if (!hasil.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          pesan: hasil.pesan,
+          sisaPercobaan: hasil.sisaPercobaan ?? 0,
+        },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    return responsSesiBerhasil(hasil, isi.ingatSaya === true);
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Verifikasi server gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthValidasi(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const { pengguna, sesi } = gerbang.konteks;
+  return NextResponse.json(
+    {
+      ok: true,
+      akun: {
+        email: pengguna.email,
+        nama: pengguna.nama,
+        peran: pengguna.peran,
+        nip: pengguna.nip,
+      },
+      idSesi: sesi.id,
+      kedaluwarsa: sesi.kedaluwarsa,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+async function tanganiAuthKeluar(req: Request) {
+  const token = tokenDariPermintaan(req);
+  if (tursoTerkonfigurasi() && token) {
+    try {
+      const db = buatKlienTurso();
+      await pastikanSkema(db);
+      await cabutTokenSesi(db, token);
+    } catch {
+      /* keluar tetap dibersihkan di klien walau server gagal */
+    }
+  }
+  const respons = NextResponse.json({ ok: true });
+  respons.headers.append("Set-Cookie", cookieSesiHapus());
+  return respons;
+}
+
+async function tanganiAuthSaya(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const { pengguna } = gerbang.konteks;
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    // Keadaan TOTP pasangan adalah keadaan bersama: baca baris
+    // segar pengguna ini (sudah dicerminkan antar-wajah di server).
+    const segar = (await penggunaDariEmail(db, pengguna.email)) ?? pengguna;
+    return NextResponse.json(
+      {
+        ok: true,
+        akun: {
+          email: segar.email,
+          nama: segar.nama,
+          peran: segar.peran,
+          nip: segar.nip,
+        },
+        totp: { aktif: segar.totpAktif, sejak: segar.totpSejak || null },
+        sisaKodePemulihan: await sisaKodePemulihanServer(db, segar.id),
+        migrasi: {
+          selesai: Boolean(segar.migrasiPada),
+          pada: segar.migrasiPada || null,
+        },
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca akun." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthVerifikasiSandi(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const cocok = await verifikasiSandiAksiKeamanan(
+      db,
+      gerbang.konteks.pengguna,
+      teksIsi(isi, "sandi"),
+    );
+    return cocok
+      ? NextResponse.json({ ok: true })
+      : NextResponse.json(
+          { ok: false, pesan: "Kata sandi salah." },
+          { status: 401 },
+        );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Verifikasi sandi gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthSandi(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const sandiLama = teksIsi(isi, "sandiLama");
+  const sandiBaru = teksIsi(isi, "sandiBaru");
+  if (sandiBaru.length < 8) {
+    return NextResponse.json(
+      { ok: false, pesan: "Kata sandi baru minimal 8 karakter." },
+      { status: 400 },
+    );
+  }
+  if (sandiBaru === sandiLama) {
+    return NextResponse.json(
+      { ok: false, pesan: "Kata sandi baru harus berbeda dari kata sandi lama." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const { pengguna, sesi } = gerbang.konteks;
+    if (!(await verifikasiSandiPengguna(db, pengguna, sandiLama))) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kata sandi lama salah." },
+        { status: 401 },
+      );
+    }
+    // Sesi perangkat ini dipertahankan; sesi lain pengguna tercabut.
+    await aturSandiPengguna(db, pengguna, sandiBaru, sesi.id);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengubah kata sandi." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthAturSandi(req: Request) {
+  const gerbang = await gerbangSesi(req, PERAN_ADMIN);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const email = teksIsi(isi, "email").trim().toLowerCase();
+  const sandiBaru = teksIsi(isi, "sandiBaru");
+  if (!email || sandiBaru.length < 6) {
+    return NextResponse.json(
+      { ok: false, pesan: "Email wajib diisi dan kata sandi baru minimal 6 karakter." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const sasaran = await penggunaDariEmail(db, email);
+    if (!sasaran) {
+      return NextResponse.json(
+        { ok: false, pesan: "Akun tidak ditemukan di server." },
+        { status: 404 },
+      );
+    }
+    // Aturan pemilik (diam-diam, semantik lama): hanya pemilik yang
+    // boleh mengubah akun pemilik; admin lain tidak mengubahnya.
+    if (
+      sasaran.peran === "pemilik" &&
+      gerbang.konteks.pengguna.peran !== "pemilik"
+    ) {
+      return peranDitolak();
+    }
+    await aturSandiPengguna(db, sasaran, sandiBaru);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengatur kata sandi." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthAturEmail(req: Request) {
+  const gerbang = await gerbangSesi(req, PERAN_PEMILIK);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const emailBaru = teksIsi(isi, "emailBaru").trim().toLowerCase();
+  if (!emailBaru || !emailBaru.includes("@")) {
+    return NextResponse.json(
+      { ok: false, pesan: "Email baru tidak sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const { pengguna } = gerbang.konteks;
+    if (!(await verifikasiSandiPengguna(db, pengguna, teksIsi(isi, "sandi")))) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kata sandi salah." },
+        { status: 401 },
+      );
+    }
+    const tabrakan = await penggunaDariEmail(db, emailBaru);
+    if (tabrakan && tabrakan.id !== pengguna.id) {
+      return NextResponse.json(
+        { ok: false, pesan: "Email itu sudah dipakai akun lain." },
+        { status: 409 },
+      );
+    }
+    await db.execute({
+      sql: "UPDATE pengguna SET email = ?, diubah_pada = datetime('now') WHERE id = ?",
+      args: [emailBaru, pengguna.id],
+    });
+    await db.execute({
+      sql: "UPDATE sesi_server SET email = ? WHERE pengguna_id = ?",
+      args: [emailBaru, pengguna.id],
+    });
+    return NextResponse.json({ ok: true, email: emailBaru });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengubah email." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthPengguna(req: Request) {
+  const gerbang = await gerbangSesi(req, PERAN_PEMILIK);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const email = teksIsi(isi, "email").trim().toLowerCase();
+  const peran = teksIsi(isi, "peran");
+  if (!email || !email.includes("@") || (peran !== "admin" && peran !== "pemilik" && peran !== "guru")) {
+    return NextResponse.json(
+      { ok: false, pesan: "Email/peran tidak sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const pengguna = await buatAtauPerbaruiPengguna(db, {
+      email,
+      nama: teksIsi(isi, "nama"),
+      peran,
+      sandi: teksIsi(isi, "sandi") || undefined,
+    });
+    return NextResponse.json({
+      ok: true,
+      akun: { email: pengguna.email, nama: pengguna.nama, peran: pengguna.peran },
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan pengguna." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthPenggunaCabut(req: Request) {
+  const gerbang = await gerbangSesi(req, PERAN_PEMILIK);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const email = teksIsi(isi, "email").trim().toLowerCase();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const sasaran = await penggunaDariEmail(db, email);
+    if (!sasaran) return NextResponse.json({ ok: true });
+    if (sasaran.id === gerbang.konteks.pengguna.id) {
+      return NextResponse.json(
+        { ok: false, pesan: "Anda tidak dapat mencabut akses Anda sendiri." },
+        { status: 400 },
+      );
+    }
+    // Cabut hak admin: pengguna yang juga guru dataset kembali
+    // menjadi guru; pengguna khusus admin dinonaktifkan.
+    if (sasaran.guruId) {
+      await db.execute({
+        sql: "UPDATE pengguna SET peran = 'guru', diubah_pada = datetime('now') WHERE id = ?",
+        args: [sasaran.id],
+      });
+    } else {
+      await db.execute({
+        sql: "UPDATE pengguna SET aktif = 0, diubah_pada = datetime('now') WHERE id = ?",
+        args: [sasaran.id],
+      });
+      await db.execute({
+        sql: "UPDATE sesi_server SET dicabut = 1 WHERE pengguna_id = ?",
+        args: [sasaran.id],
+      });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mencabut pengguna." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthMigrasi(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const totpMentah = isi.totp as Record<string, unknown> | null | undefined;
+  const kodeMentah = Array.isArray(isi.kodePemulihan)
+    ? (isi.kodePemulihan as Record<string, unknown>[]).map((k) => ({
+        kode: typeof k.kode === "string" ? k.kode : "",
+        terpakai: k.terpakai === true,
+      }))
+    : undefined;
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await migrasikanKredensial(db, {
+      email: teksIsi(isi, "email"),
+      sandiBukti: teksIsi(isi, "sandiBukti"),
+      sandiBaru: teksIsi(isi, "sandiBaru") || undefined,
+      emailBaru: teksIsi(isi, "emailBaru") || undefined,
+      totp:
+        totpMentah && typeof totpMentah === "object"
+          ? {
+              secret: typeof totpMentah.secret === "string" ? totpMentah.secret : "",
+              aktif: totpMentah.aktif === true,
+              sejak: typeof totpMentah.sejak === "string" ? totpMentah.sejak : "",
+            }
+          : null,
+      kodePemulihan: kodeMentah,
+    });
+    if (!hasil.ok) {
+      return NextResponse.json(
+        { ok: false, pesan: hasil.pesan },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    return NextResponse.json({ ok: true, diterapkan: hasil.diterapkan });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Migrasi kredensial gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthResetOperator(req: Request) {
+  // Jalur pemulihan darurat operator — digerbang CRON_SECRET,
+  // tidak ditampilkan di UI mana pun.
+  const rahasia = process.env.CRON_SECRET;
+  if (!rahasia) {
+    return NextResponse.json(
+      { ok: false, pesan: "CRON_SECRET belum terpasang di server." },
+      { status: 503 },
+    );
+  }
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${rahasia}`) {
+    return tidakBerwenang("Tidak berwenang.");
+  }
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  const email = teksIsi(isi, "email").trim().toLowerCase();
+  const sandiBaru = teksIsi(isi, "sandiBaru");
+  if (!email || sandiBaru.length < 6) {
+    return NextResponse.json(
+      { ok: false, pesan: "Email wajib diisi dan kata sandi baru minimal 6 karakter." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const sasaran = await penggunaDariEmail(db, email);
+    if (!sasaran) {
+      return NextResponse.json(
+        { ok: false, pesan: "Akun tidak ditemukan di server." },
+        { status: 404 },
+      );
+    }
+    await aturSandiPengguna(db, sasaran, sandiBaru);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Reset sandi operator gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+/* ---------- TOTP & kode pemulihan (sesi wajib) ---------- */
+
+async function tanganiAuthTotpMulai(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const { pengguna } = gerbang.konteks;
+    if (!(await verifikasiSandiAksiKeamanan(db, pengguna, teksIsi(isi, "sandi")))) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kata sandi salah." },
+        { status: 401 },
+      );
+    }
+    // Atur ulang autentikator yang SUDAH aktif wajib membuktikan
+    // kode berjalan dulu (semantik lama); secret lama tetap berlaku
+    // sampai penyiapan baru dikonfirmasi.
+    if (pengguna.totpAktif && pengguna.totpSecret) {
+      const kodeLama = teksIsi(isi, "kodeLama");
+      if (!kodeLama || !verifikasiTotpServer(pengguna.totpSecret, kodeLama)) {
+        return NextResponse.json(
+          { ok: false, pesan: "Kode autentikator saat ini salah." },
+          { status: 401 },
+        );
+      }
+    }
+    const hasil = await mulaiPenyiapanTotp(db, pengguna);
+    return NextResponse.json(
+      { ok: true, secret: hasil.secret, uri: hasil.uri },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal memulai penyiapan 2FA." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthTotpKonfirmasi(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await konfirmasiPenyiapanTotp(
+      db,
+      gerbang.konteks.pengguna,
+      teksIsi(isi, "kode"),
+    );
+    if (!hasil.ok) {
+      return NextResponse.json(
+        { ok: false, pesan: hasil.pesan },
+        { status: 401 },
+      );
+    }
+    return NextResponse.json(
+      { ok: true, kodePemulihan: hasil.kodePemulihan ?? [] },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Konfirmasi 2FA gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthTotpBatal(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await batalkanPenyiapanTotp(db, gerbang.konteks.pengguna);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membatalkan penyiapan 2FA." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthTotpNonaktif(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const { pengguna } = gerbang.konteks;
+    if (!(await verifikasiSandiAksiKeamanan(db, pengguna, teksIsi(isi, "sandi")))) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kata sandi salah." },
+        { status: 401 },
+      );
+    }
+    // Bukti faktor kedua: kode autentikator berjalan ATAU satu kode
+    // pemulihan (yang kemudian ikut terhapus bersama penonaktifan).
+    const kode = teksIsi(isi, "kode");
+    let lolos =
+      !!kode &&
+      pengguna.totpAktif &&
+      !!pengguna.totpSecret &&
+      verifikasiTotpServer(pengguna.totpSecret, kode);
+    if (!lolos && kode) {
+      lolos = await pakaiKodePemulihanServer(db, pengguna.id, kode);
+    }
+    if (!lolos) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kode autentikator salah." },
+        { status: 401 },
+      );
+    }
+    await nonaktifkanTotpServer(db, pengguna);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menonaktifkan 2FA." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiAuthKodePemulihanBuat(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const { pengguna } = gerbang.konteks;
+    if (!(await verifikasiSandiAksiKeamanan(db, pengguna, teksIsi(isi, "sandi")))) {
+      return NextResponse.json(
+        { ok: false, pesan: "Kata sandi salah." },
+        { status: 401 },
+      );
+    }
+    const daftar = await buatUlangKodePemulihan(db, pengguna.id);
+    // Cerminkan ke wajah pasangan (keadaan bersama satu orang).
+    const pasanganEmail = emailPasangan(pengguna.email);
+    if (pasanganEmail) {
+      const p = await penggunaDariEmail(db, pasanganEmail);
+      if (p) {
+        await db.execute({
+          sql: "DELETE FROM kode_pemulihan_server WHERE pengguna_id = ?",
+          args: [p.id],
+        });
+        await pasangKodePemulihanDariDaftar(
+          db,
+          p.id,
+          daftar.map((kode) => ({ kode, terpakai: false })),
+        );
+      }
+    }
+    return NextResponse.json(
+      { ok: true, kodePemulihan: daftar },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membuat kode pemulihan." },
+      { status: 500 },
+    );
+  }
+}
+
+/* ---------- generasi data ---------- */
+
+async function tanganiGenerasiGet(req: Request) {
+  const gerbang = await gerbangSesi(req);
+  if ("respons" in gerbang) return gerbang.respons;
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    return NextResponse.json(
+      { ok: true, generasi: await bacaGenerasiData(db) },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca generasi data." },
+      { status: 500 },
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -1501,57 +2463,190 @@ function jalurTidakDikenal() {
 
 type Konteks = { params: { jalur?: string[] } };
 
+/* Penegakan Tahap B: daftar publik TANPA sesi hanya status, ip,
+   config-publik captcha, nama-sekolah (GET), sumber-peta (GET),
+   metode-pembayaran (GET), data-dikosongkan (GET) + endpoint masuk
+   auth (login/verifikasi/migrasi — gerbangnya bukti kredensial) dan
+   cron/reset-operator (gerbang CRON_SECRET). Semua jalur lain
+   mensyaratkan sesi sah; tulis administratif mensyaratkan peran
+   admin/pemilik (pemilik untuk kelola pengguna & ganti email). */
+
 export async function GET(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
+  // Publik (tanpa sesi).
   if (j.length === 1 && j[0] === "status") return tanganiStatus();
   if (j.length === 1 && j[0] === "ip") return tanganiIpGet(req);
-  if (j.length === 2 && j[0] === "data") return tanganiDataGet(j[1]);
-  if (j.length === 3 && j[0] === "foto" && j[1] === "bukti") return tanganiFotoBuktiGet(j[2]);
-  if (j.length === 3 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilGet(j[2]);
-  if (j.length === 1 && j[0] === "backup") return tanganiBackupGet();
-  if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-publik") return tanganiCaptchaPublikGet();
-  if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") return tanganiCaptchaAdminGet();
-  if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanMetaGet(req);
-  if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
   if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranGet();
-  if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanGet();
   if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();
-  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanGet(j[1]);
-  if (j.length === 1 && j[0] === "firebase") return tanganiFirebaseGet();
-  if (j.length === 1 && j[0] === "jadwal-pdf") return tanganiJadwalPdfDaftarGet();
-  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "file") return tanganiJadwalPdfFileGet(req);
+  if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
+  // Sesi peran apa pun.
+  if (j.length === 2 && j[0] === "auth" && j[1] === "saya") return tanganiAuthSaya(req);
+  if (j.length === 1 && j[0] === "generasi") return tanganiGenerasiGet(req);
+  if (j.length === 2 && j[0] === "data") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiDataGet(j[1]);
+  }
+  if (j.length === 3 && j[0] === "foto" && j[1] === "bukti") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoBuktiGet(j[2]);
+  }
+  if (j.length === 3 && j[0] === "foto" && j[1] === "profil") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoProfilGet(j[2]);
+  }
+  if (j.length === 1 && j[0] === "pedoman") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiPedomanMetaGet(req);
+  }
+  if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiPedomanFileGet(req);
+  }
+  if (j.length === 1 && j[0] === "kontak-bantuan") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiKontakBantuanGet();
+  }
+  if (j.length === 2 && j[0] === "setelan") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiSetelanGet(j[1]);
+  }
+  if (j.length === 1 && j[0] === "jadwal-pdf") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiJadwalPdfDaftarGet();
+  }
+  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "file") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiJadwalPdfFileGet(req);
+  }
+  // Administratif (admin/pemilik).
+  if (j.length === 1 && j[0] === "backup") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiBackupGet();
+  }
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiCaptchaAdminGet();
+  }
+  if (j.length === 1 && j[0] === "firebase") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiFirebaseGet();
+  }
   return jalurTidakDikenal();
 }
 
 export async function POST(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
-  if (j.length === 2 && j[0] === "data") return tanganiDataPost(req, j[1]);
-  if (j.length === 2 && j[0] === "foto" && j[1] === "bukti") return tanganiFotoBuktiPost(req);
-  if (j.length === 2 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilPost(req);
-  if (j.length === 1 && j[0] === "pulihkan") return tanganiPulihkanPost(req);
+  // Masuk & migrasi (gerbang bukti kredensial di dalam handler).
+  if (j.length === 2 && j[0] === "auth" && j[1] === "login") return tanganiAuthLogin(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "verifikasi") return tanganiAuthVerifikasi(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "migrasi") return tanganiAuthMigrasi(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "reset-sandi-operator") return tanganiAuthResetOperator(req);
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
-  if (j.length === 2 && j[0] === "captcha" && j[1] === "config") return tanganiCaptchaConfigPost(req);
-  if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") return tanganiCaptchaVerifyPost(req);
-  if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
-  if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahPost(req);
-  if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaPost(req);
-  if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranPost(req);
-  if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanPost(req);
-  if (j.length === 1 && j[0] === "reset") return tanganiResetPost(req);
-  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanPost(req, j[1]);
-  if (j.length === 1 && j[0] === "firebase") return tanganiFirebasePost(req);
-  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "chunk") return tanganiJadwalPdfChunkPost(req);
+  // Sesi peran apa pun.
+  if (j.length === 2 && j[0] === "auth" && j[1] === "validasi") return tanganiAuthValidasi(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "keluar") return tanganiAuthKeluar(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "verifikasi-sandi") return tanganiAuthVerifikasiSandi(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "sandi") return tanganiAuthSandi(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "totp" && j[2] === "mulai") return tanganiAuthTotpMulai(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "totp" && j[2] === "konfirmasi") return tanganiAuthTotpKonfirmasi(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "totp" && j[2] === "batal") return tanganiAuthTotpBatal(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "totp" && j[2] === "nonaktif") return tanganiAuthTotpNonaktif(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "kode-pemulihan" && j[2] === "buat") return tanganiAuthKodePemulihanBuat(req);
+  if (j.length === 2 && j[0] === "data") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiDataPost(req, j[1]);
+  }
+  if (j.length === 2 && j[0] === "foto" && j[1] === "bukti") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoBuktiPost(req);
+  }
+  if (j.length === 2 && j[0] === "foto" && j[1] === "profil") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoProfilPost(req);
+  }
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiCaptchaVerifyPost(req);
+  }
+  if (j.length === 2 && j[0] === "setelan") {
+    const g = await gerbangSesi(
+      req,
+      SETELAN_SESI_BEBAS.has(j[1]) ? [] : PERAN_ADMIN,
+    );
+    return "respons" in g ? g.respons : tanganiSetelanPost(req, j[1]);
+  }
+  // Administratif (admin/pemilik).
+  if (j.length === 2 && j[0] === "auth" && j[1] === "atur-sandi") return tanganiAuthAturSandi(req);
+  if (j.length === 1 && j[0] === "pulihkan") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiPulihkanPost(req);
+  }
+  if (j.length === 1 && j[0] === "reset") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiResetPost(req, g.konteks);
+  }
+  if (j.length === 2 && j[0] === "captcha" && j[1] === "config") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiCaptchaConfigPost(req);
+  }
+  if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiPedomanChunkPost(req);
+  }
+  if (j.length === 1 && j[0] === "nama-sekolah") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiNamaSekolahPost(req);
+  }
+  if (j.length === 1 && j[0] === "sumber-peta") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiSumberPetaPost(req);
+  }
+  if (j.length === 1 && j[0] === "metode-pembayaran") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiMetodePembayaranPost(req);
+  }
+  if (j.length === 1 && j[0] === "kontak-bantuan") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiKontakBantuanPost(req);
+  }
+  if (j.length === 1 && j[0] === "firebase") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiFirebasePost(req);
+  }
+  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "chunk") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiJadwalPdfChunkPost(req);
+  }
+  // Pemilik saja.
+  if (j.length === 2 && j[0] === "auth" && j[1] === "atur-email") return tanganiAuthAturEmail(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "pengguna") return tanganiAuthPengguna(req);
+  if (j.length === 3 && j[0] === "auth" && j[1] === "pengguna" && j[2] === "cabut") return tanganiAuthPenggunaCabut(req);
   return jalurTidakDikenal();
 }
 
 export async function DELETE(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
-  if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanDelete(req);
-  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanDelete(j[1]);
-  if (j.length === 1 && j[0] === "firebase") return tanganiFirebaseDelete();
-  if (j.length === 1 && j[0] === "jadwal-pdf") return tanganiJadwalPdfDelete(req);
+  if (j.length === 1 && j[0] === "pedoman") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiPedomanDelete(req);
+  }
+  if (j.length === 2 && j[0] === "setelan") {
+    const g = await gerbangSesi(
+      req,
+      SETELAN_SESI_BEBAS.has(j[1]) ? [] : PERAN_ADMIN,
+    );
+    return "respons" in g ? g.respons : tanganiSetelanDelete(j[1]);
+  }
+  if (j.length === 1 && j[0] === "firebase") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiFirebaseDelete();
+  }
+  if (j.length === 1 && j[0] === "jadwal-pdf") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiJadwalPdfDelete(req);
+  }
   return jalurTidakDikenal();
 }

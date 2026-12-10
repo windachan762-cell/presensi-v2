@@ -3,16 +3,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
-import { buatKodeCadanganBaru } from "../../../lib/pengaturan";
-import { akunLoginAktif, profilGuruLogin } from "../../../lib/dummy";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
-  bacaAtauBuatCatatanKodePemulihan,
-  buatCatatanKodePemulihan,
-  simpanCatatanKodePemulihan,
-  sisaKodePemulihan,
-  type CatatanKodePemulihan,
-} from "../../../lib/kode-pemulihan";
+  ambilSayaServer,
+  buatKodePemulihanServer,
+} from "../../../lib/auth-klien";
 
 function KeyIcon() {
   return (
@@ -53,36 +48,34 @@ function RefreshIcon() {
 
 export default function KodeCadanganPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [catatan, setCatatan] = useState<CatatanKodePemulihan | null>(null);
+  /* TAHAP B: kode pemulihan hidup di SERVER sebagai hash — kode
+     polos hanya tampil SEKALI saat dibuat (penyiapan 2FA / buat
+     ulang di halaman ini). Halaman ini menampilkan jumlah kode
+     aktif dari server; daftar kode hanya tampil untuk kode yang
+     baru saja dibuat pada kunjungan ini. */
+  const [sisa, setSisa] = useState<number | null>(null);
+  const [memuat, setMemuat] = useState(true);
+  const [kodeBaru, setKodeBaru] = useState<string[] | null>(null);
   const [tersalin, setTersalin] = useState(false);
-  const [baruDibuat, setBaruDibuat] = useState(false);
+  const [modeBuat, setModeBuat] = useState(false);
+  const [sandi, setSandi] = useState("");
+  const [errorBuat, setErrorBuat] = useState("");
+  const [mengirim, setMengirim] = useState(false);
+
+  const segarkan = async () => {
+    const saya = await ambilSayaServer();
+    if (saya) setSisa(saya.sisaKodePemulihan);
+    setMemuat(false);
+  };
 
   useEffect(() => {
-    // Catatan kode kini per akun login; halaman ini menerbitkan
-    // catatan dari kode yang ditampilkan bila akun belum punya,
-    // dan memigrasikan kode lama dari kunci tunggal sebelumnya.
-    // Kunci catatan = akun yang BENAR-BENAR masuk (sesi efektif):
-    // dulu halaman ini selalu memakai wajah guru, sehingga kode
-    // milik pemilik tersimpan di bawah email guru dan tidak berlaku
-    // saat ia masuk sebagai admin (perbaikan Bagian C3). Tanpa sesi,
-    // kembali ke akun guru bawaan seperti sebelumnya.
-    const akun = akunLoginAktif() ?? profilGuruLogin();
-    setEmail(akun.email);
-    setCatatan(bacaAtauBuatCatatanKodePemulihan(akun.email));
+    void segarkan();
   }, []);
 
-  const entri = catatan?.kode ?? [];
-  const sisa = catatan ? sisaKodePemulihan(catatan) : 0;
-
   const salin = async () => {
+    if (!kodeBaru) return;
     try {
-      await navigator.clipboard.writeText(
-        entri
-          .filter((e) => !e.terpakai)
-          .map((e) => e.kode)
-          .join("\n"),
-      );
+      await navigator.clipboard.writeText(kodeBaru.join("\n"));
       setTersalin(true);
       setTimeout(() => setTersalin(false), 2000);
     } catch {
@@ -90,15 +83,24 @@ export default function KodeCadanganPage() {
     }
   };
 
-  const buatUlang = () => {
-    const baru = buatCatatanKodePemulihan(buatKodeCadanganBaru());
-    simpanCatatanKodePemulihan(email, baru);
-    setCatatan(baru);
-    setBaruDibuat(true);
+  const buatUlang = async () => {
+    if (mengirim) return;
+    setMengirim(true);
+    setErrorBuat("");
+    const hasil = await buatKodePemulihanServer(sandi);
+    setMengirim(false);
+    if (!hasil.ok || !hasil.kode) {
+      setErrorBuat(hasil.pesan ?? "Pembuatan kode gagal. Coba lagi.");
+      return;
+    }
+    setKodeBaru(hasil.kode);
+    setSisa(hasil.kode.length);
+    setModeBuat(false);
+    setSandi("");
     mintaPopupHasil({
       sukses: true,
       judul: "Kode Cadangan Baru Dibuat",
-      pesan: "Kode cadangan lama tidak berlaku lagi. Simpan kode baru ini di tempat aman.",
+      pesan: "Kode cadangan lama tidak berlaku lagi. Simpan kode baru ini di tempat aman — kode hanya tampil sekali.",
     });
   };
 
@@ -131,51 +133,116 @@ export default function KodeCadanganPage() {
             <div>
               <h2 className="s-kode-title">Daftar Kode Pemulihan</h2>
               <p className="s-kode-sub">
-                {sisa} kode aktif tersedia untuk akun Anda
+                {memuat
+                  ? "Memuat…"
+                  : sisa === null
+                    ? "Akun ini belum memiliki kode pemulihan"
+                    : `${sisa} kode aktif tersedia untuk akun Anda`}
               </p>
               <p className="s-kode-sub">
                 Kode ini juga disebut Kode Pemulihan di layar masuk.
               </p>
             </div>
-            <span className="s-aktif-pill">
-              <span className="s-dot" aria-hidden="true" />
-              {sisa}/{entri.length} Aktif
-            </span>
+            {sisa !== null && !memuat ? (
+              <span className="s-aktif-pill">
+                <span className="s-dot" aria-hidden="true" />
+                {sisa} Aktif
+              </span>
+            ) : null}
           </div>
 
-          <div className="s-kode-grid">
-            {entri.map((e) => (
-              <div
-                className={`s-kode-box${e.terpakai ? " s-kode-box-terpakai" : ""}`}
-                key={e.kode}
-              >
-                <p className="s-kode-teks">{e.kode}</p>
-                <p
-                  className={`s-kode-status${e.terpakai ? " s-kode-status-terpakai" : ""}`}
-                >
-                  <span className="s-dot" aria-hidden="true" />
-                  {e.terpakai ? "Terpakai" : "Tersedia"}
-                </p>
+          {kodeBaru ? (
+            <>
+              <div className="s-kode-grid">
+                {kodeBaru.map((k) => (
+                  <div className="s-kode-box" key={k}>
+                    <p className="s-kode-teks">{k}</p>
+                    <p className="s-kode-status">
+                      <span className="s-dot" aria-hidden="true" />
+                      Tersedia
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          {baruDibuat ? (
-            <p className="s-sukses" role="status">
-              Kode lama tidak berlaku lagi.
+              <p className="s-sukses" role="status">
+                Kode lama tidak berlaku lagi. Kode di atas hanya tampil
+                sekali — salin dan simpan sekarang.
+              </p>
+            </>
+          ) : (
+            <p className="s-kode-sub">
+              Demi keamanan, kode yang sudah dibuat tidak dapat
+              ditampilkan ulang (server hanya menyimpan sidik jarinya).
+              Bila Anda kehilangan salinan kode, buat ulang kode baru —
+              kode lama otomatis tidak berlaku lagi.
             </p>
+          )}
+
+          {modeBuat ? (
+            <div style={{ marginTop: 16 }}>
+              <label className="s-field-label" htmlFor="kc-sandi">
+                Kata Sandi Akun (untuk konfirmasi)
+              </label>
+              <input
+                id="kc-sandi"
+                className="pemulihan-input"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Masukkan kata sandi Anda"
+                value={sandi}
+                onChange={(e) => {
+                  setSandi(e.target.value);
+                  setErrorBuat("");
+                }}
+              />
+              {errorBuat ? (
+                <p className="form-error" role="alert">
+                  {errorBuat}
+                </p>
+              ) : null}
+              <div className="s-aksi-bawah">
+                <button
+                  type="button"
+                  className="s-btn-green"
+                  onClick={() => void buatUlang()}
+                  disabled={mengirim || !sandi}
+                >
+                  {mengirim ? "Membuat…" : "Buat Kode Baru"}
+                </button>
+                <button
+                  type="button"
+                  className="s-btn-outline"
+                  onClick={() => {
+                    setModeBuat(false);
+                    setSandi("");
+                    setErrorBuat("");
+                  }}
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
           ) : null}
         </section>
 
-        <div className="s-aksi-bawah">
-          <button type="button" className="s-btn-green" onClick={salin}>
-            <CopyIcon />
-            {tersalin ? "Kode Tersalin ✓" : "Salin Semua Kode"}
-          </button>
-          <button type="button" className="s-btn-outline" onClick={buatUlang}>
-            <RefreshIcon />
-            Buat Ulang Kode Baru
-          </button>
-        </div>
+        {!modeBuat ? (
+          <div className="s-aksi-bawah">
+            {kodeBaru ? (
+              <button type="button" className="s-btn-green" onClick={salin}>
+                <CopyIcon />
+                {tersalin ? "Kode Tersalin ✓" : "Salin Semua Kode"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={kodeBaru ? "s-btn-outline" : "s-btn-green"}
+              onClick={() => setModeBuat(true)}
+            >
+              <RefreshIcon />
+              Buat Ulang Kode Baru
+            </button>
+          </div>
+        ) : null}
       </div>
     </main>
   );

@@ -14,6 +14,9 @@ import {
 } from "../lib/sesi-login";
 import { periksaSelesaiOtomatis } from "../lib/sesi";
 import { ambilPenandaDikosongkan } from "../lib/data-dikosongkan";
+import { validasiSesiServer } from "../lib/auth-klien";
+import { periksaGenerasiData } from "../lib/sinkron-server";
+import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
 
 /**
  * Penjaga sesi satu perangkat (dipasang di layout akar).
@@ -70,6 +73,55 @@ export default function PenjagaSesi() {
       window.removeEventListener("focus", samakan);
     };
   }, []);
+
+  /* Tahap B: (1) migrasi kredensial lokal → server berjalan sekali
+     per muatan aplikasi (idempoten, gagal-lembut); (2) generasi data
+     server diperiksa saat muat & fokus — berubah berarti pulihkan/
+     reset terjadi di perangkat lain dan penanda "sudah tarik" semua
+     domain dibatalkan agar cermin dibaca ulang dari server. */
+  useEffect(() => {
+    void jalankanMigrasiKredensialLokal();
+    void periksaGenerasiData();
+    const saatFokus = () => void periksaGenerasiData();
+    window.addEventListener("focus", saatFokus);
+    return () => window.removeEventListener("focus", saatFokus);
+  }, []);
+
+  /* Validasi token sesi ke SERVER pada irama penjaga yang sama
+     (15 detik / fokus): token gugur, kedaluwarsa, atau dicabut
+     login perangkat lain → keluar bersih ke halaman login. */
+  const validasiBerjalanRef = useRef(false);
+  useEffect(() => {
+    if (pathname === "/") return;
+    let batal = false;
+    const validasi = async () => {
+      if (validasiBerjalanRef.current || selesaiRef.current) return;
+      const sesi = bacaSesiLogin();
+      if (!sesi?.token) return;
+      validasiBerjalanRef.current = true;
+      try {
+        const hasil = await validasiSesiServer(sesi.token);
+        if (batal || hasil.sah) return;
+        // Pastikan catatan belum berganti sesi selama menunggu.
+        if (bacaSesiLogin()?.idSesi !== sesi.idSesi) return;
+        selesaiRef.current = true;
+        bersihkanSesiLogin();
+        simpanCatatanLogin("Sesi berakhir. Silakan masuk kembali.");
+        router.replace("/");
+      } finally {
+        validasiBerjalanRef.current = false;
+      }
+    };
+    void validasi();
+    const id = window.setInterval(() => void validasi(), 15000);
+    const saatFokus = () => void validasi();
+    window.addEventListener("focus", saatFokus);
+    return () => {
+      batal = true;
+      window.clearInterval(id);
+      window.removeEventListener("focus", saatFokus);
+    };
+  }, [pathname, router]);
   // Potret sesi milik tab ini, ditangkap sekali saat pertama terlihat.
   const potretRef = useRef<SesiLogin | null>(null);
   const idSesiSayaRef = useRef<string | null>(null);

@@ -1,3 +1,4 @@
+import { headerOtorisasi } from "./auth-klien";
 /* Metode pembayaran honor sebagai SETELAN aplikasi — dipilih Admin
    Sekolah dari Honor & Penyesuaian → Metode Pembayaran. Sumber nilai:
    tabel `pengaturan` Turso lewat gateway /api/db/metode-pembayaran
@@ -143,7 +144,7 @@ export async function simpanMetodePembayaranKeServer(
   try {
     r = await fetch("/api/db/metode-pembayaran", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ metode }),
     });
   } catch {

@@ -1,3 +1,4 @@
+import { headerOtorisasi } from "./auth-klien";
 /* Kontak Bantuan WhatsApp sebagai SETELAN aplikasi (audit R15) —
    menggantikan nomor contoh 6281234567890 yang tertanam di halaman
    Bantuan guru. Sumber nilai: tabel `pengaturan` Turso lewat gateway
@@ -122,7 +123,7 @@ interface BalasanKontak {
     terbaik yang diketahui (cermin bila server tidak terjangkau). */
 export async function ambilKontakBantuanPublik(): Promise<string> {
   try {
-    const r = await fetch("/api/db/kontak-bantuan", { cache: "no-store" });
+    const r = await fetch("/api/db/kontak-bantuan", { cache: "no-store", headers: { ...headerOtorisasi() } });
     if (r.ok) {
       const data = (await r.json()) as BalasanKontak;
       const nomor = uraiKontakBantuan(data.nomor);
@@ -147,7 +148,7 @@ export async function simpanKontakBantuanKeServer(nomor: string): Promise<string
   try {
     r = await fetch("/api/db/kontak-bantuan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ nomor: hasil.nomor }),
     });
   } catch {
