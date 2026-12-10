@@ -74,6 +74,104 @@ export interface ItemNotif {
   selesaiPada?: string;
 }
 
+const JENIS_SAH: JenisNotif[] = [
+  "presensi",
+  "acc",
+  "tolak",
+  "izin",
+  "banding",
+  "jadwal",
+  "sandi",
+  "data",
+  "gaji",
+  "umum",
+];
+
+/** Normalisasi satu item notifikasi dari simpanan mana pun (cermin
+    lama, isi server, kiriman klien versi lain). Item yang bentuknya
+    rusak TIDAK BOLEH menjatuhkan aplikasi: field yang hilang
+    dilengkapi nilai aman, dan item tanpa id/target yang bisa
+    dikenali dibuang (null) — satu notifikasi rusak tidak boleh
+    memblokir login semua pengguna (crash 2026-12-11: pembaca baru
+    mengakses item.target.tipe / item.pada.localeCompare /
+    item.dibacaOleh.includes tanpa penjagaan). */
+export function normalisasiItemNotif(mentah: unknown): ItemNotif | null {
+  if (!mentah || typeof mentah !== "object" || Array.isArray(mentah)) {
+    return null;
+  }
+  const o = mentah as Record<string, unknown>;
+  const id = typeof o.id === "string" ? o.id.trim() : "";
+  if (!id) return null;
+
+  const saluranMentah =
+    o.saluran === "admin" || o.saluran === "guru" ? o.saluran : undefined;
+  let target: TargetNotif | null = null;
+  const t =
+    o.target && typeof o.target === "object" && !Array.isArray(o.target)
+      ? (o.target as Record<string, unknown>)
+      : null;
+  if (t?.tipe === "peran" && (t.peran === "admin" || t.peran === "guru")) {
+    target = { tipe: "peran", peran: t.peran };
+  } else if (t?.tipe === "nama" && typeof t.nama === "string" && t.nama.trim()) {
+    target = { tipe: "nama", nama: t.nama };
+  } else if (saluranMentah) {
+    // Target hilang/rusak tapi saluran dikenal: turunkan target
+    // peran dari saluran agar item tetap sampai ke kotak yang benar.
+    target = { tipe: "peran", peran: saluranMentah };
+  }
+  if (!target) return null;
+
+  const pada =
+    typeof o.pada === "string" && !Number.isNaN(Date.parse(o.pada))
+      ? o.pada
+      : new Date(0).toISOString();
+  const dibacaOleh = Array.isArray(o.dibacaOleh)
+    ? o.dibacaOleh.filter((e): e is string => typeof e === "string")
+    : [];
+  const jenis = JENIS_SAH.includes(o.jenis as JenisNotif)
+    ? (o.jenis as JenisNotif)
+    : "umum";
+  const kategoriSah: KategoriNotif[] = [
+    "presensi",
+    "izin",
+    "banding",
+    "sandi-data",
+    "gaji",
+    "jadwal",
+    "umum",
+  ];
+  return {
+    id,
+    target,
+    jenis,
+    judul: typeof o.judul === "string" ? o.judul : "",
+    isi: typeof o.isi === "string" ? o.isi : "",
+    pada,
+    dibacaOleh,
+    saluran: saluranMentah,
+    kategori: kategoriSah.includes(o.kategori as KategoriNotif)
+      ? (o.kategori as KategoriNotif)
+      : undefined,
+    tautan: typeof o.tautan === "string" ? o.tautan : undefined,
+    kunciEntitas:
+      typeof o.kunciEntitas === "string" ? o.kunciEntitas : undefined,
+    penting: o.penting === true ? true : undefined,
+    selesaiPada:
+      typeof o.selesaiPada === "string" ? o.selesaiPada : undefined,
+  };
+}
+
+/** Normalisasi daftar item (buang yang rusak, jaga urutan). */
+export function normalisasiDaftarNotif(mentah: unknown): ItemNotif[] {
+  if (!Array.isArray(mentah)) return [];
+  const hasil: ItemNotif[] = [];
+  for (const it of mentah) {
+    const bersih = normalisasiItemNotif(it);
+    if (bersih) hasil.push(bersih);
+  }
+  return hasil;
+}
+
 export interface AkunNotif {
   email: string;
   nama: string;
@@ -151,21 +249,21 @@ export function kategoriDariJenis(jenis: JenisNotif): KategoriNotif {
 }
 
 export function kategoriItem(item: ItemNotif): KategoriNotif {
-  return item.kategori ?? kategoriDariJenis(item.jenis);
+  return item?.kategori ?? kategoriDariJenis(item?.jenis ?? "umum");
 }
 
 export function saluranItem(item: ItemNotif): PeranNotif {
-  if (item.saluran === "admin" || item.saluran === "guru") {
+  if (item?.saluran === "admin" || item?.saluran === "guru") {
     return item.saluran;
   }
-  return item.target.tipe === "peran" && item.target.peran === "admin"
+  return item?.target?.tipe === "peran" && item.target.peran === "admin"
     ? "admin"
     : "guru";
 }
 
 /** Tautan bawaan per jenis+saluran (notifikasi lama tanpa tautan). */
 export function tautanItem(item: ItemNotif): string | undefined {
-  if (item.tautan && item.tautan.startsWith("/")) return item.tautan;
+  if (typeof item?.tautan === "string" && item.tautan.startsWith("/")) return item.tautan;
   if (saluranItem(item) === "admin") {
     switch (item.jenis) {
       case "presensi":
@@ -217,10 +315,13 @@ export function saluranUntukAkun(
   if (saluran === "admin") {
     return peranNotifDari(akun.peran) === "admin" ? "admin" : null;
   }
-  if (item.target.tipe === "peran") {
+  if (item?.target?.tipe === "peran") {
     return item.target.peran === "guru" ? "guru" : null;
   }
-  return normalNama(item.target.nama) === normalNama(akun.nama)
+  if (item?.target?.tipe !== "nama" || typeof item.target.nama !== "string") {
+    return null;
+  }
+  return normalNama(item.target.nama) === normalNama(akun.nama ?? "")
     ? "guru"
     : null;
 }
@@ -231,7 +332,7 @@ export function lolosPreferensi(
   item: ItemNotif,
   pref: PreferensiNotif,
 ): boolean {
-  if (item.penting === true) return true;
+  if (item?.penting === true) return true;
   if (!pref.induk) return false;
   return pref.kategori[kategoriItem(item)] !== false;
 }
@@ -258,9 +359,9 @@ export function pilahKotakNotif(
   akun: AkunNotif,
   pref: PreferensiNotif = PREFERENSI_NOTIF_AWAL,
 ): KotakTerpilah {
-  const kunci = akun.email.trim().toLowerCase();
+  const kunci = (akun.email ?? "").trim().toLowerCase();
   const kotak: Record<PeranNotif, ItemNotif[]> = { admin: [], guru: [] };
-  for (const item of semua) {
+  for (const item of normalisasiDaftarNotif(semua)) {
     const saluran = saluranUntukAkun(item, akun);
     if (!saluran) continue;
     if (!lolosPreferensi(item, pref)) continue;
@@ -293,7 +394,7 @@ export function entitasSudahAda(
   semua: ItemNotif[],
   kunciEntitas: string,
 ): boolean {
-  return semua.some(
+  return normalisasiDaftarNotif(semua).some(
     (it) => it.kunciEntitas === kunciEntitas && !it.selesaiPada,
   );
 }
@@ -306,7 +407,7 @@ export function tandaiSelesaiEntitasPada(
   padaIso: string,
 ): { daftar: ItemNotif[]; berubah: boolean } {
   let berubah = false;
-  const daftar = semua.map((it) => {
+  const daftar = normalisasiDaftarNotif(semua).map((it) => {
     if (it.kunciEntitas === kunciEntitas && !it.selesaiPada) {
       berubah = true;
       return { ...it, selesaiPada: padaIso };
@@ -325,11 +426,10 @@ export function gabungItemNotif(
   server: ItemNotif[],
 ): ItemNotif[] {
   const peta = new Map<string, ItemNotif>();
-  for (const it of server) {
-    if (it && typeof it.id === "string" && it.id) peta.set(it.id, it);
+  for (const it of normalisasiDaftarNotif(server)) {
+    peta.set(it.id, it);
   }
-  for (const it of lokal) {
-    if (!it || typeof it.id !== "string" || !it.id) continue;
+  for (const it of normalisasiDaftarNotif(lokal)) {
     const ada = peta.get(it.id);
     if (!ada) {
       peta.set(it.id, it);

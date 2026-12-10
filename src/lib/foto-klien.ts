@@ -75,7 +75,7 @@ export function lupakanCacheFotoProfil(): void {
 }
 
 function perbaruiCacheFotoProfil(email: string, nilai: string | null) {
-  cacheFotoProfil.set(email.trim().toLowerCase(), {
+  cacheFotoProfil.set((email ?? "").trim().toLowerCase(), {
     pada: Date.now(),
     nilai,
   });
@@ -88,7 +88,7 @@ export async function ambilFotoProfilServer(
   email: string,
   paksaSegar = false,
 ): Promise<string | null> {
-  const kunci = email.trim().toLowerCase();
+  const kunci = (email ?? "").trim().toLowerCase();
   if (!kunci) return null;
   const ada = cacheFotoProfil.get(kunci);
   if (!paksaSegar && ada && Date.now() - ada.pada < UMUR_CACHE_FOTO_MS) {
