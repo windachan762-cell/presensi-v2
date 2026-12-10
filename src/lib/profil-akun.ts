@@ -34,7 +34,17 @@ import {
 } from "./admin-data";
 import { KONTAK_BAWAAN, KUNCI_FOTO_PROFIL, KUNCI_KONTAK } from "./pengaturan";
 import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  EVENT_SINKRON_SERVER,
+  tarikDariServerSekali,
+} from "./sinkron-server";
+import {
+  bacaJabatan,
+  bacaPenugasanJabatan,
+  jabatanDariSlug,
+  slugDariNama,
+} from "./jabatan";
 
 export const EVT_PROFIL_BERUBAH = "presensi-v2:profil-berubah";
 
@@ -51,6 +61,15 @@ export interface ProfilAkun {
   /** Penugasan mapel akun ini dari dataset guru admin (kosong bila
       akun tidak tercatat di dataset). */
   penugasan: PenugasanMapel[];
+  /** Nama jabatan akun ini dari katalog + penugasan jabatan admin
+      (domain jabatan/jabatan-guru); null bila belum ditetapkan
+      Admin Sekolah. Tampil-saja di profil guru — jabatan berpengaruh
+      ke tunjangan, jadi hanya Admin Sekolah yang menetapkannya. */
+  jabatan: string | null;
+  /** Id record guru dataset akun ini — kunci item domain mapel-guru
+      untuk formulir Mapel yang Diampu. Null bila akun tidak tercatat
+      di dataset (formulir memakai email akun sebagai kunci item). */
+  idGuru: string | null;
   /** true bila akun berjalan adalah akun guru dummy bawaan — hanya
       akun itu yang memakai data contoh tampilannya (mis. kartu mapel
       kaya di Informasi Pribadi); guru dataset melihat datanya sendiri. */
@@ -92,6 +111,31 @@ export function bacaProfilAkun(): ProfilAkun {
       ? guruDataset.nip.trim()
       : null
     : (akun.nip ?? null);
+  /* Penugasan mapel: record dataset adalah rujukan utama (kunci id
+     guru). Akun yang tidak tercatat di dataset (mis. wajah guru
+     benih sesudah Reset Total) membaca item berkunci emailnya
+     sendiri/pasangan — item yang ditulis formulir Mapel yang Diampu
+     untuk akun seperti itu. */
+  const petaMapel = bacaMapelGuru();
+  const emailKecil = akun.email.trim().toLowerCase();
+  const emailPasanganKecil =
+    akun.emailAsli === AKUN_DUMMY.email
+      ? AKUN_ADMIN.email
+      : akun.emailAsli === AKUN_ADMIN.email
+        ? AKUN_DUMMY.email
+        : null;
+  const penugasan = guruDataset
+    ? penugasanDari(petaMapel, guruDataset)
+    : (petaMapel[emailKecil] ??
+      (emailPasanganKecil ? petaMapel[emailPasanganKecil] : undefined) ??
+      []);
+  /* Jabatan: penugasan jabatan admin berkunci slug nama dataset
+     (pola yang sama dengan Honor & Data admin). */
+  const jabatan = jabatanDariSlug(
+    bacaJabatan(),
+    bacaPenugasanJabatan(),
+    slugDariNama(guruDataset?.nama ?? nama),
+  );
   return {
     nama,
     email: akun.email,
@@ -100,7 +144,9 @@ export function bacaProfilAkun(): ProfilAkun {
     foto: bacaFotoProfilAkun(),
     inisial: inisialDariNama(nama),
     kontak: bacaKontakAkun(),
-    penugasan: guruDataset ? penugasanDari(bacaMapelGuru(), guruDataset) : [],
+    penugasan,
+    jabatan: jabatan?.nama ?? null,
+    idGuru: guruDataset?.id ?? null,
     guruDummy: akun.emailAsli === AKUN_DUMMY.email,
     siap: true,
   };
@@ -117,6 +163,26 @@ export function labelPenugasan(p: ProfilAkun): string | null {
   const mapel = Array.from(new Set(p.penugasan.map((x) => x.mapel)));
   const jenjang = Array.from(new Set(p.penugasan.map((x) => x.jenjang)));
   return `${mapel.join(", ")} · ${jenjang.join("/")}`;
+}
+
+/**
+ * Baris mapel per jenjang untuk profil ("SMP: Matematika, IPA
+ * Terpadu"), urut SMP lalu SMA; kosong bila belum ada penugasan —
+ * permukaan tidak menggambar baris hantu.
+ */
+export function barisMapelPerJenjang(p: ProfilAkun): string[] {
+  const baris: string[] = [];
+  for (const jenjang of ["SMP", "SMA"] as const) {
+    const mapel = Array.from(
+      new Set(
+        (p.penugasan ?? [])
+          .filter((x) => x.jenjang === jenjang)
+          .map((x) => x.mapel),
+      ),
+    );
+    if (mapel.length > 0) baris.push(`${jenjang}: ${mapel.join(", ")}`);
+  }
+  return baris;
 }
 
 /** Siarkan bahwa profil berubah (dipakai semua penulis kunci profil). */
@@ -456,10 +522,15 @@ export function useProfilAkun(): ProfilAkun {
     window.addEventListener(EVT_PROFIL_BERUBAH, segarkan);
     window.addEventListener("storage", segarkan);
     window.addEventListener("focus", segarkan);
+    /* Cermin domain identitas (jabatan/mapel/dataset) yang baru
+       tiba dari server sesudah mount wajib langsung tampil —
+       tanpa ini jabatan/mapel hanya muncul sesudah fokus/reload. */
+    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
     return () => {
       window.removeEventListener(EVT_PROFIL_BERUBAH, segarkan);
       window.removeEventListener("storage", segarkan);
       window.removeEventListener("focus", segarkan);
+      window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
     };
   }, []);
 
@@ -476,6 +547,8 @@ export function useProfilAkun(): ProfilAkun {
     inisial: inisialDariNama(AKUN_DUMMY.nama),
     kontak: bacaKontakAkun(),
     penugasan: [],
+    jabatan: null,
+    idGuru: null,
     guruDummy: true,
     siap: false,
   };

@@ -19,7 +19,7 @@ import {
 } from "./pengaturan-honor";
 import { jpEfektifSesi, type SesiPresensi } from "./sesi";
 import { formatTanggalSesi } from "./sesi-tampil";
-import { bacaNamaTtdAdmin, bacaTtdAdmin, bacaTtdGuru } from "./ttd";
+import { bacaTtdGuru, penandaTanganMengetahui } from "./ttd";
 import { bacaLogoSekolahCermin } from "./logo-sekolah";
 import {
   hariIniWIB,
@@ -82,9 +82,11 @@ export interface DataSlip {
   tanggalCetak: string;
   /** Data URL gambar TTD guru; null = kolom dikosongkan. */
   ttdGuru: string | null;
-  /** Data URL gambar TTD admin; null = kolom dikosongkan. */
+  /** Data URL gambar TTD penanda tangan "Mengetahui" (Kepala
+      Sekolah); null = kolom dikosongkan. */
   ttdAdmin: string | null;
-  /** Nama penanda tangan admin (bawaan "Admin Sekolah"). */
+  /** Nama penanda tangan "Mengetahui" — Kepala Sekolah, cadangan
+      "Admin Sekolah" bila belum ada yang berjabatan itu. */
   namaAdmin: string;
 }
 
@@ -751,14 +753,14 @@ export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
   let ttdAdmin: string | null = null;
   let namaAdmin = "Admin Sekolah";
   try {
-    // Migrasi Tahap A: TTD kini setelan server dengan cermin lokal —
-    // dibaca lewat lib/ttd (memicu tarikan server; nilai dari cermin).
+    // TTD setelan server dengan cermin lokal (lib/ttd). Blok kanan
+    // "Mengetahui" adalah Kepala Sekolah (penegasan user), bukan
+    // Admin Sekolah generik; cadangan lama bila belum ada.
     const g = bacaTtdGuru();
-    const a = bacaTtdAdmin();
-    const n = bacaNamaTtdAdmin();
     if (g && g.startsWith("data:image/")) ttdGuru = g;
-    if (a && a.startsWith("data:image/")) ttdAdmin = a;
-    if (n && n.trim()) namaAdmin = n.trim();
+    const penanda = penandaTanganMengetahui();
+    namaAdmin = penanda.nama;
+    ttdAdmin = penanda.ttd;
   } catch {
     /* abaikan — kolom TTD dikosongkan */
   }

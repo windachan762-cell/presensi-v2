@@ -238,6 +238,61 @@ function teruskanDoronganTertahan(domain: DomainData) {
   dorongKeServer(domain, menunggu);
 }
 
+export interface HasilDorongTunggu {
+  ok: boolean;
+  pesan?: string;
+}
+
+/**
+ * Dorong isi domain ke server DAN TUNGGU hasilnya — untuk formulir
+ * yang wajib menampilkan popup sukses/gagal yang jujur (mis. Mapel
+ * yang Diampu guru). Berbeda dari dorongKeServer (fire-and-forget),
+ * kegagalan server/jaringan dikembalikan ke pemanggil; catatan
+ * gagal sinkron tetap diperbarui seperti jalur biasa. Aman untuk
+ * domain gabung-milik walau tarikan perdana belum sukses: server
+ * menggabungkan item milik pemanggil saja, item akun lain utuh.
+ */
+export async function dorongKeServerTunggu(
+  domain: DomainData,
+  items: unknown[]
+): Promise<HasilDorongTunggu> {
+  if (typeof window === "undefined") {
+    return { ok: false, pesan: "Penyimpanan server tidak tersedia." };
+  }
+  const s = state(domain);
+  s.versiTulis += 1;
+  const kirim = saringBenihDomain(domain, items);
+  try {
+    const r = await fetch(`/api/db/data/${domain}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
+      body: JSON.stringify(kirim),
+    });
+    let pesan: string | undefined;
+    try {
+      const data = (await r.json()) as { pesan?: unknown };
+      if (typeof data?.pesan === "string" && data.pesan) pesan = data.pesan;
+    } catch {
+      /* badan bukan JSON — pesan bawaan di bawah */
+    }
+    catatHasilDorong(domain, r.ok);
+    if (r.ok) {
+      s.tarikPernahSukses = true;
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      pesan: pesan ?? `Server menolak penyimpanan (HTTP ${r.status}).`,
+    };
+  } catch {
+    catatHasilDorong(domain, false);
+    return {
+      ok: false,
+      pesan: "Tidak dapat menghubungi server. Periksa koneksi internet Anda.",
+    };
+  }
+}
+
 /**
  * Kosongkan satu domain DI SERVER secara langsung (menunggu hasil) —
  * dipakai Reset (audit K1) yang tidak boleh bergantung pada antrean

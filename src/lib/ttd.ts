@@ -10,6 +10,17 @@ import {
   hapusSetelanDiServer,
   tarikSetelanSekali,
 } from "./setelan-klien";
+import {
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+  gabungGuru,
+} from "./admin-data";
+import {
+  bacaJabatan,
+  bacaPenugasanJabatan,
+  kepalaSekolahDariDataset,
+} from "./jabatan";
 
 export const KUNCI_TTD_GURU = "presensi-v2:ttd-guru";
 export const KUNCI_TTD_ADMIN = "presensi-v2:ttd-admin";
@@ -96,4 +107,62 @@ export function simpanTtdAdmin(dataUrl: string): boolean {
 /** Simpan nama penanda tangan Admin Sekolah + dorong. */
 export function simpanNamaTtdAdmin(nama: string): boolean {
   return tulisKunci(KUNCI_TTD_ADMIN_NAMA, "ttd-admin-nama", nama);
+}
+
+export interface PenandaTanganMengetahui {
+  /** Nama yang tercetak di bawah "Mengetahui,". */
+  nama: string;
+  /** Data URL gambar TTD orang itu; null = ruang kosong. */
+  ttd: string | null;
+  /** true bila nama berasal dari jabatan Kepala Sekolah. */
+  kepalaSekolah: boolean;
+}
+
+/**
+ * Penanda tangan "Mengetahui" slip gaji: orang yang jabatannya
+ * Kepala Sekolah (dataset guru + penugasan jabatan admin; yang
+ * pertama menurut urutan dataset bila lebih dari satu), dengan
+ * gambar TTD dari simpanan sesuai akunnya (akun admin/pemilik →
+ * ttd-admin; akun guru → ttd-guru). Bila belum ada yang berjabatan
+ * Kepala Sekolah, cadangan perilaku lama: nama TTD admin tersimpan
+ * atau "Admin Sekolah" + gambar ttd-admin bila ada — slip tidak
+ * pernah rusak. Catatan: simpanan TTD saat ini satu slot per jenis
+ * akun (bukan per orang), jadi gambar mengikuti slot akun orang itu.
+ */
+export function penandaTanganMengetahui(): PenandaTanganMengetahui {
+  try {
+    const dataset = gabungGuru(
+      bacaGuruTambahan(),
+      bacaGuruEdit(),
+      bacaGuruTerhapus(),
+    );
+    const ks = kepalaSekolahDariDataset(
+      dataset,
+      bacaJabatan(),
+      bacaPenugasanJabatan(),
+    );
+    if (ks) {
+      const mentah =
+        ks.peranAkun === "admin" || ks.peranAkun === "pemilik"
+          ? bacaTtdAdmin()
+          : bacaTtdGuru();
+      return {
+        nama: ks.nama,
+        ttd: mentah && mentah.startsWith("data:image/") ? mentah : null,
+        kepalaSekolah: true,
+      };
+    }
+  } catch {
+    /* jatuh ke cadangan di bawah */
+  }
+  const namaTersimpan = bacaNamaTtdAdmin().trim();
+  const mentahAdmin = bacaTtdAdmin();
+  return {
+    nama: namaTersimpan || "Admin Sekolah",
+    ttd:
+      mentahAdmin && mentahAdmin.startsWith("data:image/")
+        ? mentahAdmin
+        : null,
+    kepalaSekolah: false,
+  };
 }
