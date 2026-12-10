@@ -33,6 +33,13 @@ import {
 } from "../../../lib/admin-data";
 import { NAMA_BULAN_SINGKAT, hariIniWIB, ymdValid } from "../../../lib/periode";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
+import {
+  ambilMetodePembayaranPublik,
+  bacaMetodePembayaranCermin,
+  labelMetodePembayaran,
+  simpanMetodePembayaranKeServer,
+  type MetodePembayaran,
+} from "../../../lib/metode-pembayaran";
 
 /* ---------- Pembantu ---------- */
 
@@ -101,6 +108,213 @@ function barisKosong(): BarisForm {
     nominal: "",
     tanggal: hariIniWIB(),
   };
+}
+
+/* ---------- Kartu Metode Pembayaran (setelan server) ----------
+   Pilihan dua keadaan "Tunai" | "Transfer Bank" dengan pola draf +
+   Simpan seperti kartu pengaturan server lain (Peta Lokasi). Nilai
+   disimpan di tabel pengaturan Turso lewat gateway
+   /api/db/metode-pembayaran, jadi berlaku untuk semua perangkat
+   guru. Bawaan sebelum pernah diatur: "tunai". */
+
+const PILIHAN_METODE: {
+  nilai: MetodePembayaran;
+  judul: string;
+  keterangan: string;
+}[] = [
+  {
+    nilai: "tunai",
+    judul: "Tunai",
+    keterangan:
+      "Honor dibayarkan tunai. Kartu total Honor guru bertuliskan “Pembayaran Tunai” dengan subteks “Dibayarkan tunai”.",
+  },
+  {
+    nilai: "transfer",
+    judul: "Transfer Bank",
+    keterangan:
+      "Honor ditransfer ke rekening terdaftar guru. Kartu total Honor guru bertuliskan “Transfer Bank” dengan subteks “Ditransfer ke rekening terdaftar”.",
+  },
+];
+
+function KartuMetodePembayaran() {
+  const [tersimpan, setTersimpan] = useState<MetodePembayaran | null>(null);
+  const [draf, setDraf] = useState<MetodePembayaran>("tunai");
+  const [memuat, setMemuat] = useState(true);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [error, setError] = useState("");
+  const [tanda, setTanda] = useState(false);
+
+  useEffect(() => {
+    const awal = bacaMetodePembayaranCermin();
+    setTersimpan(awal);
+    setDraf(awal);
+    /* Segarkan dari server: nilai server yang menang. */
+    void ambilMetodePembayaranPublik()
+      .then((metode) => {
+        setTersimpan(metode);
+        setDraf(metode);
+      })
+      .finally(() => setMemuat(false));
+  }, []);
+
+  const berubah = tersimpan !== null && draf !== tersimpan;
+
+  async function simpan() {
+    if (!berubah || menyimpan) return;
+    setMenyimpan(true);
+    setError("");
+    try {
+      const hasil = await simpanMetodePembayaranKeServer(draf);
+      setTersimpan(hasil);
+      setDraf(hasil);
+      setTanda(true);
+      window.setTimeout(() => setTanda(false), 2600);
+      mintaPopupHasil({
+        sukses: true,
+        judul: "Metode Pembayaran Tersimpan",
+        pesan: `Kartu total Honor guru kini menampilkan “${labelMetodePembayaran(hasil)}”.`,
+      });
+    } catch (e) {
+      const pesan =
+        e instanceof Error ? e.message : "Gagal menyimpan metode pembayaran.";
+      setError(pesan);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Metode Pembayaran Gagal Disimpan",
+        pesan,
+      });
+    } finally {
+      setMenyimpan(false);
+    }
+  }
+
+  return (
+    <section className="a-card" aria-label="Metode pembayaran">
+      {memuat ? (
+        <p className="h-catatan" role="status">
+          Memuat pengaturan dari server…
+        </p>
+      ) : (
+        <>
+          <div
+            role="radiogroup"
+            aria-label="Metode pembayaran honor"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            {PILIHAN_METODE.map((p) => {
+              const dipilih = draf === p.nilai;
+              return (
+                <button
+                  key={p.nilai}
+                  type="button"
+                  role="radio"
+                  aria-checked={dipilih}
+                  onClick={() => setDraf(p.nilai)}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    width: "100%",
+                    minHeight: 48,
+                    padding: "13px 14px",
+                    borderRadius: 14,
+                    border: dipilih
+                      ? "1.5px solid #0d6e5c"
+                      : "1.5px solid #d8e2dd",
+                    background: dipilih ? "#eef7f3" : "#fff",
+                    cursor: "pointer",
+                    font: "inherit",
+                    textAlign: "left",
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      flex: "none",
+                      width: 20,
+                      height: 20,
+                      marginTop: 1,
+                      borderRadius: "50%",
+                      border: dipilih
+                        ? "2px solid #0d6e5c"
+                        : "2px solid #9db3aa",
+                      background: "#fff",
+                      display: "grid",
+                      placeItems: "center",
+                    }}
+                  >
+                    {dipilih && (
+                      <span
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          background: "#0d6e5c",
+                        }}
+                      />
+                    )}
+                  </span>
+                  <span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontWeight: 700,
+                        color: "#14201c",
+                        fontSize: "clamp(14px, 4vw, 15.5px)",
+                      }}
+                    >
+                      {p.judul}
+                    </span>
+                    <span
+                      style={{
+                        display: "block",
+                        marginTop: 3,
+                        color: "#5b6b66",
+                        fontSize: "clamp(13px, 3.7vw, 14px)",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {p.keterangan}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="h-catatan">
+            Pilihan ini tersimpan di server dan berlaku untuk kartu
+            total Honor di semua perangkat guru. Pilihan ini hanya
+            mengubah tulisan metode pembayaran — angka dan perhitungan
+            honor tidak berubah.
+          </p>
+
+          {error && (
+            <div className="a-error" role="alert" style={{ marginBottom: 12 }}>
+              {error}
+            </div>
+          )}
+          {tanda && (
+            <div className="a-sukses" role="status" style={{ marginBottom: 12 }}>
+              Tersimpan.
+            </div>
+          )}
+          <button
+            type="button"
+            className="a-btn a-btn-hijau a-btn-penuh"
+            onClick={simpan}
+            disabled={!berubah || menyimpan}
+          >
+            {menyimpan ? "Menyimpan…" : "Simpan Metode Pembayaran"}
+          </button>
+        </>
+      )}
+    </section>
+  );
 }
 
 /* ---------- Halaman ---------- */
@@ -417,6 +631,10 @@ export default function HonorPenyesuaianPage() {
             Simpan Pengaturan
           </button>
         </section>
+
+        {/* ===== Metode Pembayaran (setelan server) ===== */}
+        <h2 className="a-judul-seksi">Metode Pembayaran</h2>
+        <KartuMetodePembayaran />
 
         {/* ===== Katalog Jenis Penyesuaian ===== */}
         <h2 className="a-judul-seksi">Katalog Jenis Penyesuaian</h2>

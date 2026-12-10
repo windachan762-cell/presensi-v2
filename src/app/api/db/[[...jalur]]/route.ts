@@ -69,6 +69,14 @@ import {
   bacaKontakBantuanServer,
   simpanKontakBantuanServer,
 } from "../../../../lib/kontak-bantuan-server";
+import {
+  bacaMetodePembayaranServer,
+  simpanMetodePembayaranServer,
+} from "../../../../lib/metode-pembayaran-server";
+import {
+  METODE_PEMBAYARAN_BAWAAN,
+  metodePembayaranSah,
+} from "../../../../lib/metode-pembayaran";
 import { validasiKontakBantuan } from "../../../../lib/kontak-bantuan";
 import {
   bacaPenandaDikosongkanServer,
@@ -110,6 +118,11 @@ import {
      POST /api/db/sumber-peta         → simpan provider peta
                                         ("google"|"osm", dari
                                         Pengaturan Admin)
+     GET  /api/db/metode-pembayaran   → metode pembayaran honor
+                                        (publik: { metode })
+     POST /api/db/metode-pembayaran   → simpan metode pembayaran
+                                        ("tunai"|"transfer", dari
+                                        Honor & Penyesuaian admin)
      GET  /api/db/data-dikosongkan    → penanda Reset Total {pada}
                                         (publik; null bila belum
                                         pernah dikosongkan) — pembaca
@@ -985,6 +998,63 @@ async function tanganiSumberPetaPost(req: Request) {
   }
 }
 
+/* ---------- metode pembayaran honor (setelan admin) ---------- */
+
+async function tanganiMetodePembayaranGet() {
+  if (!tursoTerkonfigurasi()) {
+    /* Server DB belum terhubung: sajikan nilai bawaan agar kartu
+       total Honor tetap tampil dengan metode bawaan. */
+    return NextResponse.json(
+      { metode: METODE_PEMBAYARAN_BAWAAN },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const metode = await bacaMetodePembayaranServer(db);
+    return NextResponse.json(
+      { metode },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca metode pembayaran." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiMetodePembayaranPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { metode?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (!metodePembayaranSah(isi.metode)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Metode pembayaran wajib 'tunai' atau 'transfer'." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanMetodePembayaranServer(db, isi.metode);
+    return NextResponse.json({ ok: true, metode: isi.metode });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan metode pembayaran." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- kontak bantuan WhatsApp (setelan admin — audit R15) ---------- */
 
 async function tanganiKontakBantuanGet() {
@@ -1064,6 +1134,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") return tanganiPedomanFileGet(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
+  if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranGet();
   if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanGet();
   if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();
   return jalurTidakDikenal();
@@ -1081,6 +1152,7 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") return tanganiPedomanChunkPost(req);
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahPost(req);
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaPost(req);
+  if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranPost(req);
   if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanPost(req);
   if (j.length === 1 && j[0] === "reset") return tanganiResetPost(req);
   return jalurTidakDikenal();

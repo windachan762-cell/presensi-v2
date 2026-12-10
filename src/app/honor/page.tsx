@@ -47,6 +47,11 @@ import {
 } from "../../lib/jabatan";
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
+import { useMetodePembayaran } from "../../components/MetodePembayaran";
+import {
+  labelMetodePembayaran,
+  subteksMetodePembayaran,
+} from "../../lib/metode-pembayaran";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
 
@@ -160,6 +165,24 @@ function BankIcon() {
       <path d="M3.5 9 12 4l8.5 5" />
       <path d="M4.5 9v9M9.5 9v9M14.5 9v9M19.5 9v9" />
       <path d="M3 20.5h18" />
+    </svg>
+  );
+}
+
+function TunaiIcon() {
+  return (
+    <svg width={16} height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M6 9.2h.01M18 14.8h.01" strokeWidth="2.6" />
     </svg>
   );
 }
@@ -487,6 +510,9 @@ function kelasChip(status: StatusPeriode): string {
 
 export default function HonorPage() {
   const profil = useProfilAkun();
+  /* Metode pembayaran dari setelan server (Admin Sekolah →
+     Honor & Penyesuaian); bawaan "tunai" → "Pembayaran Tunai". */
+  const metodePembayaran = useMetodePembayaran();
   /* Slug guru sesi efektif (F1) — kunci penyesuaian & saringan sesi. */
   const [guruId, setGuruId] = useState("");
   const [siap, setSiap] = useState(false);
@@ -944,19 +970,25 @@ export default function HonorPage() {
               </div>
             </section>
 
-            {/* Kartu total */}
+            {/* Kartu total — pil & subteks metode mengikuti setelan
+                server Metode Pembayaran (bawaan: Pembayaran Tunai). */}
             <section className="h-total-card">
               <div className="h-total-top">
                 <span className="h-total-label">Total Gaji &amp; Honor Bersih</span>
                 <span className="h-bank-pill">
-                  <BankIcon />
-                  Transfer Bank
+                  {metodePembayaran === "transfer" ? (
+                    <BankIcon />
+                  ) : (
+                    <TunaiIcon />
+                  )}
+                  {labelMetodePembayaran(metodePembayaran)}
                 </span>
               </div>
               <p className="h-total-amount">{formatRp(hitungan.totalBersih)}</p>
               <p className="h-total-sub">
-                Ditransfer ke rekening terdaftar • {hitungan.jpMengajar} JP
-                Mengajar + {hitungan.jpPiket} JP Piket terverifikasi
+                {subteksMetodePembayaran(metodePembayaran)} •{" "}
+                {hitungan.jpMengajar} JP Mengajar + {hitungan.jpPiket} JP
+                Piket terverifikasi
               </p>
             </section>
 
