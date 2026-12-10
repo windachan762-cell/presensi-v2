@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -367,7 +368,7 @@ export default function KelolaAdminPage() {
                 </span>
                 <span className="ka-teks">
                   <span className="ka-nama" style={{ display: "block" }}>
-                    {a.nama}
+                    {namaTampil(a.nama)}
                   </span>
                   <span className="ka-email" style={{ display: "block" }}>
                     {a.email}
@@ -478,7 +479,7 @@ export default function KelolaAdminPage() {
             </button>
             <h2>Cabut Admin?</h2>
             <p className="a-modal-sub">
-              {targetCabut.nama} ({targetCabut.email}) tidak lagi dapat masuk
+              {namaTampil(targetCabut.nama)} ({targetCabut.email}) tidak lagi dapat masuk
               sebagai admin setelah aksesnya dicabut.
             </p>
             <div className="a-modal-aksi">

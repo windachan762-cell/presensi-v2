@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -769,7 +770,7 @@ export default function DataGuruPage() {
       jabatanBaru,
     );
     const ringkasan = [
-      `${nama} (${email})`,
+      `${namaTampil(nama)} (${email})`,
       `Peran: ${
         record.peranAkun === "pemilik"
           ? "Pemilik"
@@ -1038,7 +1039,7 @@ export default function DataGuruPage() {
         permintaanTampil.map((r) => (
           <div className="d-reset-kartu" key={r.id}>
             <div className="d-reset-teks">
-              <p className="d-reset-nama">{r.nama}</p>
+              <p className="d-reset-nama">{namaTampil(r.nama)}</p>
               <p className="d-reset-email">{r.email}</p>
               <p className="d-reset-waktu">{r.waktu}</p>
             </div>
@@ -1090,7 +1091,7 @@ export default function DataGuruPage() {
               </span>
               <div className="d-guru-isi">
                 <div className="d-guru-nama-baris">
-                  <h3 className="d-guru-nama">{g.nama}</h3>
+                  <h3 className="d-guru-nama">{namaTampil(g.nama)}</h3>
                   {g.aktif ? (
                     <span className="a-pill a-pill-mint">Aktif</span>
                   ) : (
@@ -1796,7 +1797,7 @@ export default function DataGuruPage() {
             </button>
             <h2 id="d-judul-hapus">Hapus Data Guru?</h2>
             <p className="a-modal-sub">
-              Data <strong>{guruHapus.nama}</strong> akan dihapus permanen beserta penugasan
+              Data <strong>{namaTampil(guruHapus.nama)}</strong> akan dihapus permanen beserta penugasan
               mapel dan jabatannya. Tindakan ini tidak dapat dibatalkan.
             </p>
             <div className="a-modal-aksi d-modal-aksi">

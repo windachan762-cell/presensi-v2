@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -598,7 +599,7 @@ export default function AdminGajiPage() {
                       {g.inisial}
                     </span>
                     <div>
-                      <h3>{g.nama}</h3>
+                      <h3>{namaTampil(g.nama)}</h3>
                       <p>
                         {g.mapel} • {g.jenjang}
                       </p>
@@ -681,7 +682,7 @@ export default function AdminGajiPage() {
               <CloseIcon />
             </button>
             <h2>Cairkan Gaji &amp; Honor</h2>
-            <p className="a-modal-sub">{modal.guru.nama}</p>
+            <p className="a-modal-sub">{namaTampil(modal.guru.nama)}</p>
             <div className="a-kotak-info">
               <div className="g-slip-baris">
                 <span className="g-slip-label">Periode</span>

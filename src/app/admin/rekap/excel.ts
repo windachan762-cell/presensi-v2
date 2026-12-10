@@ -4,6 +4,7 @@
 // exceljs agar bisa dimuat dinamis saat ekspor diklik dan diuji
 // terpisah lewat node.
 
+import { namaTampil } from "../../../lib/nama-gelar";
 import ExcelJS from "exceljs";
 
 export interface BarisMapelExcel {
@@ -257,7 +258,7 @@ export async function bangunWorkbookDH(opts: {
     const no = ws.getCell(start, 1);
     no.value = idx + 1;
     const nama = ws.getCell(start, 2);
-    nama.value = t.nama;
+    nama.value = namaTampil(t.nama);
     nama.font = { name: FONT, size: 11, bold: true };
     nama.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     no.alignment = { horizontal: "center", vertical: "middle" };

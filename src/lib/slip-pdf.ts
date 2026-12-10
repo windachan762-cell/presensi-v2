@@ -20,6 +20,7 @@ import {
 import { jpEfektifSesi, type SesiPresensi } from "./sesi";
 import { formatTanggalSesi } from "./sesi-tampil";
 import { bacaTtdGuru, penandaTanganMengetahui } from "./ttd";
+import { namaTampil } from "./nama-gelar";
 import { bacaLogoSekolahCermin } from "./logo-sekolah";
 import {
   hariIniWIB,
@@ -759,7 +760,7 @@ export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
     const g = bacaTtdGuru();
     if (g && g.startsWith("data:image/")) ttdGuru = g;
     const penanda = penandaTanganMengetahui();
-    namaAdmin = penanda.nama;
+    namaAdmin = namaTampil(penanda.nama);
     ttdAdmin = penanda.ttd;
   } catch {
     /* abaikan — kolom TTD dikosongkan */
@@ -777,7 +778,7 @@ export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
     periodeLabel: arg.labelPeriode,
     periodeBerkas: arg.labelPeriode,
     periodeGajian: arg.periode,
-    namaGuru: arg.namaGuru,
+    namaGuru: namaTampil(arg.namaGuru),
     nip: arg.nip,
     tarif,
     baris,

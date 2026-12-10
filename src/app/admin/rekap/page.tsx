@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -710,7 +711,7 @@ export default function RekapPage() {
             <div className="a-card r-dh-kartu" key={g.slug}>
               <div className="r-dh-kepala">
                 <div className="r-baris-identitas">
-                  <span className="r-baris-nama">{g.nama}</span>
+                  <span className="r-baris-nama">{namaTampil(g.nama)}</span>
                   <span className="r-baris-mapel">
                     {g.totalJp} JP • Honor {formatRp(g.honor)}
                   </span>
@@ -921,7 +922,7 @@ export default function RekapPage() {
             </button>
             <h2>Rincian Penyesuaian</h2>
             <p className="a-modal-sub">
-              {modalGuru.nama} • {periodeAktif ? labelPeriode(periodeAktif) : ""}
+              {namaTampil(modalGuru.nama)} • {periodeAktif ? labelPeriode(periodeAktif) : ""}
             </p>
             <div className="a-kotak-info">
               {modalGuru.entri.map((p) => (

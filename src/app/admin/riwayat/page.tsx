@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -307,7 +308,7 @@ export default function RiwayatAdminPage() {
                 >
                   <span className="a-avatar">{g.inisial}</span>
                   <span className="rw-baris-identitas">
-                    <span className="rw-baris-nama">{g.nama}</span>
+                    <span className="rw-baris-nama">{namaTampil(g.nama)}</span>
                     <span className="rw-baris-meta">
                       {g.mapel ?? "Mapel belum tercatat"}
                       {g.jenjang ? ` · ${g.jenjang}` : ""} · {g.sesi.length} sesi tercatat
@@ -338,7 +339,7 @@ export default function RiwayatAdminPage() {
             <div className="rw-guru-kepala">
               <span className="a-avatar">{guruAktif.inisial}</span>
               <div className="rw-baris-identitas">
-                <div className="rw-baris-nama">{guruAktif.nama}</div>
+                <div className="rw-baris-nama">{namaTampil(guruAktif.nama)}</div>
                 <div className="rw-baris-meta">
                   {guruAktif.mapel ?? "Mapel belum tercatat"}
                   {guruAktif.jenjang ? ` · ${guruAktif.jenjang}` : ""}

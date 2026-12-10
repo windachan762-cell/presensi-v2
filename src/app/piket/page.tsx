@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../lib/nama-gelar";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -578,7 +579,7 @@ export default function PiketPage() {
       { tipe: "peran", peran: "admin" },
       "presensi",
       `Presensi piket masuk — ${PENGGANTI.nama}`,
-      `Menggantikan ${guru?.nama ?? ""} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`
+      `Menggantikan ${namaTampil(guru?.nama ?? "")} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`
     );
     return record;
   }
@@ -869,7 +870,7 @@ export default function PiketPage() {
           >
             <span className="k-avatar k-avatar-green">{guru.inisial}</span>
             <span className="k-person-text">
-              <strong>{guru.nama}</strong>
+              <strong>{namaTampil(guru.nama)}</strong>
               <span>{guru.mapel}</span>
             </span>
             <span className="k-chevron">
@@ -906,7 +907,7 @@ export default function PiketPage() {
                     {g.inisial}
                   </span>
                   <span className="k-person-text">
-                    <strong>{g.nama}</strong>
+                    <strong>{namaTampil(g.nama)}</strong>
                     <span>{g.mapel}</span>
                   </span>
                   {g.id === guruId && (

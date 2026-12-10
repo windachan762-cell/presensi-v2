@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -288,7 +289,7 @@ export default function KeamananAdminPage() {
             <section className="a-card" key={akun.email} style={{ marginBottom: 14 }}>
               <div className="l-pengajuan-kepala" style={{ marginBottom: 4 }}>
                 <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                  <div className="l-pengajuan-judul">{akun.nama}</div>
+                  <div className="l-pengajuan-judul">{namaTampil(akun.nama)}</div>
                   <div className="l-pengajuan-guru">{akun.email}</div>
                 </div>
                 <span className="a-pill a-pill-mint">
