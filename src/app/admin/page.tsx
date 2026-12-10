@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../components/NamaSekolah";
@@ -353,7 +354,7 @@ function bangunTindakan(): ItemTindakan[] {
   const item: ItemTindakan[] = [];
   for (const s of bacaSesi().filter((x) => x.statusVerifikasi === "menunggu")) {
     item.push({
-      judul: `Presensi ${s.jenis === "piket" ? "Piket" : "Mengajar"} ${s.guruNama}`,
+      judul: `Presensi ${s.jenis === "piket" ? "Piket" : "Mengajar"} ${namaTampil(s.guruNama)}`,
       sub: `${s.mapel}${s.kelas ? ` • Kelas ${s.kelas}` : ""} • ${s.jamMulai} WIB`,
       href: "/admin/verifikasi",
       warna: "ab-ikon-peach",
@@ -363,7 +364,7 @@ function bangunTindakan(): ItemTindakan[] {
   for (const a of bangunAntrean()) {
     item.push({
       judul: `Pengajuan Kata Sandi — ${a.jenis}`,
-      sub: `${a.nama} • ${a.waktu}`,
+      sub: `${namaTampil(a.nama)} • ${a.waktu}`,
       href: "/admin/pengajuan-sandi",
       warna: "ab-ikon-pink",
       ikon: <LockResetIcon />,
@@ -371,7 +372,7 @@ function bangunTindakan(): ItemTindakan[] {
   }
   for (const p of bacaDaftarIzin().filter((x) => x.status === "Menunggu")) {
     item.push({
-      judul: `Pengajuan Izin ${p.guru}`,
+      judul: `Pengajuan Izin ${namaTampil(p.guru)}`,
       sub: `${p.kategori} • ${p.mulai}${p.mode === "hari" ? ` – ${p.selesai}` : ""}`,
       href: "/admin/pengajuan",
       warna: "ab-ikon-mint",

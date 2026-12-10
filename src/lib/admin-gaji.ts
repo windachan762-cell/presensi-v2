@@ -27,6 +27,8 @@ export const GAJI_GURU: GuruGaji[] = [
 ];
 
 const KUNCI_CAIR = "presensi-v2:admin-gaji-cair";
+const KUNCI_CAIR_NOMINAL = "presensi-v2:admin-gaji-cair-nominal";
+const KUNCI_CAIR_WAKTU = "presensi-v2:admin-gaji-cair-waktu";
 const KUNCI_MODE = "presensi-v2:mode-gajian";
 
 /** Id guru yang status awalnya sudah cair (bawaan sebelum ada simpanan).
@@ -85,24 +87,172 @@ function petaCairMentah(): Record<string, string[]> {
   }
 }
 
-const petaCairKeItems = (peta: Record<string, string[]>): unknown[] =>
-  Object.entries(peta).map(([id, daftar]) => ({ id, daftar }));
+const petaCairKeItems = (
+  peta: Record<string, string[]>,
+  petaNominal: PetaNominalCair = {},
+  petaWaktu: PetaWaktuCair = {},
+): unknown[] =>
+  Object.entries(peta).map(([id, daftar]) => {
+    const nominal = petaNominal[id];
+    const waktu = petaWaktu[id];
+    return {
+      id,
+      daftar,
+      ...(nominal && Object.keys(nominal).length > 0 ? { nominal } : {}),
+      ...(waktu && Object.keys(waktu).length > 0 ? { waktu } : {}),
+    };
+  });
 
 function pastikanSinkronCair() {
   tarikDariServerSekali("gaji-cair", {
-    bacaLokal: () => petaCairKeItems(petaCairMentah()),
+    bacaLokal: () =>
+      petaCairKeItems(petaCairMentah(), petaNominalMentah(), petaWaktuMentah()),
     tulisCermin: (items) => {
       const peta: Record<string, string[]> = {};
-      for (const it of items as { id?: unknown; daftar?: unknown }[]) {
-        if (it && typeof it.id === "string") peta[it.id] = saringId(it.daftar);
+      const petaNominal: PetaNominalCair = {};
+      const petaWaktu: PetaWaktuCair = {};
+      for (const it of items as {
+        id?: unknown;
+        daftar?: unknown;
+        nominal?: unknown;
+        waktu?: unknown;
+      }[]) {
+        if (it && typeof it.id === "string") {
+          peta[it.id] = saringId(it.daftar);
+          const nominal = saringNominal(it.nominal);
+          if (Object.keys(nominal).length > 0) petaNominal[it.id] = nominal;
+          const waktu = saringWaktu(it.waktu);
+          if (Object.keys(waktu).length > 0) petaWaktu[it.id] = waktu;
+        }
       }
       try {
         window.localStorage.setItem(KUNCI_CAIR, JSON.stringify(peta));
+        window.localStorage.setItem(
+          KUNCI_CAIR_NOMINAL,
+          JSON.stringify(petaNominal),
+        );
+        window.localStorage.setItem(
+          KUNCI_CAIR_WAKTU,
+          JSON.stringify(petaWaktu),
+        );
       } catch {
         /* abaikan */
       }
     },
   });
+}
+
+/* ---------- Aturan cair terpusat (bug Rp0 bisa dicairkan) ----------
+   Nominal bersih ≤ Rp0 TIDAK PERNAH bisa dicairkan dan tidak
+   pernah berstatus "Sudah Cair", apa pun bendera tersimpannya.
+   Bendera lama dari masa sebelum aturan ini (guru Rp0 terlanjur
+   ditandai cair) tidak dihitung di ringkasan/filter/daftar, dan
+   dipangkas oleh pangkasBenderaCairBasi begitu teramati pada
+   data yang menetap — sehingga bila nominalnya nanti naik
+   > Rp0 pada periode yang sama, guru itu kembali "Belum Cair"
+   sampai admin benar-benar mencairkan. Pencairan sah mencatat
+   nominal saat cair; bendera tercatat > Rp0 tidak dipangkas
+   walau nominal sesaat turun ≤ Rp0 (mis. sesi dibatalkan
+   sesudah dibayar) — statusnya kembali "Sudah Cair" begitu
+   nominal naik lagi, karena uangnya memang sudah dibayar. */
+export type StatusCair = "sudah-cair" | "belum-cair" | "tanpa-honor";
+
+export function bisaDicairkan(nominalBersih: number): boolean {
+  return nominalBersih > 0;
+}
+
+export function statusCairGuru(
+  nominalBersih: number,
+  benderaCair: boolean,
+  nominalTercatat?: number,
+): StatusCair {
+  if (!bisaDicairkan(nominalBersih)) return "tanpa-honor";
+  if (benderaCair && (nominalTercatat === undefined || nominalTercatat > 0)) {
+    return "sudah-cair";
+  }
+  return "belum-cair";
+}
+
+type PetaNominalCair = Record<string, Record<string, number>>;
+
+function saringNominal(hasil: unknown): Record<string, number> {
+  if (!hasil || typeof hasil !== "object") return {};
+  const peta: Record<string, number> = {};
+  for (const [k, v] of Object.entries(hasil)) {
+    if (typeof v === "number" && Number.isFinite(v)) peta[k] = v;
+  }
+  return peta;
+}
+
+function petaNominalMentah(): PetaNominalCair {
+  if (typeof window === "undefined") return {};
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_CAIR_NOMINAL);
+    if (mentah === null) return {};
+    const hasil = JSON.parse(mentah) as unknown;
+    if (!hasil || typeof hasil !== "object") return {};
+    const peta: PetaNominalCair = {};
+    for (const [k, v] of Object.entries(hasil)) peta[k] = saringNominal(v);
+    return peta;
+  } catch {
+    return {};
+  }
+}
+
+/** Nominal tercatat saat pencairan sah, per id guru, pada periode ini. */
+export function bacaNominalCair(
+  kunciPeriode: string = kunciPeriodeBerjalan(),
+): Record<string, number> {
+  pastikanSinkronCair();
+  return petaNominalMentah()[kunciPeriode] ?? {};
+}
+
+type PetaWaktuCair = Record<string, Record<string, string>>;
+
+function saringWaktu(hasil: unknown): Record<string, string> {
+  if (!hasil || typeof hasil !== "object") return {};
+  const peta: Record<string, string> = {};
+  for (const [k, v] of Object.entries(hasil)) {
+    if (typeof v === "string" && v) peta[k] = v;
+  }
+  return peta;
+}
+
+function petaWaktuMentah(): PetaWaktuCair {
+  if (typeof window === "undefined") return {};
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_CAIR_WAKTU);
+    if (mentah === null) return {};
+    const hasil = JSON.parse(mentah) as unknown;
+    if (!hasil || typeof hasil !== "object") return {};
+    const peta: PetaWaktuCair = {};
+    for (const [k, v] of Object.entries(hasil)) peta[k] = saringWaktu(v);
+    return peta;
+  } catch {
+    return {};
+  }
+}
+
+export interface CatatanCair {
+  /** Nominal yang dicairkan; absen pada record lama. */
+  nominal?: number;
+  /** Waktu pencairan ISO; absen pada record lama (jangan dikarang). */
+  waktu?: string;
+}
+
+/** Catatan pencairan (nominal + waktu) per id guru pada periode ini —
+    dibaca halaman Honor guru untuk menampilkan status pencairannya. */
+export function bacaCatatanCair(
+  kunciPeriode: string = kunciPeriodeBerjalan(),
+): Record<string, CatatanCair> {
+  pastikanSinkronCair();
+  const nominal = petaNominalMentah()[kunciPeriode] ?? {};
+  const waktu = petaWaktuMentah()[kunciPeriode] ?? {};
+  const hasil: Record<string, CatatanCair> = {};
+  for (const id of Array.from(new Set([...Object.keys(nominal), ...Object.keys(waktu)]))) {
+    hasil[id] = { nominal: nominal[id], waktu: waktu[id] };
+  }
+  return hasil;
 }
 
 export function bacaIdCair(
@@ -135,6 +285,7 @@ export function bacaIdCair(
 export function simpanIdCair(
   ids: string[],
   kunciPeriode: string = kunciPeriodeBerjalan(),
+  catatanBaru: Record<string, CatatanCair> = {},
 ) {
   if (typeof window === "undefined") return;
   let peta: Record<string, string[]> = {};
@@ -156,12 +307,78 @@ export function simpanIdCair(
     peta = {};
   }
   peta[kunciPeriode] = Array.from(new Set(ids));
+  /* Catatan nominal+waktu: hanya untuk id yang masih berstatus
+     cair; catatanBaru (pencairan sah barusan) menimpa yang lama. */
+  const petaNominal = petaNominalMentah();
+  const petaWaktu = petaWaktuMentah();
+  const tercatatNominal: Record<string, number> = {};
+  const tercatatWaktu: Record<string, string> = {};
+  for (const id of peta[kunciPeriode]) {
+    const lamaNominal = petaNominal[kunciPeriode]?.[id];
+    if (lamaNominal !== undefined) tercatatNominal[id] = lamaNominal;
+    const lamaWaktu = petaWaktu[kunciPeriode]?.[id];
+    if (lamaWaktu !== undefined) tercatatWaktu[id] = lamaWaktu;
+    if (catatanBaru[id]?.nominal !== undefined) {
+      tercatatNominal[id] = catatanBaru[id].nominal;
+    }
+    if (catatanBaru[id]?.waktu !== undefined) {
+      tercatatWaktu[id] = catatanBaru[id].waktu;
+    }
+  }
+  if (Object.keys(tercatatNominal).length > 0) {
+    petaNominal[kunciPeriode] = tercatatNominal;
+  } else delete petaNominal[kunciPeriode];
+  if (Object.keys(tercatatWaktu).length > 0) {
+    petaWaktu[kunciPeriode] = tercatatWaktu;
+  } else delete petaWaktu[kunciPeriode];
   try {
     window.localStorage.setItem(KUNCI_CAIR, JSON.stringify(peta));
+    window.localStorage.setItem(
+      KUNCI_CAIR_NOMINAL,
+      JSON.stringify(petaNominal),
+    );
+    window.localStorage.setItem(
+      KUNCI_CAIR_WAKTU,
+      JSON.stringify(petaWaktu),
+    );
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
-  dorongKeServer("gaji-cair", petaCairKeItems(peta));
+  dorongKeServer(
+    "gaji-cair",
+    petaCairKeItems(peta, petaNominal, petaWaktu),
+  );
+}
+
+/**
+ * Pangkas bendera cair Basi: id berflag yang nominal bersihnya
+ * kini ≤ Rp0 DAN tidak punya catatan nominal pencairan sah
+ * (> Rp0). Bendera seperti itu lahir dari bug lama (Rp0 bisa
+ * dicairkan) atau data yang berubah; memangkasnya membuat guru
+ * kembali "Belum Cair" begitu nominalnya naik, bukan terlihat
+ * sudah dibayar. Pemanggil WAJIB memastikan nominal yang
+ * diberikan berasal dari data yang sudah menetap (bukan cermin
+ * kosong perangkat segar sebelum tarikan server selesai).
+ * Mengembalikan id yang dipangkas.
+ */
+export function pangkasBenderaCairBasi(
+  nominalPerId: Record<string, number>,
+  kunciPeriode: string = kunciPeriodeBerjalan(),
+): string[] {
+  const ids = bacaIdCair(kunciPeriode);
+  const tercatat = bacaNominalCair(kunciPeriode);
+  const basi = ids.filter(
+    (id) =>
+      nominalPerId[id] !== undefined &&
+      !bisaDicairkan(nominalPerId[id]) &&
+      !(tercatat[id] !== undefined && tercatat[id] > 0),
+  );
+  if (basi.length === 0) return [];
+  simpanIdCair(
+    ids.filter((id) => !basi.includes(id)),
+    kunciPeriode,
+  );
+  return basi;
 }
 
 /** Label mode penggajian dari simpanan Pengaturan admin. */

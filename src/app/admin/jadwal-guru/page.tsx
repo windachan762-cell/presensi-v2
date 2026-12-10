@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -596,7 +597,7 @@ export default function SettingJadwalGuruPage() {
             ) : null}
             {opsiGuru.map((o) => (
               <option key={o.slug} value={o.slug}>
-                {o.nama}
+                {namaTampil(o.nama)}
               </option>
             ))}
           </select>
@@ -807,7 +808,7 @@ export default function SettingJadwalGuruPage() {
         )}
 
         <div className="a-judul-seksi">
-          <span>Jadwal {guruAktif ? guruAktif.nama : "Guru"}</span>
+          <span>Jadwal {guruAktif ? namaTampil(guruAktif.nama) : "Guru"}</span>
           <span className="a-kanan">{entriGuru.length} Sesi / Minggu</span>
         </div>
 

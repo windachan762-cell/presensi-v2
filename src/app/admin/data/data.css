@@ -328,3 +328,143 @@
   .d-jabatan-tambah .a-btn { width: 100%; }
   .d-jabatan-tambah .d-input-rp { flex: 1 1 140px; }
 }
+
+/* ===== Form guru berkelompok (rancangan ulang 2026-12-10) ===== */
+/* Ruang gulir modal: field galat yang digulir otomatis tidak
+   tertutup bilah aksi menempel di dasar. */
+.d-modal-guru { scroll-padding-bottom: 104px; }
+.d-grup {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fbfcfb;
+}
+.d-grup:first-of-type { margin-top: 10px; }
+.d-grup-judul {
+  font-size: clamp(15px, 4.3vw, 17px);
+  font-weight: 800;
+  color: #0b5345;
+  margin: 0;
+}
+.d-grup-sub {
+  font-size: clamp(12.5px, 3.5vw, 13.5px);
+  color: #5b6b66;
+  margin: 3px 0 2px;
+  line-height: 1.45;
+}
+.d-grup .a-label { margin-top: 16px; }
+.d-wajib { color: #c0392b; font-weight: 800; }
+.d-opsional { color: #5b6b66; font-weight: 600; font-size: 0.92em; }
+.d-bantu {
+  font-size: clamp(12.5px, 3.5vw, 13.5px);
+  color: #5b6b66;
+  line-height: 1.5;
+  margin: 7px 0 0;
+}
+.d-galat-field {
+  font-size: clamp(12.5px, 3.5vw, 13.5px);
+  font-weight: 700;
+  color: #a11f16;
+  line-height: 1.45;
+  margin: 7px 0 0;
+}
+.d-input-galat { border-color: #d64541 !important; }
+
+/* Sandi + tombol acak sebaris */
+.d-sandi-baris { display: flex; gap: 12px; align-items: stretch; }
+.d-sandi-baris .a-input { flex: 1; min-width: 0; }
+.d-btn-acak { flex: none; min-height: 52px; padding: 10px 16px; }
+@media (max-width: 420px) {
+  .d-sandi-baris { flex-wrap: wrap; }
+  .d-btn-acak { width: 100%; }
+}
+
+/* Jenjang pilihan ganda */
+.d-jenjang-baris { display: flex; gap: 12px; }
+.d-jenjang-pilih {
+  flex: 1;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  color: #44534d;
+  font: inherit;
+  font-weight: 800;
+  font-size: clamp(15px, 4.2vw, 17px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out;
+}
+.d-jenjang-pilih svg { width: 20px; height: 20px; }
+.d-jenjang-pilih.nyala {
+  background: #0d6e5c;
+  border-color: #0d6e5c;
+  color: #fff;
+}
+.d-jenjang-pilih:active { transform: scale(0.98); }
+
+/* Mapel per jenjang di dalam form */
+.d-mapel-jenjang { margin-top: 4px; }
+.d-mapel-pilih-baris { display: flex; gap: 12px; margin-top: 12px; align-items: stretch; }
+.d-mapel-pilih-baris .a-select { flex: 1; min-width: 0; }
+.d-btn-tambah-mapel { flex: none; min-height: 52px; padding: 10px 18px; }
+@media (max-width: 420px) {
+  .d-mapel-pilih-baris { flex-wrap: wrap; }
+  .d-btn-tambah-mapel { width: 100%; }
+}
+
+/* Pilihan peran sebagai kartu radio */
+.d-peran-baris { display: flex; flex-direction: column; gap: 12px; }
+.d-peran-pilihan {
+  min-height: 52px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  padding: 12px 14px;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+.d-peran-pilihan.nyala { border-color: #0d6e5c; background: #e9f6f1; }
+.d-peran-pilihan.d-peran-mati { opacity: 0.55; cursor: not-allowed; }
+.d-peran-nama { font-weight: 800; font-size: clamp(14.5px, 4.1vw, 16px); color: #14201c; }
+.d-peran-sub { font-size: clamp(12.5px, 3.5vw, 13.5px); color: #5b6b66; line-height: 1.45; }
+
+/* Bilah aksi MENEMPEL di dasar modal form guru: Batal + Simpan
+   selalu terlihat selama menggulir; melebar sampai tepi modal. */
+.d-bilah-aksi {
+  position: sticky;
+  bottom: calc(-1 * clamp(18px, 5vw, 26px));
+  margin: 22px calc(-1 * clamp(18px, 5vw, 26px)) calc(-1 * clamp(18px, 5vw, 26px));
+  padding: 14px clamp(18px, 5vw, 26px) calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.25);
+  display: flex;
+  gap: 12px;
+  z-index: 5;
+}
+.d-bilah-aksi .a-btn { flex: 1; min-height: 52px; }
+.d-bilah-aksi .a-btn:disabled { opacity: 0.6; cursor: wait; }
+/* Penanda proses pada tombol Simpan saat menyimpan. */
+.d-putar {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: d-putar-anim 0.7s linear infinite;
+}
+@keyframes d-putar-anim { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .d-putar { animation-duration: 2s; }
+}

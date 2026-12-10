@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -136,7 +137,7 @@ export default function PengajuanPage() {
         <div className="l-pengajuan-kepala">
           <div style={{ flex: "1 1 auto", minWidth: 0 }}>
             <div className="l-pengajuan-judul">Izin · {izin.kategori}</div>
-            <div className="l-pengajuan-guru">{izin.guru}</div>
+            <div className="l-pengajuan-guru">{namaTampil(izin.guru)}</div>
             <div className="l-pengajuan-meta">
               {izin.mode === "hari"
                 ? `${izin.mulai} – ${izin.selesai} • ${hariIzin} hari kerja`
@@ -218,7 +219,7 @@ export default function PengajuanPage() {
               <div className="l-pengajuan-kepala">
                 <div style={{ flex: "1 1 auto", minWidth: 0 }}>
                   <div className="l-pengajuan-judul">
-                    Pengajuan Ubah Kata Sandi — {sandi.nama?.trim() ? sandi.nama : "Akun Guru"}
+                    Pengajuan Ubah Kata Sandi — {sandi.nama?.trim() ? namaTampil(sandi.nama) : "Akun Guru"}
                   </div>
                   <div className="l-pengajuan-meta">
                     Kata sandi baru aktif setelah di-ACC Admin Sekolah.

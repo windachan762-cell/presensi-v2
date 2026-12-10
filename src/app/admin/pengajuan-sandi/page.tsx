@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -312,7 +313,7 @@ export default function PengajuanSandiAdminPage() {
                 >
                   <div className="l-pengajuan-kepala">
                     <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                      <div className="l-pengajuan-judul">{entri.nama}</div>
+                      <div className="l-pengajuan-judul">{namaTampil(entri.nama)}</div>
                       <div className="l-pengajuan-guru">{entri.email}</div>
                     </div>
                     <span
@@ -363,7 +364,7 @@ export default function PengajuanSandiAdminPage() {
             <section className="a-card" key={item.kunci}>
               <div className="l-pengajuan-kepala">
                 <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                  <div className="l-pengajuan-judul">{item.nama}</div>
+                  <div className="l-pengajuan-judul">{namaTampil(item.nama)}</div>
                   <div className="l-pengajuan-guru">{item.email}</div>
                   <div className="l-pengajuan-meta">{item.waktu}</div>
                 </div>

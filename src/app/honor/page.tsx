@@ -44,8 +44,7 @@ import {
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
-  jabatanDariSlug,
-  slugDariNama,
+  tunjanganJabatanGuru,
 } from "../../lib/jabatan";
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
@@ -61,6 +60,13 @@ import {
 } from "../../lib/metode-pembayaran";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
+import {
+  bacaCatatanCair,
+  bacaIdCair,
+  statusCairGuru,
+  type CatatanCair,
+} from "../../lib/admin-gaji";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 
 /**
  * Id guru yang sedang masuk = slug nama AKUN SESI EFEKTIF (F1) —
@@ -522,6 +528,14 @@ export default function HonorPage() {
   const metodePembayaran = useMetodePembayaran();
   /* Slug guru sesi efektif (F1) — kunci penyesuaian & saringan sesi. */
   const [guruId, setGuruId] = useState("");
+  /** Id dataset guru sesi (kunci record gaji-cair admin). */
+  const [idDataset, setIdDataset] = useState<string | null>(null);
+  /** Bendera + catatan pencairan periode terpilih (dari admin). */
+  const [cairPeriode, setCairPeriode] = useState<{
+    kunci: string;
+    idCair: string[];
+    catatan: Record<string, CatatanCair>;
+  }>({ kunci: "", idCair: [], catatan: {} });
   const [siap, setSiap] = useState(false);
   const [mode, setMode] = useState<ModeGajian>("2minggu");
   const [jangkar, setJangkar] = useState("2026-12-07");
@@ -566,23 +580,23 @@ export default function HonorPage() {
     const identitas = identitasGuruBerjalan();
     setGuruId(identitas.slug);
     setSemuaSesi(bacaSesiGabungan());
-    /* Tunjangan jabatan — pola yang sama dengan Rekap DH admin:
-       kolom tunjanganJabatan pada dataset guru dulu, cadangan dari
-       penugasan jabatan (lib jabatan). */
+    /* Tunjangan jabatan — aturan tunggal lib/jabatan
+       (tunjanganJabatanGuru), sama persis dengan Rekap DH & Gaji. */
     const dataset = gabungGuru(
       bacaGuruTambahan(),
       bacaGuruEdit(),
       bacaGuruTerhapus()
     );
     const ga = dataset.find((g) => slugGuru(g.nama) === identitas.slug);
-    const jabatan = jabatanDariSlug(
+    setIdDataset(ga?.id ?? null);
+    const hasilTunjangan = tunjanganJabatanGuru(
+      ga ?? { nama: identitas.nama, tunjanganJabatan: 0 },
       bacaJabatan(),
       bacaPenugasanJabatan(),
-      slugDariNama(ga?.nama ?? identitas.nama)
     );
     setTunjangan({
-      nama: jabatan?.nama ?? null,
-      nominal: ga?.tunjanganJabatan ?? jabatan?.tunjangan ?? 0,
+      nama: hasilTunjangan.jabatan?.nama ?? null,
+      nominal: hasilTunjangan.nominal,
     });
     setTarif(bacaPengaturanHonor().tarifJp);
     setTanggalHarian(hariIniWIB());
@@ -664,6 +678,52 @@ export default function HonorPage() {
       : null;
 
   const status = periode ? statusPeriode(periode) : null;
+
+  /* Status pencairan periode terpilih — record gaji-cair yang
+     sama dengan yang ditulis tombol Cairkan admin. Dimuat ulang
+     saat periode berganti dan setiap tarikan server selesai,
+     agar pencairan admin tampil tanpa memuat ulang halaman. */
+  useEffect(() => {
+    if (!periode) return;
+    const kunci = periode.kunci;
+    const muat = () =>
+      setCairPeriode({
+        kunci,
+        idCair: bacaIdCair(kunci),
+        catatan: bacaCatatanCair(kunci),
+      });
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
+  }, [periode?.kunci]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const catatanSaya =
+    idDataset && cairPeriode.kunci === periode?.kunci
+      ? cairPeriode.catatan[idDataset]
+      : undefined;
+  const statusCairSaya =
+    hitungan && periode
+      ? statusCairGuru(
+          hitungan.totalBersih,
+          Boolean(
+            idDataset &&
+              cairPeriode.kunci === periode.kunci &&
+              cairPeriode.idCair.includes(idDataset),
+          ),
+          catatanSaya?.nominal,
+        )
+      : null;
+  const waktuCairTampil = catatanSaya?.waktu
+    ? new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(catatanSaya.waktu)) + " WIB"
+    : null;
 
   /* Susun DataSlip sesuai mode slip & pilihan periode saat ini.
      Dipakai bersama oleh tombol Unduh dan Pratinjau; melempar Error
@@ -1001,6 +1061,30 @@ export default function HonorPage() {
                 Piket terverifikasi
               </p>
             </section>
+
+            {/* Status pencairan periode terpilih (efek tombol
+                Cairkan admin; aturan Rp0 yang sama). */}
+            {statusCairSaya && (
+              <section
+                className={`h-cair-kartu h-cair-${statusCairSaya}`}
+                aria-label="Status pencairan honor periode ini"
+              >
+                <span className="h-cair-judul">
+                  {statusCairSaya === "sudah-cair"
+                    ? "Sudah Cair"
+                    : statusCairSaya === "tanpa-honor"
+                      ? "Belum Ada Honor"
+                      : "Belum Cair"}
+                </span>
+                <span className="h-cair-isi">
+                  {statusCairSaya === "sudah-cair"
+                    ? `Honor periode ini sudah dicairkan: ${formatRp(catatanSaya?.nominal ?? hitungan.totalBersih)}${waktuCairTampil ? ` • ${waktuCairTampil}` : ""}.`
+                    : statusCairSaya === "tanpa-honor"
+                      ? "Belum ada honor pada periode ini."
+                      : "Honor periode ini belum dicairkan oleh Admin Sekolah."}
+                </span>
+              </section>
+            )}
 
             {/* Rincian Penerimaan */}
             <section className="h-card">

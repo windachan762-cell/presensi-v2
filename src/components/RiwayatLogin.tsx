@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../lib/nama-gelar";
 
 import "./riwayat-login.css";
 import { useEffect, useRef, useState } from "react";
@@ -306,7 +307,7 @@ export default function RiwayatLogin({
             </span>
             <span className="rl-teks">
               <span className="rl-baris-nama">
-                <span className="rl-nama">{e.nama || "—"}</span>
+                <span className="rl-nama">{namaTampil(e.nama) || "—"}</span>
                 <span
                   className={`rl-pill ${aktif ? "rl-pill-aktif" : "rl-pill-nonaktif"}`}
                 >

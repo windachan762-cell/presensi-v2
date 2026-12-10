@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -32,8 +33,7 @@ import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
-  jabatanDariSlug,
-  slugDariNama,
+  tunjanganJabatanGuru,
   type Jabatan,
   type PetaJabatanGuru,
 } from "../../../lib/jabatan";
@@ -382,15 +382,13 @@ export default function RekapPage() {
         .reduce((s, p) => s + p.nominal, 0);
 
       const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
-      let tunjangan = ga?.tunjanganJabatan ?? 0;
-      if (!tunjangan) {
-        const jab = jabatanDariSlug(
-          katalogJabatan,
-          penugasanJabatan,
-          slugDariNama(ga?.nama ?? g.nama)
-        );
-        tunjangan = jab?.tunjangan ?? 0;
-      }
+      /* Aturan tunggal tunjangan (lib/jabatan) — identik dengan
+         aturan Rekap DH sebelumnya, kini dipakai semua permukaan. */
+      const tunjangan = tunjanganJabatanGuru(
+        ga ?? { nama: g.nama, tunjanganJabatan: 0 },
+        katalogJabatan,
+        penugasanJabatan,
+      ).nominal;
 
       hasil.push({
         nama: g.nama,
@@ -713,7 +711,7 @@ export default function RekapPage() {
             <div className="a-card r-dh-kartu" key={g.slug}>
               <div className="r-dh-kepala">
                 <div className="r-baris-identitas">
-                  <span className="r-baris-nama">{g.nama}</span>
+                  <span className="r-baris-nama">{namaTampil(g.nama)}</span>
                   <span className="r-baris-mapel">
                     {g.totalJp} JP • Honor {formatRp(g.honor)}
                   </span>
@@ -924,7 +922,7 @@ export default function RekapPage() {
             </button>
             <h2>Rincian Penyesuaian</h2>
             <p className="a-modal-sub">
-              {modalGuru.nama} • {periodeAktif ? labelPeriode(periodeAktif) : ""}
+              {namaTampil(modalGuru.nama)} • {periodeAktif ? labelPeriode(periodeAktif) : ""}
             </p>
             <div className="a-kotak-info">
               {modalGuru.entri.map((p) => (

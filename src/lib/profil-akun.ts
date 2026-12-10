@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "./nama-gelar";
 
 /* SUMBER TUNGGAL PROFIL AKUN LOGIN.
    Semua permukaan yang menampilkan "saya / akun ini" (avatar, nama,
@@ -103,9 +104,12 @@ export function bacaProfilAkun(): ProfilAkun {
   ).find(
     (g) => g.email.trim().toLowerCase() === akun.email.trim().toLowerCase(),
   );
-  const nama =
+  const namaMentah =
     guruDataset?.nama?.trim() ||
     (akun.nama?.trim() ? akun.nama : AKUN_DUMMY.nama);
+  /* Gelar ditulis kanonis saat tampil ("SPD" -> "S.Pd"); data
+     tersimpan tidak diubah (slug jabatan memakai nama mentah). */
+  const nama = namaTampil(namaMentah);
   const nip = guruDataset
     ? guruDataset.nip?.trim()
       ? guruDataset.nip.trim()
@@ -134,7 +138,7 @@ export function bacaProfilAkun(): ProfilAkun {
   const jabatan = jabatanDariSlug(
     bacaJabatan(),
     bacaPenugasanJabatan(),
-    slugDariNama(guruDataset?.nama ?? nama),
+    slugDariNama(guruDataset?.nama ?? namaMentah),
   );
   return {
     nama,

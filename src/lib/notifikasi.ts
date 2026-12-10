@@ -21,6 +21,7 @@ export type JenisNotif =
   | "izin"
   | "jadwal"
   | "sandi"
+  | "gaji"
   | "umum";
 
 export interface ItemNotif {

@@ -298,6 +298,46 @@ export function simpanGuruTambahan(daftar: GuruAdmin[]) {
   dorongKeServer("guru", daftar);
 }
 
+/**
+ * Simpan domain dataset dan TUNGGU konfirmasi server (form guru
+ * satu jalur — dasar popup jujur + pemulihan antar-domain bila
+ * satu domain gagal). Cermin lokal ditulis lebih dulu; bila
+ * server menolak, cermin dikembalikan ke keadaan semula agar
+ * tampilan tidak berbohong.
+ */
+export async function simpanGuruTambahanTunggu(
+  daftar: GuruAdmin[],
+): Promise<HasilDorongTunggu> {
+  const lama = mentahTambahan();
+  simpanJSON(KUNCI_GURU_TAMBAHAN, daftar);
+  const hasil = await dorongKeServerTunggu("guru", daftar);
+  if (!hasil.ok) simpanJSON(KUNCI_GURU_TAMBAHAN, lama);
+  return hasil;
+}
+
+export async function simpanGuruEditTunggu(
+  peta: Record<string, GuruAdmin>,
+): Promise<HasilDorongTunggu> {
+  const lama = mentahEdit();
+  simpanJSON(KUNCI_GURU_EDIT, peta);
+  const hasil = await dorongKeServerTunggu("guru-edit", editKeItems(peta));
+  if (!hasil.ok) simpanJSON(KUNCI_GURU_EDIT, lama);
+  return hasil;
+}
+
+export async function simpanMapelGuruTunggu(
+  peta: PetaMapelGuru,
+): Promise<HasilDorongTunggu> {
+  const lama = mentahMapelGuru();
+  simpanJSON(KUNCI_MAPEL_GURU, peta);
+  const hasil = await dorongKeServerTunggu(
+    "mapel-guru",
+    mapelGuruKeItems(peta),
+  );
+  if (!hasil.ok) simpanJSON(KUNCI_MAPEL_GURU, lama);
+  return hasil;
+}
+
 export function bacaGuruEdit(): Record<string, GuruAdmin> {
   pastikanSinkronDatasetGuru();
   return mentahEdit();
@@ -380,6 +420,13 @@ export function bacaMapelGuru(): PetaMapelGuru {
   if (data && typeof data === "object") return data;
   // Penanda dikosongkan: penugasan contoh tidak dibangun lagi.
   return dataSudahDikosongkan() ? {} : penugasanAwal();
+}
+
+/** Isi cermin penugasan mapel apa adanya (tanpa cadangan benih
+    penugasanAwal) — basis yang aman untuk tulisan ke server. */
+export function bacaMapelGuruMentah(): PetaMapelGuru {
+  pastikanSinkronDatasetGuru();
+  return mentahMapelGuru();
 }
 
 export function simpanMapelGuru(peta: PetaMapelGuru) {
@@ -492,8 +539,18 @@ function katalogAwal(): KatalogMapel {
 export function bacaKatalogMapel(): KatalogMapel {
   pastikanSinkronDatasetGuru();
   const data = bacaJSON<KatalogMapel>(KUNCI_MAPEL);
-  if (data && Array.isArray(data.smp) && Array.isArray(data.sma)) return data;
-  // Penanda dikosongkan: katalog contoh tidak dibangun lagi.
+  if (
+    data &&
+    Array.isArray(data.smp) &&
+    Array.isArray(data.sma) &&
+    (data.smp.length > 0 || data.sma.length > 0)
+  ) {
+    return data;
+  }
+  /* Katalog tersimpan kosong (perangkat baru menarik server yang
+     belum pernah diisi): katalog awal menjadi alas agar dropdown
+     mapel form tidak kosong melompong. Sesudah Reset Total
+     katalog memang kosong. */
   return dataSudahDikosongkan() ? { smp: [], sma: [] } : katalogAwal();
 }
 

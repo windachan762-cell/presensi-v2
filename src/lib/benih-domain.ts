@@ -67,7 +67,12 @@ const PETA_BENIH: Partial<Record<DomainData, ReadonlySet<string>>> = {
   jadwal: ID_BENIH_JADWAL,
   libur: ID_BENIH_LIBUR,
   guru: ID_BENIH_GURU,
-  jabatan: ID_BENIH_JABATAN,
+  /* jabatan SENGAJA tidak disaring (2026-12-10): katalog jabatan
+     bawaan (Kepala Sekolah, dst.) adalah katalog nyata sekolah,
+     bukan data contoh orang. Menyaringnya membuat server tidak
+     pernah punya katalog itu, sehingga perangkat lain menarik
+     katalog kosong dan nama jabatan penugasan tidak teresolusi
+     (pil jabatan profil hilang lintas perangkat). */
   "katalog-penyesuaian": ID_BENIH_JENIS_PENYESUAIAN,
   banding: ID_BENIH_BANDING,
 };

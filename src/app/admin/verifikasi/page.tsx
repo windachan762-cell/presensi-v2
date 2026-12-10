@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -469,7 +470,7 @@ export default function VerifikasiPage() {
                   {v.inisial}
                 </span>
                 <div className="v-kartu-identitas">
-                  <div className="v-nama">{v.nama}</div>
+                  <div className="v-nama">{namaTampil(v.nama)}</div>
                   <div className="v-mapel">
                     {v.mapel}
                     {v.jenjang ? ` · ${v.jenjang}` : ""}
@@ -547,7 +548,7 @@ export default function VerifikasiPage() {
                   onClick={() => setDetail(v)}
                 >
                   <div className="v-diproses-info">
-                    <div className="v-diproses-nama">{v.nama}</div>
+                    <div className="v-diproses-nama">{namaTampil(v.nama)}</div>
                     <div className="v-diproses-meta">
                       {v.mapel} · {v.jam} · {v.kelas} · {v.jp} JP
                       {v.status === "tolak" && v.alasanTolak ? <> · Alasan: {v.alasanTolak}</> : null}
@@ -596,7 +597,7 @@ export default function VerifikasiPage() {
             </button>
             <h2>Detail Sesi</h2>
             <p className="a-modal-sub">
-              {detail.nama} — {detail.mapel}
+              {namaTampil(detail.nama)} — {detail.mapel}
               {detail.jenjang ? ` · ${detail.jenjang}` : ""}
             </p>
 
@@ -782,7 +783,7 @@ export default function VerifikasiPage() {
             </button>
             <h2>Tolak Presensi</h2>
             <p className="a-modal-sub">
-              {targetTolak.nama} — {targetTolak.mapel} · {targetTolak.jam} · {targetTolak.kelas}
+              {namaTampil(targetTolak.nama)} — {targetTolak.mapel} · {targetTolak.jam} · {targetTolak.kelas}
             </p>
             <span className="a-label">Alasan Penolakan</span>
             <div className="v-chip-row">

@@ -1,4 +1,5 @@
 "use client";
+import { namaTampil } from "../../../lib/nama-gelar";
 import { headerOtorisasi } from "../../../lib/auth-klien";
 import { bacaSnapshotAkunServer } from "../../../lib/akun-server";
 
@@ -426,7 +427,7 @@ export default function PengaturanAdminPage() {
             kelasInisial="s-avatar"
           />
           <div className="s-profile-text">
-            <h1 className="s-profile-name">{nama}</h1>
+            <h1 className="s-profile-name">{namaTampil(nama)}</h1>
             <p className="s-profile-nip">{email}</p>
             <span className={"a-pill l-pil-ikon " + (pemilik ? "a-pill-peach" : "a-pill-mint")}>
               <ShieldIcon />
