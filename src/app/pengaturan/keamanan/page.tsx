@@ -279,6 +279,8 @@ export default function KeamananPage() {
           Menampilkan maksimal 5 catatan terakhir, disimpan selama 60 hari.
           Akun hanya dapat masuk pada satu perangkat dalam waktu bersamaan —
           masuk di perangkat lain akan mengakhiri sesi di perangkat ini.
+          Lokasi hanya dicatat bila izin lokasi sudah diberikan di perangkat
+          itu; tanpa izin, catatan tampil tanpa lokasi.
         </p>
 
         <div className="s-info-abu">
