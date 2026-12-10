@@ -193,7 +193,11 @@ export interface HasilJpEfektif {
 
 /** "Rp100.000" — format rupiah repo (tanpa spasi sesudah Rp). */
 export function formatRp(n: number): string {
-  return "Rp" + Math.round(n).toLocaleString("id-ID");
+  const bulat = Math.round(n);
+  // Nominal minus tampil jujur: "-Rp50.000", bukan "Rp-50.000".
+  return bulat < 0
+    ? "-Rp" + Math.abs(bulat).toLocaleString("id-ID")
+    : "Rp" + bulat.toLocaleString("id-ID");
 }
 
 /**

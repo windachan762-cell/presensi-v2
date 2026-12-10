@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
 import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
@@ -41,9 +41,13 @@ import {
   ID_CAIR_AWAL,
   bacaIdCair,
   bacaLabelModeGajian,
+  bacaNominalCair,
+  pangkasBenderaCairBasi,
   simpanIdCair,
+  statusCairGuru,
   type GuruGaji,
 } from "../../../lib/admin-gaji";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import "../admin.css";
 import "./gaji.css";
 
@@ -156,6 +160,8 @@ export default function AdminGajiPage() {
      tidak pernah muncul di halaman ini. */
   const [daftarGaji, setDaftarGaji] = useState<GuruGaji[]>([]);
   const [idCair, setIdCair] = useState<string[]>([...ID_CAIR_AWAL]);
+  /** Nominal tercatat saat pencairan sah, per id guru. */
+  const [nominalCair, setNominalCair] = useState<Record<string, number>>({});
   const [labelMode, setLabelMode] = useState("Periode Penggajian 2 Minggu");
   /** Label periode dari resolver periode berjalan (bukan label statis). */
   const [labelPeriodeAktif, setLabelPeriodeAktif] = useState("");
@@ -178,11 +184,14 @@ export default function AdminGajiPage() {
     nama: string;
   } | null>(null);
 
-  useEffect(() => {
-    /* Tarik setelan TTD sejak halaman dimuat agar cermin siap
-       sebelum slip dibangun (balapan unduh pertama). */
-    tarikTtdSekali();
+  /* Muat (ulang) seluruh data gaji dari cermin lokal. Dipanggil
+     saat halaman dibuka DAN setiap tarikan server selesai —
+     tanpa ini halaman yang dibuka sebelum tarikan selesai
+     menampilkan nominal basi (kelas bug yang sama dengan
+     halaman Data). */
+  function muatGaji() {
     setIdCair(bacaIdCair());
+    setNominalCair(bacaNominalCair());
     setLabelMode(bacaLabelModeGajian());
     const periode = periodeBerjalan() ?? periodePertama();
     setLabelPeriodeAktif(labelPeriode(periode));
@@ -257,6 +266,40 @@ export default function AdminGajiPage() {
     }
     setPenyesuaian(peta);
     setEntriPenyesuaian(petaEntri);
+  }
+
+  useEffect(() => {
+    /* Tarik setelan TTD sejak halaman dimuat agar cermin siap
+       sebelum slip dibangun (balapan unduh pertama). */
+    tarikTtdSekali();
+    /* Bendera cair basi (Rp0 terlanjur cair, bug lama) hanya
+       dipangkas bila cermin dataset+bendera sudah ada
+       SEBELUM halaman dibuka (perangkat yang datanya menetap)
+       dan sesudah jeda agar tarikan server sempat menyegarkan
+       nominal — perangkat segar dengan cermin kosong tidak
+       boleh memangkas bendera sah yang belum tertarik. */
+    const cerminMenetap = [
+      "presensi-v2:admin-guru-tambahan",
+      "presensi-v2:admin-gaji-cair",
+    ].every((k) => window.localStorage.getItem(k) !== null);
+    muatGaji();
+    const segarkan = () => muatGaji();
+    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
+    let pewaktu: number | undefined;
+    if (cerminMenetap) {
+      pewaktu = window.setTimeout(() => {
+        const dipangkas = pangkasBenderaCairBasi(nominalTerbaruRef.current);
+        if (dipangkas.length > 0) {
+          setIdCair(bacaIdCair());
+          setNominalCair(bacaNominalCair());
+        }
+      }, 2500);
+    }
+    return () => {
+      window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
+      if (pewaktu !== undefined) window.clearTimeout(pewaktu);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Susun masukan slip guru ini (dipakai bersama Unduh & Pratinjau). */
@@ -337,30 +380,67 @@ export default function AdminGajiPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [modal]);
 
-  const sudahCair = (g: GuruGaji) => idCair.includes(g.id);
-  const daftarBelum = daftarGaji.filter((g) => !sudahCair(g));
-  const daftarCair = daftarGaji.filter((g) => sudahCair(g));
+  /* Status cair SATU aturan terpusat (lib/admin-gaji): nominal
+     ≤ Rp0 = tanpa-honor, tidak pernah dihitung sudah cair
+     walau bendera lama tersimpan. */
+  const statusCair = (g: GuruGaji) =>
+    statusCairGuru(bersihAkhir(g), idCair.includes(g.id), nominalCair[g.id]);
+  const daftarBelum = daftarGaji.filter((g) => statusCair(g) === "belum-cair");
+  const daftarCair = daftarGaji.filter((g) => statusCair(g) === "sudah-cair");
+  const daftarTanpaHonor = daftarGaji.filter(
+    (g) => statusCair(g) === "tanpa-honor",
+  );
   const totalBersih = daftarGaji.reduce((s, g) => s + bersihAkhir(g), 0);
   const totalBelum = daftarBelum.reduce((s, g) => s + bersihAkhir(g), 0);
+  /* Nominal bersih terbaru per id, untuk pemangkasan bendera
+     basi tertunda di efek mount. */
+  const nominalTerbaruRef = useRef<Record<string, number>>({});
+  nominalTerbaruRef.current = Object.fromEntries(
+    daftarGaji.map((g) => [g.id, bersihAkhir(g)]),
+  );
   const tampil =
     filter === "semua" ? daftarGaji : filter === "belum" ? daftarBelum : daftarCair;
 
   function cairkan(ids: string[]) {
-    const namaCair = daftarGaji.filter((g) => ids.includes(g.id));
-    const totalCair = namaCair.reduce((s, g) => s + bersihAkhir(g), 0);
+    /* Gerbang logika: hanya nominal > Rp0 yang belum cair yang
+       diproses; sisanya dilewati dan dilaporkan, tidak pernah
+       ditandai cair diam-diam. */
+    const diproses = daftarGaji.filter(
+      (g) => ids.includes(g.id) && statusCair(g) === "belum-cair",
+    );
+    const dilewati = ids.length - diproses.length;
+    setModal(null);
+    if (diproses.length === 0) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Tidak Ada yang Dicairkan",
+        pesan:
+          "Nominal bersih guru yang dipilih Rp0 atau minus, sehingga tidak ada honor yang dapat dicairkan pada periode ini.",
+      });
+      return;
+    }
+    const totalCair = diproses.reduce((s, g) => s + bersihAkhir(g), 0);
+    const nominalBaru = Object.fromEntries(
+      diproses.map((g) => [g.id, bersihAkhir(g)]),
+    );
     setIdCair((prev) => {
-      const baru = Array.from(new Set([...prev, ...ids]));
-      simpanIdCair(baru);
+      const baru = Array.from(
+        new Set([...prev, ...diproses.map((g) => g.id)]),
+      );
+      simpanIdCair(baru, undefined, nominalBaru);
       return baru;
     });
-    setModal(null);
+    setNominalCair((prev) => ({ ...prev, ...nominalBaru }));
     mintaPopupHasil({
       sukses: true,
       judul: "Gaji Dicairkan",
       pesan:
-        ids.length === 1 && namaCair[0]
-          ? `Gaji ${namaCair[0].nama} sebesar ${formatRp(totalCair)} telah ditandai sudah cair untuk periode ini.`
-          : `${ids.length} guru telah ditandai sudah cair dengan total ${formatRp(totalCair)} untuk periode ini.`,
+        (diproses.length === 1
+          ? `Gaji ${diproses[0].nama} sebesar ${formatRp(totalCair)} telah ditandai sudah cair untuk periode ini.`
+          : `${diproses.length} guru telah ditandai sudah cair dengan total ${formatRp(totalCair)} untuk periode ini.`) +
+        (dilewati > 0
+          ? `\n${dilewati} guru dilewati karena nominal bersihnya Rp0 atau minus.`
+          : ""),
     });
   }
 
@@ -400,7 +480,11 @@ export default function AdminGajiPage() {
             </div>
             <span className="a-pill a-pill-mint">
               <span className="g-dot" />
-              {daftarBelum.length > 0 ? "Siap Dicairkan" : "Semua Sudah Cair"}
+              {daftarBelum.length > 0
+                ? "Siap Dicairkan"
+                : daftarCair.length > 0
+                  ? "Semua Sudah Cair"
+                  : "Belum Ada Honor"}
             </span>
           </div>
 
@@ -471,7 +555,8 @@ export default function AdminGajiPage() {
         </h2>
         <div className="g-daftar">
           {tampil.map((g) => {
-            const cair = sudahCair(g);
+            const status = statusCair(g);
+            const cair = status === "sudah-cair";
             const adj = penyesuaian[g.id] ?? 0;
             const idx = daftarGaji.indexOf(g);
             return (
@@ -497,11 +582,13 @@ export default function AdminGajiPage() {
                       </p>
                     </div>
                   </div>
-                  {cair ? (
+                  {status === "sudah-cair" ? (
                     <span className="a-pill a-pill-mint">
                       <CheckIcon className="g-cek" />
                       Sudah Cair
                     </span>
+                  ) : status === "tanpa-honor" ? (
+                    <span className="a-pill a-pill-abu">Belum Ada Honor</span>
                   ) : (
                     <span className="a-pill a-pill-peach">Menunggu</span>
                   )}
@@ -524,10 +611,14 @@ export default function AdminGajiPage() {
                       </p>
                     )}
                   </div>
-                  {cair ? (
+                  {status === "sudah-cair" ? (
                     <span className="a-btn a-btn-abu g-terkirim" aria-disabled="true">
                       <VerifiedIcon />
                       Terkirim
+                    </span>
+                  ) : status === "tanpa-honor" ? (
+                    <span className="a-btn a-btn-abu g-terkirim" aria-disabled="true">
+                      Belum Ada Honor
                     </span>
                   ) : (
                     <button
@@ -616,6 +707,8 @@ export default function AdminGajiPage() {
             <h2>Proses &amp; Cairkan Semua</h2>
             <p className="a-modal-sub">
               {daftarBelum.length} guru masih menunggu pencairan pada periode ini.
+              {daftarTanpaHonor.length > 0 &&
+                ` ${daftarTanpaHonor.length} guru dilewati karena nominal bersihnya Rp0 atau minus.`}
             </p>
             <div className="a-kotak-info">
               <div className="g-slip-baris">
@@ -631,7 +724,11 @@ export default function AdminGajiPage() {
               <button
                 type="button"
                 className="a-btn a-btn-oranye a-btn-penuh"
-                onClick={() => cairkan(daftarBelum.map((g) => g.id))}
+                onClick={() =>
+                  cairkan(
+                    [...daftarBelum, ...daftarTanpaHonor].map((g) => g.id),
+                  )
+                }
               >
                 <MoneyIcon />
                 Cairkan Sekarang
@@ -703,11 +800,13 @@ export default function AdminGajiPage() {
               )}
               <div className="g-slip-baris">
                 <span className="g-slip-label">Status</span>
-                {sudahCair(modal.guru) ? (
+                {statusCair(modal.guru) === "sudah-cair" ? (
                   <span className="a-pill a-pill-mint">
                     <CheckIcon className="g-cek" />
                     Sudah Cair
                   </span>
+                ) : statusCair(modal.guru) === "tanpa-honor" ? (
+                  <span className="a-pill a-pill-abu">Belum Ada Honor</span>
                 ) : (
                   <span className="a-pill a-pill-peach">Menunggu</span>
                 )}
