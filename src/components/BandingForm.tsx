@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mintaPopupHasil } from "../lib/popup-hasil";
+import { kirimNotif, tandaiSelesaiEntitas } from "../lib/notifikasi";
+import { akunLoginAktif } from "../lib/dummy";
 import {
   KODE_BANDING_BAWAAN,
   bacaBandingKode,
@@ -106,8 +108,19 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
       });
       return;
     }
-    const data: BandingTerkirim = { alasan: alasanBersih, fotoNama };
+    const data: BandingTerkirim = {
+      alasan: alasanBersih,
+      fotoNama,
+      diajukanPada: new Date().toISOString(),
+    };
     simpanBandingKode(kodeSesiBanding, data);
+    kirimNotif(
+      { tipe: "peran", peran: "admin" },
+      "banding",
+      `Banding presensi — ${akunLoginAktif()?.nama ?? "Guru"}`,
+      `Sesi ${kodeSesiBanding}: ${alasanBersih || "lampiran foto bukti tambahan"}`,
+      { tautan: "/admin/verifikasi", kunciEntitas: `banding:${kodeSesiBanding}` }
+    );
     setTerkirim(data);
     setError(null);
     mintaPopupHasil({
@@ -118,6 +131,7 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   };
 
   const batalkan = () => {
+    tandaiSelesaiEntitas(`banding:${kodeSesiBanding}`);
     hapusBandingKode(kodeSesiBanding);
     setTerkirim(null);
     setAlasan("");

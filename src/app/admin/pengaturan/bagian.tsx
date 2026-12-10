@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TtdPad from "../../../components/TtdPad";
 import NotifBell from "../../../components/NotifBell";
+import PreferensiNotifikasi from "../../../components/PreferensiNotifikasi";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif as kirimNotifInbox } from "../../../lib/notifikasi";
 import { AKUN_ADMIN, akunEfektif, cariAkun } from "../../../lib/dummy";
@@ -767,32 +768,6 @@ export function KartuTtdAdmin() {
 
 /* ---------- Kartu Notifikasi ---------- */
 
-interface SetelanNotif {
-  induk: boolean;
-  presensiMenunggu: boolean;
-  presensiAcc: boolean;
-  presensiDitolak: boolean;
-  jadwalBaru: boolean;
-  pengingatSesi: boolean;
-}
-
-const SETELAN_AWAL: SetelanNotif = {
-  induk: true,
-  presensiMenunggu: true,
-  presensiAcc: true,
-  presensiDitolak: true,
-  jadwalBaru: true,
-  pengingatSesi: true,
-};
-
-const JENIS_NOTIF: { kunci: keyof Omit<SetelanNotif, "induk">; label: string; sub: string }[] = [
-  { kunci: "presensiMenunggu", label: "Presensi Menunggu", sub: "Ke Admin Sekolah saat ada presensi baru menunggu verifikasi" },
-  { kunci: "presensiAcc", label: "Presensi Di-ACC", sub: "Ke guru pemilik presensi saat presensinya disetujui" },
-  { kunci: "presensiDitolak", label: "Presensi Ditolak", sub: "Ke guru pemilik presensi saat presensinya ditolak" },
-  { kunci: "jadwalBaru", label: "Jadwal Baru", sub: "Ke semua guru saat admin menerbitkan jadwal PDF baru" },
-  { kunci: "pengingatSesi", label: "Pengingat Sesi", sub: "Ke guru pemilik sesi ±10 menit sebelum sesi berakhir" },
-];
-
 interface NotifTerkirim {
   judul: string;
   isi: string;
@@ -835,9 +810,6 @@ function Saklar({
 }
 
 export function KartuNotifikasi() {
-  const [setelan, setSetelan] = useState<SetelanNotif>(SETELAN_AWAL);
-  const [setelanTersimpan, setSetelanTersimpan] = useState<SetelanNotif>(SETELAN_AWAL);
-  const [tandaNotif, setTandaNotif] = useState(false);
   const [daftarGuru, setDaftarGuru] = useState<GuruAdmin[]>([]);
   const [judulNotif, setJudulNotif] = useState("");
   const [isiNotif, setIsiNotif] = useState("");
@@ -848,19 +820,6 @@ export function KartuNotifikasi() {
   const [riwayatNotif, setRiwayatNotif] = useState<NotifTerkirim[]>([]);
 
   useEffect(() => {
-    const terapkanSetelan = () => {
-      try {
-        const s = window.localStorage.getItem(KUNCI_NOTIF_SETELAN);
-        if (s) {
-          const parsed = JSON.parse(s) as Partial<SetelanNotif>;
-          const gabung = { ...SETELAN_AWAL, ...parsed };
-          setSetelan(gabung);
-          setSetelanTersimpan(gabung);
-        }
-      } catch {
-        /* abaikan */
-      }
-    };
     const terapkanRiwayat = () => {
       try {
         const r = window.localStorage.getItem(KUNCI_NOTIF_TERKIRIM);
@@ -872,11 +831,8 @@ export function KartuNotifikasi() {
         /* abaikan */
       }
     };
-    terapkanSetelan();
     terapkanRiwayat();
-    // Migrasi Tahap A: setelan & riwayat kirim notifikasi adalah
-    // setelan server — terapkan hasil tarikan begitu tiba.
-    tarikSetelanSekali("notif-setelan", aksesCerminKunci(KUNCI_NOTIF_SETELAN, terapkanSetelan));
+    // Riwayat kirim notifikasi adalah setelan server.
     tarikSetelanSekali("notif-terkirim", aksesCerminKunci(KUNCI_NOTIF_TERKIRIM, terapkanRiwayat));
     try {
       const guru = gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus());
@@ -886,27 +842,6 @@ export function KartuNotifikasi() {
       /* abaikan */
     }
   }, []);
-
-  function simpanSetelan() {
-    try {
-      window.localStorage.setItem(KUNCI_NOTIF_SETELAN, JSON.stringify(setelan));
-    } catch {
-      mintaPopupHasil({
-        sukses: false,
-        judul: "Setelan Notifikasi Gagal Disimpan",
-        pesan: "Penyimpanan perangkat tidak dapat ditulis (penuh atau ditolak peramban).",
-      });
-      return;
-    }
-    dorongSetelan("notif-setelan", setelan);
-    setSetelanTersimpan(setelan);
-    tandaiTersimpan(setTandaNotif);
-    mintaPopupHasil({
-      sukses: true,
-      judul: "Setelan Notifikasi Tersimpan",
-      pesan: "Setelan notifikasi telah diperbarui.",
-    });
-  }
 
   function catatNotif(target: string, judul: string, isi: string) {
     const entri: NotifTerkirim = { judul, isi, target, waktu: new Date().toISOString() };
@@ -988,40 +923,13 @@ export function KartuNotifikasi() {
     <section className="a-card">
       <h2 style={GAYA_JUDUL}>Notifikasi</h2>
 
-      <div className="l-saklar-grup">
-        <Saklar
-          label="Semua Notifikasi"
-          sub="Saklar induk untuk seluruh notifikasi otomatis"
-          aktif={setelan.induk}
-          onUbah={(v) => setSetelan({ ...setelan, induk: v })}
-        />
-        {JENIS_NOTIF.map((j) => (
-          <Saklar
-            key={j.kunci}
-            label={j.label}
-            sub={j.sub}
-            aktif={setelan.induk && setelan[j.kunci]}
-            nonaktif={!setelan.induk}
-            onUbah={(v) => setSetelan({ ...setelan, [j.kunci]: v })}
-          />
-        ))}
-      </div>
-
-      <div className="l-aksi-row">
-        <button
-          type="button"
-          className="a-btn a-btn-hijau"
-          onClick={simpanSetelan}
-          disabled={JSON.stringify(setelan) === JSON.stringify(setelanTersimpan)}
-        >
-          Simpan
-        </button>
-        {tandaNotif && (
-          <span className="a-pill a-pill-mint" role="status">
-            Tersimpan
-          </span>
-        )}
-      </div>
+      <p className="l-catatan">
+        Saklar di bawah adalah preferensi akun Anda sendiri (termasuk
+        notifikasi antrean persetujuan Admin Sekolah), tersimpan di
+        server dan berlaku di semua perangkat. Setiap guru mengatur
+        notifikasinya sendiri dari Pengaturan mereka.
+      </p>
+      <PreferensiNotifikasi />
 
       <h3 className="l-subjudul">Kirim Notifikasi Khusus</h3>
       <label className="a-label" htmlFor="notif-target">

@@ -156,6 +156,9 @@ interface KeadaanDomain {
   versiTulis: number;
   dorongBerjalan: boolean;
   dorongMenunggu: unknown[] | null;
+  /** Opsi tarik terakhir yang didaftarkan lib domain — registri
+      penarik untuk mesin realtime (tarik-paksa per domain). */
+  opsiTarik?: OpsiTarik;
 }
 
 const keadaan = new Map<DomainData, KeadaanDomain>();
@@ -381,6 +384,11 @@ export interface OpsiTarik {
   /** Sesuaikan salinan yang DIUNGGAH saat migrasi perdana (bawaan:
       apa adanya). Dorongan rutin diatur lib domain masing-masing. */
   untukServer?: (items: unknown[]) => unknown[];
+  /** Gabung isi lokal dengan isi server sebelum ditulis ke cermin
+      (domain notifikasi: tulisan lokal yang belum terkirim tidak
+      boleh hilang tertimpa potret server). Hasil gabungan yang
+      berbeda dari server didorong balik agar server ikut utuh. */
+  gabung?: (lokal: unknown[], server: unknown[]) => unknown[];
 }
 
 /**
@@ -393,9 +401,39 @@ export interface OpsiTarik {
 const JEDA_TARIK_ULANG_MS = 4000;
 
 export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void {
+  tarikDomain(domain, opsi, false);
+}
+
+/** Tarik ulang satu domain dari server walau tarikan perdana sudah
+    selesai — untuk domain yang harus segar berkala (notifikasi).
+    Satu GET kecil; tarikan yang sedang berjalan tidak digandakan. */
+export function tarikUlangDomain(domain: DomainData, opsi?: OpsiTarik): void {
+  const pakai = opsi ?? state(domain).opsiTarik;
+  if (!pakai) return;
+  tarikDomain(domain, pakai, true);
+}
+
+/** Domain yang penariknya sudah terdaftar (pernah dibaca lib-nya
+    pada sesi ini) — hanya domain ini yang bisa ditarik realtime. */
+export function domainTerdaftarSinkron(): DomainData[] {
+  return Array.from(keadaan.entries())
+    .filter(([, s]) => s.opsiTarik !== undefined)
+    .map(([d]) => d);
+}
+
+/** true bila domain punya dorongan lokal yang belum selesai
+    terkirim — tarikan realtime melewatinya dulu (anti-timpa). */
+export function domainAdaDoronganTertunda(domain: DomainData): boolean {
+  const s = keadaan.get(domain);
+  if (!s) return false;
+  return s.dorongBerjalan || s.dorongMenunggu !== null;
+}
+
+function tarikDomain(domain: DomainData, opsi: OpsiTarik, paksa: boolean): void {
   if (typeof window === "undefined") return;
   const s = state(domain);
-  if (s.tarikBerjalan || s.tarikSelesai) return;
+  s.opsiTarik = opsi;
+  if (s.tarikBerjalan || (s.tarikSelesai && !paksa)) return;
   // Tarikan yang gagal boleh dicoba lagi oleh panggilan baca
   // berikutnya, tetapi tidak dibanjiri: beri jeda singkat.
   if (s.tarikGagalPada && Date.now() - s.tarikGagalPada < JEDA_TARIK_ULANG_MS) {
@@ -425,7 +463,16 @@ export function tarikDariServerSekali(domain: DomainData, opsi: OpsiTarik): void
       const lokalLebihBaru = s.versiTulis !== versiAwal;
       if (data.length > 0) {
         tandaiMigrasi(domain);
-        if (!lokalLebihBaru) {
+        if (opsi.gabung) {
+          // Gabungan aman walau ada tulisan lokal selama tarikan:
+          // item lokal yang belum sampai server tetap dipertahankan.
+          const gabungan = opsi.gabung(opsi.bacaLokal(), data);
+          opsi.tulisCermin(gabungan);
+          siarkan(domain);
+          if (JSON.stringify(gabungan) !== JSON.stringify(data)) {
+            dorongKeServer(domain, gabungan);
+          }
+        } else if (!lokalLebihBaru) {
           opsi.tulisCermin(data);
           siarkan(domain);
         }

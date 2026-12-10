@@ -9,7 +9,7 @@ import "./pengajuan-sandi.css";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
-import { kirimNotif } from "../../../lib/notifikasi";
+import { kirimNotif, tandaiSelesaiEntitas } from "../../../lib/notifikasi";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bangunAntrean,
@@ -223,6 +223,8 @@ export default function PengajuanSandiAdminPage() {
       });
       return;
     }
+    tandaiSelesaiEntitas(`pengajuan-sandi:${item.email.trim().toLowerCase()}`);
+    tandaiSelesaiEntitas(`lupa-sandi:${item.email.trim().toLowerCase()}`);
     if (keputusan === "Di-ACC" && hasil.sandiSementara) {
       // Sandi sementara diterbitkan (ACC lupa/reset): sampaikan ke guru
       // lewat notifikasi — perilaku sama seperti halaman keamanan lama.
@@ -230,7 +232,8 @@ export default function PengajuanSandiAdminPage() {
         { tipe: "nama", nama: item.nama !== "—" ? item.nama : item.email },
         "sandi",
         "Kata sandi sementara diterbitkan",
-        `Pengajuan ${item.jenis === "Lupa" ? "lupa kata sandi" : "reset kata sandi"} Anda telah di-ACC Admin Sekolah. Kata sandi sementara Anda: ${hasil.sandiSementara} — segera ganti setelah masuk.`
+        `Pengajuan ${item.jenis === "Lupa" ? "lupa kata sandi" : "reset kata sandi"} Anda telah di-ACC Admin Sekolah. Kata sandi sementara Anda: ${hasil.sandiSementara} — segera ganti setelah masuk.`,
+        { tautan: "/pengaturan", penting: true }
       );
     }
     const entri: EntriDiproses = {

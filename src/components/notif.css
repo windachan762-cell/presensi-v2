@@ -196,3 +196,52 @@
   background: #0d6e5c;
   margin-top: 6px;
 }
+
+.nb-tab-baris {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px 4px;
+  flex: none;
+}
+.nb-tab {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid #d8e2dd;
+  background: #f4f8f6;
+  color: #44534d;
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.15s ease-out, color 0.15s ease-out;
+}
+.nb-tab-aktif { background: #0d6e5c; border-color: #0d6e5c; color: #fff; }
+.nb-tab-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #c2570a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.nb-chip-selesai {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #d9f5e9;
+  color: #0b6e4f;
+  font-size: 11px;
+  font-weight: 800;
+}
+.nb-ikon-banding { background: #ffe3c2; color: #8a4b08; }
+.nb-ikon-data { background: #dbeafe; color: #1d4ed8; }

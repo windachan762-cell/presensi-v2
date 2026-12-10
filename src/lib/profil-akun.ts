@@ -34,7 +34,11 @@ import {
   type PenugasanMapel,
 } from "./admin-data";
 import { KONTAK_BAWAAN, KUNCI_FOTO_PROFIL, KUNCI_KONTAK } from "./pengaturan";
-import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
+import {
+  ambilFotoProfilServer,
+  hapusFotoProfilServer,
+  unggahFotoProfil,
+} from "./foto-klien";
 import {
   dorongKeServer,
   EVENT_SINKRON_SERVER,
@@ -466,48 +470,109 @@ export function daftarEmailFotoProfil(): string[] {
   return daftar;
 }
 
-/** Simpan/hapus foto profil akun (satu-satunya penulis kunci foto).
-    Selain lokal, foto juga diunggah ke server (Turso, tabel
-    foto_profil) secara fire-and-forget ke SEMUA email wajah orang ini
-    (lihat daftarEmailFotoProfil) — foto profil di server TIDAK
-    PERNAH dihapus otomatis; kegagalan unggah tidak menghalangi
-    penyimpanan lokal. */
-export function simpanFotoProfil(dataUrl: string | null): boolean {
-  const ok = tulisFotoProfilLokal(dataUrl);
-  if (ok && dataUrl) {
-    for (const email of daftarEmailFotoProfil()) {
-      if (email) void unggahFotoProfil(email, dataUrl);
-    }
+/* Sidik foto terakhir yang DIKONFIRMASI server untuk akun ini —
+   membedakan "foto lokal belum tersinkron" (unggah ulang) dari
+   "foto dihapus di perangkat lain" (hapus lokal juga). */
+function kunciSidikFotoTersinkron(): string {
+  return `${kunciFotoProfilAkun()}:tersinkron`;
+}
+function sidikFoto(dataUrl: string | null): string {
+  if (!dataUrl) return "";
+  let h = 5381;
+  for (let i = 0; i < dataUrl.length; i++) {
+    h = ((h << 5) + h + dataUrl.charCodeAt(i)) >>> 0;
   }
-  return ok;
+  return `${dataUrl.length}:${h.toString(36)}`;
+}
+function catatFotoTersinkron(dataUrl: string | null) {
+  try {
+    const kunci = kunciSidikFotoTersinkron();
+    if (dataUrl) window.localStorage.setItem(kunci, sidikFoto(dataUrl));
+    else window.localStorage.removeItem(kunci);
+  } catch {
+    /* abaikan */
+  }
 }
 
-/** Sinkron turun foto profil dari server (sekali per pemasangan hook):
-    bila server punya foto untuk email akun dan berbeda dari lokal,
-    versi server dipakai & lokal diperbarui — agar ganti perangkat
-    foto profil ikut tampil. Foto server tidak pernah terhapus
-    otomatis, jadi aman dijadikan rujukan. */
-/* Email yang sudah disinkronkan pada sesi halaman ini — banyak
-   permukaan memasang useProfilAkun bersamaan; tanpa penanda ini
-   semuanya menembak permintaan foto yang sama berulang-ulang. */
-const emailSudahSinkron = new Set<string>();
+export interface HasilSimpanFotoProfil {
+  lokal: boolean;
+  /** true bila server mengonfirmasi unggah/hapus email utama. */
+  server: boolean;
+}
 
-async function sinkronFotoProfilDariServer(): Promise<void> {
+/** Simpan/hapus foto profil akun (satu-satunya penulis kunci foto).
+    Lokal ditulis segera; unggah/hapus server DITUNGGU untuk email
+    utama agar UI bisa jujur bila belum tersinkron. Email wajah
+    pasangan menyusul di latar. Hapus benar-benar menghapus di
+    server agar foto tidak hidup lagi lewat sinkronisasi. */
+export async function simpanFotoProfil(
+  dataUrl: string | null,
+): Promise<HasilSimpanFotoProfil> {
+  const lokal = tulisFotoProfilLokal(dataUrl);
+  if (!lokal) return { lokal: false, server: false };
+  const daftar = daftarEmailFotoProfil().filter(Boolean);
+  const [utama, ...pasangan] = daftar;
+  let server = false;
+  if (utama) {
+    server = dataUrl
+      ? await unggahFotoProfil(utama, dataUrl)
+      : await hapusFotoProfilServer(utama);
+    if (server) catatFotoTersinkron(dataUrl);
+    for (const email of pasangan) {
+      void (dataUrl
+        ? unggahFotoProfil(email, dataUrl)
+        : hapusFotoProfilServer(email));
+    }
+  }
+  return { lokal: true, server };
+}
+
+/** Sinkron turun foto profil dari server. Segar lagi saat fokus /
+    visibility kembali / versi foto-profil berubah (mesin realtime),
+    dengan rem 30 detik per email agar tidak spam permintaan.
+    - Server punya foto berbeda → pakai versi server.
+    - Server kosong tapi lokal ada & belum pernah terkonfirmasi →
+      unggah lokal (penyembuhan unggah yang dulu gagal).
+    - Server kosong & lokal sama dengan yang pernah terkonfirmasi →
+      foto dihapus di perangkat lain; hapus lokal juga. */
+const sinkronFotoTerakhir = new Map<string, number>();
+const REM_SINKRON_FOTO_MS = 30_000;
+
+export async function sinkronFotoProfilDariServer(
+  paksa = false,
+): Promise<void> {
   try {
-    const daftar = daftarEmailFotoProfil();
+    const daftar = daftarEmailFotoProfil().filter(Boolean);
     const kunci = daftar[0];
-    if (!kunci || emailSudahSinkron.has(kunci)) return;
-    emailSudahSinkron.add(kunci);
-    /* Coba tiap email wajah orang ini sampai ketemu: foto bisa saja
-       tersimpan di bawah email wajah pasangannya (dipasang dari mode
-       sebelah sebelum penyelarasan unggah dua arah berlaku). */
+    if (!kunci) return;
+    const terakhir = sinkronFotoTerakhir.get(kunci) ?? 0;
+    if (!paksa && Date.now() - terakhir < REM_SINKRON_FOTO_MS) return;
+    sinkronFotoTerakhir.set(kunci, Date.now());
     for (const email of daftar) {
-      const dariServer = await ambilFotoProfilServer(email);
+      const dariServer = await ambilFotoProfilServer(email, paksa);
       if (!dariServer) continue;
+      catatFotoTersinkron(dariServer);
       if (dariServer !== bacaFotoProfilAkun()) {
         tulisFotoProfilLokal(dariServer);
       }
       return;
+    }
+    // Server tidak punya foto untuk email mana pun.
+    const lokal = bacaFotoProfilAkun();
+    if (!lokal) return;
+    let sidikTersinkron = "";
+    try {
+      sidikTersinkron =
+        window.localStorage.getItem(kunciSidikFotoTersinkron()) ?? "";
+    } catch {
+      sidikTersinkron = "";
+    }
+    if (sidikTersinkron && sidikTersinkron === sidikFoto(lokal)) {
+      tulisFotoProfilLokal(null);
+      catatFotoTersinkron(null);
+    } else if (kunci) {
+      const ok = await unggahFotoProfil(kunci, lokal);
+      if (ok) catatFotoTersinkron(lokal);
     }
   } catch {
     /* abaikan — lokal tetap sumber cepat */
@@ -523,18 +588,31 @@ export function useProfilAkun(): ProfilAkun {
     const segarkan = () => setProfil(bacaProfilAkun());
     segarkan();
     void sinkronFotoProfilDariServer();
+    const segarkanFoto = () => void sinkronFotoProfilDariServer();
+    const padaSinkronFoto = (e: Event) => {
+      const domain = (e as CustomEvent<{ domain?: string }>).detail?.domain;
+      if (domain === "foto-profil") void sinkronFotoProfilDariServer(true);
+      segarkan();
+    };
+    const padaVisibilitas = () => {
+      if (document.visibilityState === "visible") segarkanFoto();
+    };
     window.addEventListener(EVT_PROFIL_BERUBAH, segarkan);
     window.addEventListener("storage", segarkan);
     window.addEventListener("focus", segarkan);
+    window.addEventListener("focus", segarkanFoto);
+    document.addEventListener("visibilitychange", padaVisibilitas);
     /* Cermin domain identitas (jabatan/mapel/dataset) yang baru
        tiba dari server sesudah mount wajib langsung tampil —
        tanpa ini jabatan/mapel hanya muncul sesudah fokus/reload. */
-    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
+    window.addEventListener(EVENT_SINKRON_SERVER, padaSinkronFoto);
     return () => {
       window.removeEventListener(EVT_PROFIL_BERUBAH, segarkan);
       window.removeEventListener("storage", segarkan);
       window.removeEventListener("focus", segarkan);
-      window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
+      window.removeEventListener("focus", segarkanFoto);
+      document.removeEventListener("visibilitychange", padaVisibilitas);
+      window.removeEventListener(EVENT_SINKRON_SERVER, padaSinkronFoto);
     };
   }, []);
 

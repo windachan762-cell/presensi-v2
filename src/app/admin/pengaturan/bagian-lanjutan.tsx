@@ -920,6 +920,12 @@ export function KartuCron() {
   const [kunciCronTersimpan, setKunciCronTersimpan] = useState("");
   const [pesanCron, setPesanCron] = useState("");
   const [tandaCron, setTandaCron] = useState(false);
+  const [terakhir, setTerakhir] = useState<{
+    dijalankanPada?: string;
+    selesaiOtomatis?: number;
+    antreanMenunggu?: number;
+    fotoTerhapus?: number;
+  } | null>(null);
 
   useEffect(() => {
     const terapkanDariCermin = () => {
@@ -929,6 +935,14 @@ export function KartuCron() {
           setKunciCron(kc);
           setKunciCronTersimpan(kc);
         }
+      } catch {
+        /* abaikan */
+      }
+    };
+    const terapkanTerakhir = () => {
+      try {
+        const mentah = window.localStorage.getItem("presensi-v2:cron-terakhir");
+        if (mentah) setTerakhir(JSON.parse(mentah));
       } catch {
         /* abaikan */
       }
@@ -944,19 +958,21 @@ export function KartuCron() {
     } catch {
       /* abaikan */
     }
-    // Migrasi Tahap A: kunci cron adalah setelan server — nilai
-    // lokal di atas diunggah pada tarikan perdana bila server masih
-    // kosong; nilai server menimpa cermin bila sudah ada.
+    terapkanTerakhir();
+    // Kunci cron & status jalan terakhir adalah setelan server.
     tarikSetelanSekali("kunci-cron", aksesCerminKunci(KUNCI_KUNCI_CRON, terapkanDariCermin));
+    tarikSetelanSekali(
+      "cron-terakhir",
+      aksesCerminKunci("presensi-v2:cron-terakhir", terapkanTerakhir)
+    );
   }, []);
 
   const urlCron = `https://presensi-v2-normabs-projects.vercel.app/api/cron/selesaikan-sesi?kunci=${kunciCron || "…"}`;
-  const urlCronFoto = "https://presensi-v2-normabs-projects.vercel.app/api/db/cron";
 
   function buatUlangKunciCron() {
     const kc = buatKunciCron();
     setKunciCron(kc);
-    setPesanCron("Kunci persiapan baru dibuat sebagai draf. Klik Simpan untuk menyimpannya (endpoint selesai-otomatis sendiri belum aktif di server).");
+    setPesanCron("Kunci baru dibuat sebagai draf. Klik Simpan, lalu perbarui URL di cron-job.org dengan kunci baru ini.");
   }
 
   function simpanCron() {
@@ -972,12 +988,12 @@ export function KartuCron() {
     }
     dorongSetelan("kunci-cron", kunciCron);
     setKunciCronTersimpan(kunciCron);
-    setPesanCron("Kunci persiapan cron tersimpan di perangkat ini.");
+    setPesanCron("Kunci cron tersimpan di server. Pastikan URL di cron-job.org memakai kunci ini.");
     tandaiTersimpan(setTandaCron);
     mintaPopupHasil({
       sukses: true,
       judul: "Setelan Cron Tersimpan",
-      pesan: "Kunci persiapan cron tersimpan di perangkat ini.",
+      pesan: "Kunci cron tersimpan di server dan langsung berlaku untuk endpoint cron eksternal.",
     });
   }
 
@@ -994,56 +1010,47 @@ export function KartuCron() {
     }
   }
 
+  const labelTerakhir = terakhir?.dijalankanPada
+    ? new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(terakhir.dijalankanPada)) + " WIB"
+    : "Belum pernah tercatat";
+
   return (
     <section className="a-card">
-      <h2 style={GAYA_JUDUL}>Cron &amp; Tugas Terjadwal</h2>
+      <h2 style={GAYA_JUDUL}>Cron Eksternal — Selesai Otomatis Presensi</h2>
       <p className="l-catatan" style={{ marginTop: 12 }}>
-        Satu tugas terjadwal server yang AKTIF saat ini berjalan lewat Vercel Cron.
-        Tugas lain yang dulu direncanakan lewat cron eksternal belum berjalan di
-        server — keterangannya ditulis apa adanya di bawah agar tidak menjanjikan
-        yang belum ada.
+        Endpoint cron kini <strong>aktif di server</strong> dan dipanggil
+        cron-job.org <strong>setiap menit</strong> (bukan cron Vercel). Satu
+        panggilan menjalankan semua tugas berkala: menyelesaikan sesi yang
+        jam selesai rencananya sudah lewat (JP penuh sesuai jam terencana),
+        memberi tahu Admin Sekolah soal sesi macet/tidak selesai, mengingatkan
+        antrean persetujuan yang menunggu lebih dari 6 jam, mengirim ringkasan
+        antrean pagi pukul 06.30 WIB, membersihkan notifikasi lebih dari 90
+        hari, dan menghapus foto bukti lebih dari 60 hari.
       </p>
 
       <h3 className="l-subjudul" style={{ marginTop: 14 }}>
-        Endpoint Cron Server (Aktif)
+        Cara Memasang di cron-job.org
       </h3>
-      <div className="l-info-baris">
-        <span>Nama Tugas</span>
-        <span className="l-info-angka">Pembersihan Foto Bukti</span>
-      </div>
-      <div className="l-info-baris">
-        <span>Jadwal</span>
-        <span className="l-info-angka">Setiap hari 09.30 WIB (02.30 UTC)</span>
-      </div>
-      <div className="l-info-baris">
-        <span>Aturan</span>
-        <span className="l-info-angka">Foto bukti &gt; 60 hari dihapus; foto profil tidak</span>
-      </div>
-      <label className="a-label">URL Endpoint</label>
-      <div className="l-kode-url">{urlCronFoto}</div>
-      <p className="l-catatan">
-        Endpoint ini dilindungi header <strong>Authorization: Bearer CRON_SECRET</strong>{" "}
-        — rahasia yang sama untuk semua endpoint cron server, tersimpan sebagai env
-        server dan tidak ditampilkan di halaman ini. Vercel Cron mengirim header itu
-        otomatis; penjadwal eksternal (misalnya cron-job.org) juga bisa memanggil URL
-        yang sama dengan header tersebut.
-      </p>
+      <ol className="l-catatan" style={{ paddingLeft: 20, marginTop: 8 }}>
+        <li>Salin URL cron di bawah ini.</li>
+        <li>Di cron-job.org buat cronjob baru, tempel URL tersebut.</li>
+        <li>Atur jadwal <strong>Every minute</strong> (setiap 1 menit), lalu simpan dan aktifkan.</li>
+        <li>Bila kunci diganti, klik Simpan di sini lalu perbarui URL di cron-job.org.</li>
+      </ol>
 
-      <h3 className="l-subjudul" style={{ marginTop: 18 }}>
-        Selesai Otomatis Sesi (Belum Berjalan di Server)
-      </h3>
-      <p className="l-catatan">
-        Endpoint selesai-otomatis sesi TIDAK diklaim ada: sesi presensi saat ini masih
-        tersimpan di perangkat (localStorage), belum bermigrasi ke database, jadi cron
-        server belum bisa menyelesaikannya. Penyelesaian otomatis sementara ini
-        berjalan di dalam aplikasi guru saat sesi dibuka atau melewati jam selesai.
-        Kunci &amp; URL di bawah adalah persiapan untuk tahap backend — belum aktif.
-      </p>
       <label className="a-label" htmlFor="kunci-cron">
-        Kunci Cron (Persiapan)
+        Kunci Cron
       </label>
       <input id="kunci-cron" type="text" className="a-input" value={kunciCron} readOnly />
-      <label className="a-label">URL Cron (Persiapan — belum aktif)</label>
+      <label className="a-label">URL Cron (siap salin)</label>
       <div className="l-kode-url">{urlCron}</div>
       <div className="l-aksi-row">
         <button type="button" className="a-btn a-btn-outline" onClick={buatUlangKunciCron}>
@@ -1074,19 +1081,22 @@ export function KartuCron() {
         </div>
       )}
       <div className="l-info-baris l-jarak-atas">
-        <span>Terakhir dipantau</span>
-        <span>
-          8 Des 2026, 09.15 WIB{" "}
-          <span className="a-pill a-pill-abu" style={{ marginLeft: 6 }}>
-            Contoh
-          </span>
-        </span>
+        <span>Terakhir dijalankan</span>
+        <span className="l-info-angka">{labelTerakhir}</span>
       </div>
+      {terakhir?.dijalankanPada && (
+        <div className="l-info-baris">
+          <span>Hasil terakhir</span>
+          <span className="l-info-angka">
+            {terakhir.selesaiOtomatis ?? 0} sesi selesai otomatis ·{" "}
+            {terakhir.antreanMenunggu ?? 0} antrean menunggu ·{" "}
+            {terakhir.fotoTerhapus ?? 0} foto terhapus
+          </span>
+        </div>
+      )}
       <p className="l-catatan">
-        Baris pemantauan di atas adalah data contoh tahap frontend. Aktivitas cron
-        server yang aktif (pembersihan foto bukti) tercatat di log Vercel project
-        ini; hasil tiap panggilan endpoint juga membalas ringkasan jumlah foto
-        yang terhapus.
+        Kunci yang salah atau kosong ditolak server. Jangan membagikan URL ini
+        ke pihak lain karena kunci di dalamnya membuka endpoint cron.
       </p>
     </section>
   );

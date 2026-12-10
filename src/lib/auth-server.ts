@@ -25,6 +25,7 @@ import type { Client } from "@libsql/client";
 import { bacaKonfigCaptcha, verifikasiTokenTurnstile } from "./captcha-server";
 import { konfigCaptchaPublikDari } from "./captcha";
 import { DEFINISI_DOMAIN, bacaDomain, gantiDomain } from "./data-server";
+import { naikkanVersiDomain } from "./versi-domain-server";
 
 function scryptAsync(
   sandi: string,
@@ -1035,6 +1036,35 @@ export async function prosesLupaSandiPublik(
     const pada = new Date().toISOString();
     items.push({ id: `${email}|${pada}`, email, pada, status: "menunggu" });
     await gantiDomain(db, def, items);
+    // Beri tahu Admin Sekolah (saluran Admin) — sekali per antrean
+    // menunggu email ini; respons publik tetap generik.
+    try {
+      const defNotif = DEFINISI_DOMAIN["notifikasi"];
+      const notif = (await bacaDomain(db, defNotif)) as Record<string, unknown>[];
+      const kunciEntitas = `lupa-sandi:${email}`;
+      const sudahAda = notif.some(
+        (n) => n.kunciEntitas === kunciEntitas && !n.selesaiPada,
+      );
+      if (!sudahAda) {
+        notif.unshift({
+          id: `notif-lupa-sandi-${Date.parse(pada)}`,
+          target: { tipe: "peran", peran: "admin" },
+          jenis: "sandi",
+          judul: "Pengajuan lupa kata sandi",
+          isi: `${email} mengajukan lupa kata sandi dan menunggu keputusan Admin Sekolah.`,
+          pada,
+          dibacaOleh: [],
+          saluran: "admin",
+          kategori: "sandi-data",
+          tautan: "/admin/pengajuan-sandi",
+          kunciEntitas,
+        });
+        await gantiDomain(db, defNotif, notif.slice(0, 200));
+      }
+    } catch {
+      /* notifikasi gagal tidak mengubah jawaban generik publik */
+    }
+    await naikkanVersiDomain(db, "lupa-sandi", "notifikasi");
   }
   return { ok: true };
 }

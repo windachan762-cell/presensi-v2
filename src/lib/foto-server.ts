@@ -106,6 +106,18 @@ export async function simpanFotoProfil(
    ulang di sini agar pemakai lama tidak berubah. */
 export { PASANGAN_EMAIL_PROFIL } from "./pasangan-profil";
 
+/** Hapus foto profil satu email (termasuk wajah pasangannya bila
+    diminta pemanggil lewat daftar email). */
+export async function hapusFotoProfil(
+  db: Client,
+  email: string
+): Promise<void> {
+  await db.execute({
+    sql: "DELETE FROM foto_profil WHERE email = ?",
+    args: [email],
+  });
+}
+
 /** Ambil foto profil per email; null bila pemiliknya belum pernah ganti foto.
     Bentuk baca sama dengan ambilFotoBukti di atas (baca tabel penuh,
     pilih di kode) — lihat catatan bentuk baca di sana.

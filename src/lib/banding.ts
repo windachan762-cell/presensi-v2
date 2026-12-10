@@ -12,6 +12,10 @@ import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 export interface BandingTersimpan {
   alasan: string;
   fotoNama: string | null;
+  /** ISO waktu pengajuan (pengingat antrean cron). */
+  diajukanPada?: string;
+  /** "selesai" sesudah Admin Sekolah memutuskan sesi ini. */
+  status?: string;
 }
 
 export const AWALAN_KUNCI_BANDING = "presensi-v2:banding:";
@@ -34,6 +38,9 @@ function uraiBanding(mentah: string | null): BandingTersimpan | null {
       return {
         alasan: parsed.alasan,
         fotoNama: typeof parsed.fotoNama === "string" ? parsed.fotoNama : null,
+        diajukanPada:
+          typeof parsed.diajukanPada === "string" ? parsed.diajukanPada : undefined,
+        status: typeof parsed.status === "string" ? parsed.status : undefined,
       };
     }
   } catch {
@@ -69,7 +76,12 @@ function tulisCerminBanding(items: unknown[]) {
       idServer.add(it.id);
       window.localStorage.setItem(
         kunciBandingDariKode(it.id),
-        JSON.stringify({ alasan: it.alasan ?? "", fotoNama: it.fotoNama ?? null })
+        JSON.stringify({
+          alasan: it.alasan ?? "",
+          fotoNama: it.fotoNama ?? null,
+          diajukanPada: it.diajukanPada,
+          status: it.status,
+        })
       );
     }
     // Kunci banding lokal yang tidak ada di server dihapus —
@@ -133,4 +145,11 @@ export function hapusBandingKode(kode: string): void {
     /* abaikan */
   }
   dorongKeServer("banding", enumerasiBandingLokal());
+}
+
+/** Tandai banding satu sesi selesai diputuskan Admin Sekolah. */
+export function tandaiBandingSelesai(kode: string): void {
+  const ada = bacaBandingKode(kode);
+  if (!ada || ada.status === "selesai") return;
+  simpanBandingKode(kode, { ...ada, status: "selesai" });
 }

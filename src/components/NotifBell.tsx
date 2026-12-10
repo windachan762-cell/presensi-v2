@@ -1,16 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AKUN_DUMMY, akunLoginAktif } from "../lib/dummy";
 import { bacaSnapshotAkunServer } from "../lib/akun-server";
 import {
+  kotakNotifAkun,
+  segarkanNotifikasiDariServer,
   tandaiDibaca,
   tandaiSemuaDibaca,
-  untukAkun,
+  tautanItem,
   type AkunNotif,
   type ItemNotif,
   type JenisNotif,
+  type KotakTerpilah,
 } from "../lib/notifikasi";
+import { EVENT_SINKRON_SERVER } from "../lib/sinkron-server";
 import "./notif.css";
 
 /* ---------- Ikon ---------- */
@@ -67,6 +72,8 @@ function IkonJenis({ jenis }: { jenis: JenisNotif }) {
           <path d="m9 14.5 2 2 4-4.5" />
         </svg>
       );
+    case "banding":
+    case "data":
     case "izin":
       return (
         <svg {...umum}>
@@ -163,34 +170,58 @@ function bacaAkunSesi(): AkunNotif {
 /* ---------- Komponen ---------- */
 
 export default function NotifBell() {
+  const router = useRouter();
   const [akun, setAkun] = useState<AkunNotif | null>(null);
-  const [daftar, setDaftar] = useState<ItemNotif[]>([]);
-  const [belum, setBelum] = useState(0);
+  const [kotak, setKotak] = useState<KotakTerpilah | null>(null);
+  const [tab, setTab] = useState<"admin" | "guru">("guru");
   const [terbuka, setTerbuka] = useState(false);
   const tutupRef = useRef<HTMLButtonElement>(null);
+  const tabDipilihRef = useRef(false);
 
   const segarkan = useCallback(() => {
     const a = bacaAkunSesi();
     setAkun(a);
-    const hasil = untukAkun(a);
-    setDaftar(hasil.daftar);
-    setBelum(hasil.belumDibaca);
+    const hasil = kotakNotifAkun(a);
+    setKotak(hasil);
+    // Tab awal akun admin: Admin bila ada antrean belum dibaca.
+    if (!tabDipilihRef.current) {
+      setTab(hasil.punyaTabAdmin && hasil.admin.belumDibaca > 0 ? "admin" : "guru");
+    }
   }, []);
 
   useEffect(() => {
     segarkan();
-    const id = window.setInterval(segarkan, 15000);
-    window.addEventListener("focus", segarkan);
+    segarkanNotifikasiDariServer();
+    // Kesegaran server dijaga mesin sinkron realtime tunggal
+    // (cek versi ~10 detik, tarik domain berubah, siarkan event);
+    // interval di sini hanya membaca ulang cermin lokal.
+    const id = window.setInterval(segarkan, 20000);
+    const padaFokus = () => {
+      segarkanNotifikasiDariServer();
+      segarkan();
+    };
+    const padaVisibilitas = () => {
+      if (document.visibilityState === "visible") padaFokus();
+    };
+    const padaSinkron = (e: Event) => {
+      const domain = (e as CustomEvent<{ domain?: string }>).detail?.domain;
+      if (domain === "notifikasi") segarkan();
+    };
+    window.addEventListener("focus", padaFokus);
+    document.addEventListener("visibilitychange", padaVisibilitas);
+    window.addEventListener(EVENT_SINKRON_SERVER, padaSinkron);
     return () => {
       window.clearInterval(id);
-      window.removeEventListener("focus", segarkan);
+      window.removeEventListener("focus", padaFokus);
+      document.removeEventListener("visibilitychange", padaVisibilitas);
+      window.removeEventListener(EVENT_SINKRON_SERVER, padaSinkron);
     };
   }, [segarkan]);
 
   useEffect(() => {
     if (!terbuka) return;
+    segarkanNotifikasiDariServer();
     segarkan();
-    /* Fokus awal ke tombol tutup panel (aksesibilitas dialog). */
     tutupRef.current?.focus();
     function padaTombol(e: KeyboardEvent) {
       if (e.key === "Escape") setTerbuka(false);
@@ -203,17 +234,35 @@ export default function NotifBell() {
     if (!akun) return;
     if (!item.dibacaOleh.includes(akun.email.trim().toLowerCase())) {
       tandaiDibaca(item.id, akun.email);
-      segarkan();
     }
+    const tujuan = tautanItem(item);
+    setTerbuka(false);
+    segarkan();
+    if (!tujuan) return;
+    // Notifikasi Admin: pindah mode tampilan ke Admin dulu — berlaku
+    // juga saat admin sedang switch menjadi guru.
+    if (tab === "admin" || tujuan.startsWith("/admin")) {
+      try {
+        window.localStorage.setItem("presensi-v2:mode-tampilan", "admin");
+      } catch {
+        /* abaikan */
+      }
+    }
+    router.push(tujuan);
   }
 
   function tandaiSemua() {
     if (!akun) return;
-    tandaiSemuaDibaca(akun);
+    tandaiSemuaDibaca(akun, kotak?.punyaTabAdmin ? tab : undefined);
     segarkan();
   }
 
   const kunciAkun = akun?.email.trim().toLowerCase() ?? "";
+  const belum = kotak?.totalBelumDibaca ?? 0;
+  const punyaTabAdmin = kotak?.punyaTabAdmin ?? false;
+  const saluranAktif = punyaTabAdmin ? tab : "guru";
+  const daftar = kotak ? kotak[saluranAktif].daftar : [];
+  const belumSaluran = kotak ? kotak[saluranAktif].belumDibaca : 0;
 
   return (
     <div className="nb-root">
@@ -242,7 +291,7 @@ export default function NotifBell() {
                 type="button"
                 className="nb-teks-btn"
                 onClick={tandaiSemua}
-                disabled={belum === 0}
+                disabled={belumSaluran === 0}
               >
                 Tandai semua dibaca
               </button>
@@ -256,12 +305,41 @@ export default function NotifBell() {
                 <CloseIcon />
               </button>
             </header>
+            {punyaTabAdmin && (
+              <div className="nb-tab-baris" role="tablist" aria-label="Saluran notifikasi">
+                {(["admin", "guru"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t}
+                    className={"nb-tab" + (tab === t ? " nb-tab-aktif" : "")}
+                    onClick={() => {
+                      tabDipilihRef.current = true;
+                      setTab(t);
+                    }}
+                  >
+                    {t === "admin" ? "Admin" : "Guru"}
+                    {kotak && kotak[t].belumDibaca > 0 && (
+                      <span className="nb-tab-badge">
+                        {kotak[t].belumDibaca > 9 ? "9+" : kotak[t].belumDibaca}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="nb-daftar">
               {daftar.length === 0 ? (
-                <p className="nb-kosong">Belum ada notifikasi.</p>
+                <p className="nb-kosong">
+                  {saluranAktif === "admin"
+                    ? "Tidak ada notifikasi Admin Sekolah."
+                    : "Belum ada notifikasi."}
+                </p>
               ) : (
                 daftar.map((item) => {
-                  const sudah = item.dibacaOleh.includes(kunciAkun);
+                  const sudah =
+                    item.dibacaOleh.includes(kunciAkun) || !!item.selesaiPada;
                   return (
                     <button
                       type="button"
@@ -275,7 +353,12 @@ export default function NotifBell() {
                       <span className="nb-item-isi">
                         <span className="nb-item-judul">{item.judul}</span>
                         <span className="nb-item-teks">{item.isi}</span>
-                        <span className="nb-item-waktu">{waktuRelatif(item.pada)}</span>
+                        <span className="nb-item-waktu">
+                          {waktuRelatif(item.pada)}
+                          {item.selesaiPada && (
+                            <span className="nb-chip-selesai">Selesai</span>
+                          )}
+                        </span>
                       </span>
                       {!sudah && <span className="nb-titik" aria-hidden="true" />}
                     </button>

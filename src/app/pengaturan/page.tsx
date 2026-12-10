@@ -302,14 +302,20 @@ export default function PengaturanPage() {
             </span>
           </Link>
 
-          {/* Halaman Notifikasi belum didesain user — baris statis tahap
-              ini; TANPA chevron agar tidak tampak bisa diklik. */}
-          <div className="s-menu-row">
+          <Link href="/pengaturan/notifikasi" className="s-menu-row">
             <span className="s-menu-box">
               <BellRingIcon />
             </span>
-            <span className="s-menu-label">Notifikasi Presensi &amp; Honor</span>
-          </div>
+            <span className="s-menu-label">
+              Notifikasi
+              <span className="s-menu-sub-netral">
+                Aktif/nonaktif per kategori untuk akun Anda
+              </span>
+            </span>
+            <span className="s-menu-kanan">
+              <ChevronIcon />
+            </span>
+          </Link>
 
           <Link href="/pengaturan/bantuan" className="s-menu-row">
             <span className="s-menu-box">

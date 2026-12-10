@@ -19,7 +19,8 @@ import {
   type StatusPengajuan,
 } from "../../../lib/admin-lain";
 import { hitungHariKerja, sesiById } from "../../../lib/izin";
-import { kirimNotif } from "../../../lib/notifikasi";
+import { kirimNotif, tandaiSelesaiEntitas } from "../../../lib/notifikasi";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 /* ---------- Ikon ---------- */
@@ -93,8 +94,13 @@ export default function PengajuanPage() {
   const [sandi, setSandi] = useState<PengajuanSandi | null>(null);
 
   useEffect(() => {
-    setDaftarIzin(bacaSemuaIzinAdmin());
-    setSandi(bacaPengajuanSandi());
+    const muat = () => {
+      setDaftarIzin(bacaSemuaIzinAdmin());
+      setSandi(bacaPengajuanSandi());
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
   function putuskan(pengajuan: IzinAdmin, status: StatusPengajuan) {
@@ -107,11 +113,13 @@ export default function PengajuanPage() {
       });
       return;
     }
+    tandaiSelesaiEntitas(`izin:${pengajuan.id}`);
     kirimNotif(
       { tipe: "nama", nama: pengajuan.guru },
       "izin",
       status === "Di-ACC" ? "Pengajuan izin Di-ACC" : "Pengajuan izin Ditolak",
-      `Izin ${pengajuan.kategori} Anda ${status === "Di-ACC" ? "telah disetujui" : "ditolak"} Admin Sekolah.`
+      `Izin ${pengajuan.kategori} Anda ${status === "Di-ACC" ? "telah disetujui" : "ditolak"} Admin Sekolah.`,
+      { tautan: "/izin", kunciEntitas: `keputusan-izin:${pengajuan.id}:${status}` }
     );
     setDaftarIzin((lama) =>
       lama.map((p) => (p.id === pengajuan.id ? { ...p, status } : p))

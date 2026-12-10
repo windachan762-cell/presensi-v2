@@ -7,8 +7,11 @@ import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
+import AvatarGuru from "../../../components/AvatarGuru";
 import ModeSwitch from "../../../components/ModeSwitch";
-import { kirimNotif } from "../../../lib/notifikasi";
+import { kirimNotif, tandaiSelesaiEntitas } from "../../../lib/notifikasi";
+import { tandaiBandingSelesai } from "../../../lib/banding";
+import { kodeSesi } from "../../../lib/sesi-tampil";
 import {
   VERIFIKASI_AWAL,
   bacaStatusVerifikasi,
@@ -31,7 +34,15 @@ import {
 } from "../../../lib/data-dikosongkan";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { urlFotoBukti } from "../../../lib/foto-klien";
-import { inisialDariNama } from "../../../lib/admin-data";
+import {
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+  gabungGuru,
+  inisialDariNama,
+} from "../../../lib/admin-data";
+import { slugGuru } from "../../../lib/jadwal-guru";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import "../admin.css";
 import "../verifikasi.css";
 
@@ -292,6 +303,7 @@ export default function VerifikasiPage() {
   const [statusMap, setStatusMap] = useState<Record<string, StatusVerif>>({});
   const [alasanMap, setAlasanMap] = useState<Record<string, string>>({});
   const [daftarSesi, setDaftarSesi] = useState<SesiPresensi[]>([]);
+  const [emailPerSlug, setEmailPerSlug] = useState<Record<string, string>>({});
   const [saringan, setSaringan] = useState<Saringan>("semua");
   const [targetTolak, setTargetTolak] = useState<AntreanItem | null>(null);
   const [alasanTolak, setAlasanTolak] = useState("");
@@ -306,6 +318,12 @@ export default function VerifikasiPage() {
     setAlasanMap(bacaAlasanTolak());
     setDaftarSesi(bacaSesi());
     setDikosongkan(dataSudahDikosongkan());
+    // Email guru dari dataset (permukaan admin) untuk foto profil.
+    const peta: Record<string, string> = {};
+    for (const g of gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus())) {
+      if (g.email) peta[slugGuru(g.nama)] = g.email;
+    }
+    setEmailPerSlug(peta);
   }
 
   useEffect(() => {
@@ -313,7 +331,11 @@ export default function VerifikasiPage() {
     setSiap(true);
     const segarkan = () => muat();
     window.addEventListener(EVT_DATA_DIKOSONGKAN, segarkan);
-    return () => window.removeEventListener(EVT_DATA_DIKOSONGKAN, segarkan);
+    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
+    return () => {
+      window.removeEventListener(EVT_DATA_DIKOSONGKAN, segarkan);
+      window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
+    };
   }, []);
 
   /* Modal tolak: tutup dengan tombol Escape. */
@@ -348,19 +370,30 @@ export default function VerifikasiPage() {
     } else {
       simpanStatusVerifikasi(item.id, s, alasan);
     }
+    if (s === "acc" || s === "tolak") {
+      tandaiSelesaiEntitas(`sesi:${item.id}`);
+      const record = daftarSesi.find((x) => x.id === item.id);
+      if (record) {
+        const kode = kodeSesi(record).replace(/^#/, "");
+        tandaiSelesaiEntitas(`banding:${kode}`);
+        tandaiBandingSelesai(kode);
+      }
+    }
     if (s === "acc") {
       kirimNotif(
         { tipe: "nama", nama: item.nama },
         "acc",
         "Presensi Di-ACC",
-        `${item.mapel} · ${item.jp} JP · ${item.jam} — telah disetujui Admin Sekolah.`
+        `${item.mapel} · ${item.jp} JP · ${item.jam} — telah disetujui Admin Sekolah.`,
+        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:acc` }
       );
     } else if (s === "tolak") {
       kirimNotif(
         { tipe: "nama", nama: item.nama },
         "tolak",
         "Presensi Ditolak",
-        `${item.mapel} · ${item.jam} — Alasan: ${alasan?.trim() ? alasan.trim() : "Ditolak tanpa alasan tertulis."}`
+        `${item.mapel} · ${item.jam} — Alasan: ${alasan?.trim() ? alasan.trim() : "Ditolak tanpa alasan tertulis."}`,
+        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:tolak` }
       );
     }
     muat();
@@ -466,9 +499,12 @@ export default function VerifikasiPage() {
               aria-label={`Detail sesi ${v.nama}`}
             >
               <div className="v-kartu-kepala">
-                <span className={"a-avatar" + (v.jenis === "piket" ? " a-avatar-peach" : "")}>
-                  {v.inisial}
-                </span>
+                <AvatarGuru
+                  email={emailPerSlug[slugGuru(v.nama)]}
+                  inisial={v.inisial}
+                  nama={v.nama}
+                  kelas={"a-avatar" + (v.jenis === "piket" ? " a-avatar-peach" : "")}
+                />
                 <div className="v-kartu-identitas">
                   <div className="v-nama">{namaTampil(v.nama)}</div>
                   <div className="v-mapel">

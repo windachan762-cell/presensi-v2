@@ -1,47 +1,58 @@
-// Sistem notifikasi Presensi V2 — kotak masuk per akun.
-// Migrasi Tahap A: server-first di Turso (domain "notifikasi")
-// dengan cermin localStorage perangkat ini
-// (kunci "presensi-v2:notifikasi"). Produsen memanggil kirimNotif();
-// lonceng di kepala halaman membaca lewat untukAkun().
+// Sistem notifikasi Presensi V2 — kotak masuk per akun, terpisah
+// saluran Admin (antrean persetujuan) dan Guru (pribadi).
+// Server-first di Turso (domain "notifikasi") dengan cermin
+// localStorage. Domain ini ditarik ulang berkala (~20 detik saat
+// aplikasi terbuka) agar notifikasi dari perangkat lain cepat
+// muncul; hasil tarikan DIGABUNG dengan cermin agar tulisan lokal
+// yang belum terkirim (tandai dibaca) tidak hilang.
+// Logika murni (pilah saluran, preferensi, badge) ada di
+// lib/notifikasi-inti dan teruji di Node.
 
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  tarikDariServerSekali,
+  tarikUlangDomain,
+  type OpsiTarik,
+} from "./sinkron-server";
+import { dorongSetelan, tarikSetelanSekali } from "./setelan-klien";
+import {
+  entitasSudahAda,
+  gabungItemNotif,
+  kategoriDariJenis,
+  normalisasiPreferensiNotif,
+  pilahKotakNotif,
+  saluranItem,
+  tandaiSelesaiEntitasPada,
+  type AkunNotif,
+  type ItemNotif,
+  type JenisNotif,
+  type KategoriNotif,
+  type PreferensiNotif,
+  type TargetNotif,
+} from "./notifikasi-inti";
+
+export {
+  DAFTAR_KATEGORI_NOTIF,
+  PREFERENSI_NOTIF_AWAL,
+  kategoriDariJenis,
+  kategoriItem,
+  lolosPreferensi,
+  normalisasiPreferensiNotif,
+  peranNotifDari,
+  pilahKotakNotif,
+  saluranItem,
+  tautanItem,
+  type AkunNotif,
+  type ItemNotif,
+  type JenisNotif,
+  type KategoriNotif,
+  type KotakTerpilah,
+  type PeranNotif,
+  type PreferensiNotif,
+  type TargetNotif,
+} from "./notifikasi-inti";
 
 export const KUNCI_NOTIFIKASI = "presensi-v2:notifikasi";
-
-export type PeranNotif = "guru" | "admin";
-
-export type TargetNotif =
-  | { tipe: "peran"; peran: PeranNotif }
-  | { tipe: "nama"; nama: string };
-
-export type JenisNotif =
-  | "presensi"
-  | "acc"
-  | "tolak"
-  | "izin"
-  | "jadwal"
-  | "sandi"
-  | "gaji"
-  | "umum";
-
-export interface ItemNotif {
-  id: string;
-  target: TargetNotif;
-  jenis: JenisNotif;
-  judul: string;
-  isi: string;
-  /** Waktu kirim, format ISO. */
-  pada: string;
-  /** Kunci akun (email sesi) yang sudah membaca item ini. */
-  dibacaOleh: string[];
-}
-
-export interface AkunNotif {
-  email: string;
-  nama: string;
-  /** Peran sesi apa adanya: "guru" | "admin" | "pemilik". */
-  peran: string;
-}
 
 /* ---------- Helper penyimpanan ---------- */
 
@@ -65,60 +76,64 @@ function simpanJson(kunci: string, nilai: unknown) {
   }
 }
 
-/* Kotak masuk perangkat baru KOSONG (audit R1): tiga notifikasi
-   contoh yang dulu ditanam otomatis di perangkat baru dihapus —
-   pengguna pertama tidak lagi menerima pemberitahuan karangan
-   seolah sungguhan. Notifikasi hanya lahir dari kirimNotif(). */
-
-function bacaSemua(): ItemNotif[] {
-  // Tarik server sekali per sesi; hasil tarikan menggantikan cermin.
-  tarikDariServerSekali("notifikasi", {
-    bacaLokal: () => {
-      const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
-      return Array.isArray(data) ? data : [];
-    },
-    tulisCermin: (items) => simpanJson(KUNCI_NOTIFIKASI, items),
-  });
+function bacaCermin(): ItemNotif[] {
   const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
-  if (data === null) return [];
   return Array.isArray(data) ? data : [];
 }
 
+function opsiSinkronNotif(): OpsiTarik {
+  return {
+    bacaLokal: () => bacaCermin(),
+    tulisCermin: (items) => simpanJson(KUNCI_NOTIFIKASI, items),
+    gabung: (lokal, server) =>
+      gabungItemNotif(lokal as ItemNotif[], server as ItemNotif[]),
+  };
+}
+
+function bacaSemua(): ItemNotif[] {
+  tarikDariServerSekali("notifikasi", opsiSinkronNotif());
+  return bacaCermin();
+}
+
+/** Tarik ulang notifikasi dari server sekarang (satu GET kecil).
+    Dipanggil berkala oleh lonceng, saat fokus kembali, dan saat
+    panel dibuka — bukan lagi sekali per sesi. */
+export function segarkanNotifikasiDariServer(): void {
+  tarikUlangDomain("notifikasi", opsiSinkronNotif());
+}
+
 function simpanSemua(daftar: ItemNotif[]) {
-  // Batasi pertumbuhan kotak masuk tahap contoh ini.
-  const terbatas = daftar.slice(0, 100);
+  const terbatas = daftar
+    .slice()
+    .sort((a, b) => b.pada.localeCompare(a.pada))
+    .slice(0, 200);
   simpanJson(KUNCI_NOTIFIKASI, terbatas);
   dorongKeServer("notifikasi", terbatas);
 }
 
-/* ---------- Pencocokan target ---------- */
-
-/** Peran sesi ("pemilik"/"admin") sama-sama kelompok "admin". */
-export function peranNotifDari(peran: string): PeranNotif {
-  return peran === "guru" ? "guru" : "admin";
-}
-
-function normalNama(nama: string): string {
-  return nama.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-function cocokUntuk(item: ItemNotif, akun: AkunNotif): boolean {
-  if (item.target.tipe === "peran") {
-    return item.target.peran === peranNotifDari(akun.peran);
-  }
-  return normalNama(item.target.nama) === normalNama(akun.nama);
-}
-
 /* ---------- API publik ---------- */
 
-/** Kirim satu notifikasi ke kotak masuk target. */
+export interface OpsiKirimNotif {
+  tautan?: string;
+  kunciEntitas?: string;
+  penting?: boolean;
+  kategori?: KategoriNotif;
+}
+
+/** Kirim satu notifikasi ke kotak masuk target. Bila kunciEntitas
+    diberikan dan antrean yang sama masih belum selesai, kiriman
+    duplikat dilewati (anti-spam pengajuan yang sama). */
 export function kirimNotif(
   target: TargetNotif,
   jenis: JenisNotif,
   judul: string,
   isi: string,
+  opsi: OpsiKirimNotif = {},
 ): void {
   const semua = bacaSemua();
+  if (opsi.kunciEntitas && entitasSudahAda(semua, opsi.kunciEntitas)) {
+    return;
+  }
   semua.unshift({
     id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     target,
@@ -127,23 +142,51 @@ export function kirimNotif(
     isi,
     pada: new Date().toISOString(),
     dibacaOleh: [],
+    saluran:
+      target.tipe === "peran" && target.peran === "admin"
+        ? "admin"
+        : "guru",
+    kategori: opsi.kategori ?? kategoriDariJenis(jenis),
+    tautan: opsi.tautan,
+    kunciEntitas: opsi.kunciEntitas,
+    penting: opsi.penting === true ? true : undefined,
   });
   simpanSemua(semua);
 }
 
-/** Daftar notifikasi untuk akun (terbaru dulu) + jumlah belum dibaca. */
+/** Tandai notifikasi antrean berkunci entitas selesai diputuskan
+    Admin Sekolah — badge admin tidak lagi menghitungnya. */
+export function tandaiSelesaiEntitas(kunciEntitas: string): void {
+  const { daftar, berubah } = tandaiSelesaiEntitasPada(
+    bacaSemua(),
+    kunciEntitas,
+    new Date().toISOString(),
+  );
+  if (berubah) simpanSemua(daftar);
+}
+
+/** Daftar notifikasi untuk akun (terbaru dulu) + jumlah belum
+    dibaca — gabungan kedua saluran, tersaring preferensi akun. */
 export function untukAkun(akun: AkunNotif): {
   daftar: ItemNotif[];
   belumDibaca: number;
 } {
-  const kunci = akun.email.trim().toLowerCase();
-  const daftar = bacaSemua()
-    .filter((item) => cocokUntuk(item, akun))
-    .sort((a, b) => b.pada.localeCompare(a.pada));
-  const belumDibaca = daftar.filter(
-    (item) => !item.dibacaOleh.includes(kunci),
-  ).length;
-  return { daftar, belumDibaca };
+  const kotak = pilahKotakNotif(
+    bacaSemua(),
+    akun,
+    bacaPreferensiNotif(akun.email),
+  );
+  const daftar = [...kotak.admin.daftar, ...kotak.guru.daftar].sort(
+    (a, b) => b.pada.localeCompare(a.pada),
+  );
+  return { daftar, belumDibaca: kotak.totalBelumDibaca };
+}
+
+/** Kotak terpilah Admin | Guru untuk lonceng (tab + badge terpisah).
+    Berdasar peran sesi ASLI akun — mode tampilan tidak berpengaruh,
+    jadi admin yang switch ke mode guru tetap menerima saluran Admin. */
+export function kotakNotifAkun(akun: AkunNotif) {
+  return pilahKotakNotif(bacaSemua(), akun, bacaPreferensiNotif(akun.email));
 }
 
 /** Tandai satu notifikasi sudah dibaca oleh akun (kunci = email sesi). */
@@ -160,16 +203,74 @@ export function tandaiDibaca(id: string, kunciAkun: string): void {
   if (berubah) simpanSemua(semua);
 }
 
-/** Tandai semua notifikasi milik akun sebagai sudah dibaca. */
-export function tandaiSemuaDibaca(akun: AkunNotif): void {
+/** Tandai semua notifikasi satu saluran (atau semua) sudah dibaca. */
+export function tandaiSemuaDibaca(
+  akun: AkunNotif,
+  saluran?: "admin" | "guru",
+): void {
   const kunci = akun.email.trim().toLowerCase();
+  const kotak = kotakNotifAkun(akun);
+  const idTarget = new Set(
+    (saluran
+      ? kotak[saluran].daftar
+      : [...kotak.admin.daftar, ...kotak.guru.daftar]
+    ).map((it) => it.id),
+  );
   const semua = bacaSemua();
   let berubah = false;
   for (const item of semua) {
-    if (cocokUntuk(item, akun) && !item.dibacaOleh.includes(kunci)) {
+    if (idTarget.has(item.id) && !item.dibacaOleh.includes(kunci)) {
       item.dibacaOleh.push(kunci);
       berubah = true;
     }
   }
   if (berubah) simpanSemua(semua);
 }
+
+/* ---------- Preferensi per akun (setelan server per email) ---------- */
+
+function namaSetelanPref(email: string): string {
+  return `notif-pref:${email.trim().toLowerCase()}`;
+}
+
+function kunciCerminPref(email: string): string {
+  return `presensi-v2:notif-pref:${email.trim().toLowerCase()}`;
+}
+
+/** Baca preferensi notifikasi akun (memicu tarikan server sekali
+    per sesi; cermin lokal dibaca sinkron). Default semua aktif. */
+export function bacaPreferensiNotif(email: string): PreferensiNotif {
+  const e = email.trim().toLowerCase();
+  if (!e) return normalisasiPreferensiNotif(null);
+  if (typeof window !== "undefined") {
+    tarikSetelanSekali(namaSetelanPref(e), {
+      bacaCerminMentah: () => window.localStorage.getItem(kunciCerminPref(e)),
+      tulisCerminMentah: (mentah) => {
+        try {
+          if (mentah === null) {
+            window.localStorage.removeItem(kunciCerminPref(e));
+          } else {
+            window.localStorage.setItem(kunciCerminPref(e), mentah);
+          }
+        } catch {
+          /* abaikan */
+        }
+      },
+    });
+  }
+  return normalisasiPreferensiNotif(bacaJson(kunciCerminPref(e)));
+}
+
+/** Simpan preferensi notifikasi akun ke cermin + server. */
+export function simpanPreferensiNotif(
+  email: string,
+  pref: PreferensiNotif,
+): void {
+  const e = email.trim().toLowerCase();
+  if (!e) return;
+  const bersih = normalisasiPreferensiNotif(pref);
+  simpanJson(kunciCerminPref(e), bersih);
+  dorongSetelan(namaSetelanPref(e), bersih);
+}
+
+export { saluranItem as saluranDariItem };

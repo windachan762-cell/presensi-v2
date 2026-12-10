@@ -22,7 +22,7 @@ import {
   type SesiIzin,
 } from "../../lib/izin";
 import { bacaKlaim, simpanKlaim } from "../../lib/piket";
-import { kirimNotif } from "../../lib/notifikasi";
+import { kirimNotif, tandaiSelesaiEntitas } from "../../lib/notifikasi";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import NotifBell from "../../components/NotifBell";
 
@@ -303,13 +303,15 @@ export default function IzinPage() {
       buktiNama: bukti?.nama ?? null,
       guru: guruIzinNama(),
       status: "Menunggu",
+      diajukanPada: new Date().toISOString(),
     };
     simpanIzin(data);
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "izin",
       `Pengajuan izin baru — ${guruIzinNama()}`,
-      `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""} · ${data.alasan}`
+      `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""} · ${data.alasan}`,
+      { tautan: "/admin/pengajuan", kunciEntitas: `izin:${data.id}` }
     );
     setTersimpan(data);
     setError("");
@@ -330,6 +332,16 @@ export default function IzinPage() {
           )
       );
       simpanKlaim(sisa);
+    }
+    if (tersimpan) {
+      tandaiSelesaiEntitas(`izin:${tersimpan.id}`);
+      kirimNotif(
+        { tipe: "peran", peran: "admin" },
+        "izin",
+        `Pengajuan izin dibatalkan — ${guruIzinNama()}`,
+        `${tersimpan.kategori} · ${tersimpan.mulai} · pengajuan dibatalkan oleh guru.`,
+        { tautan: "/admin/pengajuan", kunciEntitas: `izin-batal:${tersimpan.id}` }
+      );
     }
     hapusIzin();
     setTersimpan(null);
