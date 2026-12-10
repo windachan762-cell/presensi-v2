@@ -101,6 +101,15 @@ import {
   simpanLaporanErrorKlien,
 } from "../../../../lib/laporan-error-server";
 import {
+  daftarkanTokenFcm,
+  hapusTokenFcm,
+  hitungPerangkatFcm,
+  kirimPushNotifikasiBaru,
+  kirimPushUji,
+} from "../../../../lib/fcm-server";
+import { itemNotifBaru, tokenFcmSah } from "../../../../lib/fcm-inti";
+import type { ItemNotif } from "../../../../lib/notifikasi-inti";
+import {
   ambilFileJadwalPdf,
   daftarJadwalPdfTersedia,
   hapusJadwalPdf,
@@ -621,6 +630,22 @@ async function tanganiDataPostInti(
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    /* FCM: potret notifikasi lama sebelum tulisan — item yang
+       benar-benar baru sesudah tulisan mendorong push. Perubahan
+       dibacaOleh/selesaiPada tidak pernah mendorong ulang. */
+    const notifLama =
+      domain === "notifikasi"
+        ? ((await bacaDomain(db, def)) as ItemNotif[])
+        : null;
+    const dorongPush = async (hasilItems: unknown) => {
+      if (!notifLama) return;
+      try {
+        const baru = itemNotifBaru(notifLama, hasilItems as ItemNotif[]);
+        if (baru.length) await kirimPushNotifikasiBaru(db, baru);
+      } catch {
+        /* push gagal tidak menggagalkan simpan notifikasi */
+      }
+    };
     /* Domain guru + sesi guru: gabungkan tulisan ke isi server
        lewat kebijakan akses — item orang lain utuh, keputusan
        Admin Sekolah versi server menang, item baru hanya atas
@@ -658,6 +683,7 @@ async function tanganiDataPostInti(
         );
       }
       await gantiDomain(db, def, hasil.items);
+      await dorongPush(hasil.items);
       return NextResponse.json({ ok: true, jumlah: hasil.items.length });
     }
     /* Domain gabungan + sesi non-admin: GABUNG item milik sendiri
@@ -685,6 +711,7 @@ async function tanganiDataPostInti(
         ...masuk,
       ];
       await gantiDomain(db, def, gabungan as ItemDomain[]);
+      await dorongPush(gabungan);
       return NextResponse.json({ ok: true, jumlah: gabungan.length });
     }
     /* Gerbang eskalasi Peran Akun dataset: record guru dengan
@@ -723,6 +750,7 @@ async function tanganiDataPostInti(
       }
     }
     await gantiDomain(db, def, data);
+    await dorongPush(data);
     return NextResponse.json({ ok: true, jumlah: data.length });
   } catch (e) {
     return NextResponse.json(
@@ -1959,8 +1987,9 @@ async function tanganiFirebaseGet() {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     const status = await bacaStatusFirebaseServer(db);
+    const perangkat = await hitungPerangkatFcm(db);
     return NextResponse.json(
-      { ok: true, ...status },
+      { ok: true, ...status, perangkat },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e) {
@@ -2009,6 +2038,86 @@ async function tanganiFirebaseDelete() {
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal memutuskan Firebase." },
+      { status: 500 }
+    );
+  }
+}
+
+/* ---------- token FCM perangkat + kirim uji ---------- */
+
+/** Daftarkan token FCM perangkat ini untuk akun sesi. Email selalu
+    dari sesi server — klien tidak bisa mendaftarkan token atas
+    nama akun lain. */
+async function tanganiFcmTokenPost(req: Request, konteks: KonteksSesi) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { token?: unknown; perangkat?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (!tokenFcmSah(isi.token)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Token FCM tidak sah." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await daftarkanTokenFcm(db, {
+      token: isi.token,
+      email: konteks.pengguna.email,
+      penggunaId: konteks.pengguna.id,
+      perangkat: typeof isi.perangkat === "string" ? isi.perangkat : "",
+    });
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mendaftarkan perangkat." },
+      { status: 500 }
+    );
+  }
+}
+
+/** Hapus token FCM perangkat ini (keluar akun) — hanya token milik
+    akun sesi / wajah pasangannya. */
+async function tanganiFcmTokenDelete(req: Request, konteks: KonteksSesi) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { token?: unknown } = {};
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    /* badan kosong — tidak ada yang dihapus */
+  }
+  if (!tokenFcmSah(isi.token)) return NextResponse.json({ ok: true });
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusTokenFcm(db, isi.token, Array.from(idMilikSesi(konteks.pengguna)));
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ ok: true });
+  }
+}
+
+/** Kirim push uji ke perangkat akun admin yang menekan. */
+async function tanganiFirebaseUjiPost(konteks: KonteksSesi) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await kirimPushUji(db, konteks.pengguna.email);
+    return NextResponse.json(
+      { ok: hasil.ok, pesan: hasil.pesan, terkirim: hasil.terkirim },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Push uji gagal." },
       { status: 500 }
     );
   }
@@ -2407,10 +2516,32 @@ async function tanganiAuthValidasi(req: Request) {
 
 async function tanganiAuthKeluar(req: Request) {
   const token = tokenDariPermintaan(req);
+  let tokenFcm: unknown = null;
+  try {
+    const isi = (await req.json()) as { tokenFcm?: unknown };
+    tokenFcm = isi?.tokenFcm ?? null;
+  } catch {
+    /* badan kosong tetap sah */
+  }
   if (tursoTerkonfigurasi() && token) {
     try {
       const db = buatKlienTurso();
       await pastikanSkema(db);
+      // Perangkat berhenti menerima push akun ini sesudah keluar.
+      if (tokenFcmSah(tokenFcm)) {
+        try {
+          const hasil = await validasiTokenSesi(db, token);
+          if (hasil) {
+            await hapusTokenFcm(
+              db,
+              tokenFcm,
+              Array.from(idMilikSesi(hasil.pengguna)),
+            );
+          }
+        } catch {
+          /* abaikan */
+        }
+      }
       await cabutTokenSesi(db, token);
     } catch {
       /* keluar tetap dibersihkan di klien walau server gagal */
@@ -3172,6 +3303,10 @@ export async function POST(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiFotoProfilPost(req, g.konteks);
   }
+  if (j.length === 2 && j[0] === "fcm" && j[1] === "token") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFcmTokenPost(req, g.konteks);
+  }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiCaptchaVerifyPost(req);
@@ -3218,6 +3353,10 @@ export async function POST(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebasePost(req);
   }
+  if (j.length === 2 && j[0] === "firebase" && j[1] === "uji") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiFirebaseUjiPost(g.konteks);
+  }
   if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "chunk") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiJadwalPdfChunkPost(req);
@@ -3246,6 +3385,10 @@ export async function DELETE(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "firebase") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebaseDelete();
+  }
+  if (j.length === 2 && j[0] === "fcm" && j[1] === "token") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFcmTokenDelete(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "jadwal-pdf") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
