@@ -324,9 +324,12 @@ export default function KeamananAdminPage() {
         <p className="l-catatan">
           Catatan tahap frontend: riwayat login tersimpan di peramban
           ini (per akun, 60 hari) dan alamat IP dibaca dari server saat
-          masuk. Batas satu perangkat saat ini ditegakkan antar
-          tab/jendela pada peramban yang sama; penegakan & riwayat
-          lintas perangkat fisik aktif penuh pada tahap backend.
+          masuk. Lokasi pada riwayat hanya tercatat bila izin lokasi
+          sudah diberikan di perangkat yang dipakai masuk; tanpa izin,
+          catatan tampil tanpa lokasi. Batas satu perangkat saat ini
+          ditegakkan antar tab/jendela pada peramban yang sama;
+          penegakan & riwayat lintas perangkat fisik aktif penuh pada
+          tahap backend.
         </p>
 
         <div className="a-judul-seksi">

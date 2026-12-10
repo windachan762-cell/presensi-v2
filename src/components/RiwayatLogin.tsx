@@ -1,20 +1,32 @@
 "use client";
 
 import "./riwayat-login.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  formatWaktuWib,
   waktuLogin,
   type EntriRiwayatLogin,
 } from "../lib/riwayat-login";
 import { bacaSesiLogin } from "../lib/sesi-login";
+import { tautanPeta, teksKoordinat } from "../lib/lokasi";
+import { urlSematanPeta, type ProviderPeta } from "../lib/sumber-peta";
+import { useProviderPeta } from "./SumberPeta";
 
 /**
  * Daftar RIWAYAT LOGIN — tampilan menyamai web V1: avatar inisial,
  * nama tebal (+ lencana "Sesi ini" pada sesi yang sedang berjalan),
  * nama perangkat semibold + pil jenis perangkat + penanda
  * "via Aplikasi" untuk WebView APK, baris "{peramban} · {os}", lalu
- * IP utuh (mono, boleh membungkus) · waktu login bersahabat WIB.
- * Hanya login BERHASIL yang tercatat (semantik V1).
+ * IP utuh (mono, boleh membungkus) · waktu login bersahabat WIB ·
+ * kota lokasi bila ada. Hanya login BERHASIL yang tercatat
+ * (semantik V1).
+ *
+ * Setiap baris dapat diketuk (target ≥48px) untuk membuka modal
+ * DETAIL RIWAYAT LOGIN: label:nilai lengkap termasuk koordinat,
+ * akurasi, waktu lengkap WIB, dan peta mini yang menghormati
+ * setelan sumber peta Admin Sekolah (Google/OSM). Lokasi hanya ada
+ * bila izin lokasi sudah diberikan di perangkat itu; entri lama
+ * (sebelum tangkapan lokasi) menampilkan "—".
  */
 
 function inisialNama(nama: string | null | undefined): string {
@@ -24,6 +36,217 @@ function inisialNama(nama: string | null | undefined): string {
   const huruf = (kata[0]?.[0] ?? "") + (kata.length > 1 ? kata[kata.length - 1][0] : "");
   return huruf.toUpperCase() || "?";
 }
+
+/** Kota singkat dari alamat ringkas "Kelurahan, Kota, Provinsi". */
+function kotaSingkat(alamat: string): string {
+  const bagian = alamat
+    .split(",")
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (bagian.length >= 2) return bagian.slice(0, 2).join(", ");
+  return bagian[0] ?? "";
+}
+
+function PinIcon() {
+  return (
+    <svg
+      className="rl-pin"
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 21s-6.8-5.6-6.8-10.4a6.8 6.8 0 1 1 13.6 0C18.8 15.4 12 21 12 21Z" />
+      <circle cx="12" cy="10.2" r="2.5" />
+    </svg>
+  );
+}
+
+function CrossIcon() {
+  return (
+    <svg
+      width={22}
+      height={22}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M5 5l14 14M19 5L5 19" />
+    </svg>
+  );
+}
+
+function BarisDetail({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rl-detail-baris">
+      <span className="rl-detail-label">{label}</span>
+      <span className="rl-detail-nilai">{children}</span>
+    </div>
+  );
+}
+
+/* ---------- Modal detail satu entri ---------- */
+
+function DetailRiwayatLogin({
+  entri,
+  sesiIni,
+  onTutup,
+}: {
+  entri: EntriRiwayatLogin;
+  sesiIni: boolean;
+  onTutup: () => void;
+}) {
+  const info = entri.info;
+  const lokasi = entri.lokasi ?? null;
+  /* Entri warisan = dicatat sebelum skema tangkapan baru (tanpa
+     sumberPerangkat): lokasi memang tidak pernah ditangkap → "—".
+     Entri baru tanpa lokasi berarti izin lokasi belum diberikan. */
+  const warisan = entri.sumberPerangkat === undefined;
+
+  const provider = useProviderPeta();
+  /* Cadangan otomatis sematan Google → OSM, pola KartuLokasi:
+     iframe yang tidak selesai dimuat dalam ±6 detik diganti OSM. */
+  const [pakaiCadangan, setPakaiCadangan] = useState(false);
+  const googleTermuatRef = useRef(false);
+  const providerEfektif: ProviderPeta =
+    provider === "google" && !pakaiCadangan ? "google" : "osm";
+  const srcPeta = lokasi
+    ? urlSematanPeta(providerEfektif, lokasi.lat, lokasi.lng)
+    : null;
+
+  useEffect(() => {
+    setPakaiCadangan(false);
+    googleTermuatRef.current = false;
+  }, [provider, entri]);
+
+  useEffect(() => {
+    if (providerEfektif !== "google" || !srcPeta) return;
+    googleTermuatRef.current = false;
+    const t = window.setTimeout(() => {
+      if (!googleTermuatRef.current) setPakaiCadangan(true);
+    }, 6000);
+    return () => window.clearTimeout(t);
+  }, [providerEfektif, srcPeta]);
+
+  /* Tutup dengan tombol Escape, seperti modal lain. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onTutup();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onTutup]);
+
+  return (
+    <div
+      className="s-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Detail riwayat login"
+      onClick={onTutup}
+    >
+      <div className="s-modal rl-modal" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="s-modal-x"
+          aria-label="Tutup detail riwayat login"
+          onClick={onTutup}
+        >
+          <CrossIcon />
+        </button>
+        <h2 className="rl-detail-judul">Detail Riwayat Login</h2>
+        <p className="rl-detail-subjudul">
+          {info.namaPerangkat}
+          {sesiIni ? " · sesi yang sedang berjalan" : ""}
+        </p>
+
+        <div className="rl-detail-grid">
+          <BarisDetail label="Akun">
+            {entri.nama || "—"}
+            {entri.email && (
+              <span className="rl-detail-kecil">{entri.email}</span>
+            )}
+          </BarisDetail>
+          <BarisDetail label="Perangkat">{info.namaPerangkat}</BarisDetail>
+          <BarisDetail label="Jenis">
+            {info.jenisPerangkat ?? "—"}
+          </BarisDetail>
+          <BarisDetail label="Sistem">{info.os || "—"}</BarisDetail>
+          <BarisDetail label={info.viaAplikasi ? "Aplikasi" : "Peramban"}>
+            {info.peramban || "—"}
+          </BarisDetail>
+          <BarisDetail label="Alamat IP">
+            <span className="rl-mono">{entri.ip || "—"}</span>
+          </BarisDetail>
+          <BarisDetail label="Waktu Masuk">
+            {formatWaktuWib(entri.pada)}
+          </BarisDetail>
+          <BarisDetail label="Lokasi">
+            {lokasi ? (
+              <>
+                {teksKoordinat(lokasi.lat, lokasi.lng)}
+                {lokasi.akurasi > 0 ? ` · ±${lokasi.akurasi} m` : ""}
+                {lokasi.alamat && (
+                  <span className="rl-detail-kecil">{lokasi.alamat}</span>
+                )}
+              </>
+            ) : warisan ? (
+              "—"
+            ) : (
+              "Lokasi tidak dibagikan"
+            )}
+          </BarisDetail>
+        </div>
+
+        {lokasi && srcPeta && (
+          <>
+            <div className="rl-peta-bungkus">
+              <iframe
+                className="rl-peta"
+                title={`Peta lokasi login pada koordinat ${teksKoordinat(lokasi.lat, lokasi.lng)}`}
+                src={srcPeta}
+                loading="lazy"
+                onLoad={() => {
+                  googleTermuatRef.current = true;
+                }}
+              />
+            </div>
+            {pakaiCadangan && provider === "google" && (
+              <p className="rl-peta-catatan">
+                Peta cadangan — sematan Google Maps tidak berhasil dimuat,
+                menampilkan OpenStreetMap.
+              </p>
+            )}
+            <a
+              className="rl-lihat-peta"
+              href={tautanPeta(lokasi.lat, lokasi.lng)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Lihat di Peta
+            </a>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Daftar baris ---------- */
 
 export default function RiwayatLogin({
   entri,
@@ -36,6 +259,7 @@ export default function RiwayatLogin({
      untuk lencana "Sesi ini" — pola yang sama dengan V1 (baris yang
      session_id-nya sama dengan sesi pemanggil). */
   const [idSesiBerjalan, setIdSesiBerjalan] = useState<string | null>(null);
+  const [terpilih, setTerpilih] = useState<EntriRiwayatLogin | null>(null);
   useEffect(() => {
     setIdSesiBerjalan(bacaSesiLogin()?.idSesi ?? null);
   }, [entri]);
@@ -50,19 +274,27 @@ export default function RiwayatLogin({
         const metaPeramban = [info.peramban, info.os]
           .filter(Boolean)
           .join(" · ");
+        const sesiIni = !!idSesiBerjalan && e.idSesi === idSesiBerjalan;
+        const kota = e.lokasi?.alamat ? kotaSingkat(e.lokasi.alamat) : "";
         return (
-          <div className="rl-row" key={`${e.idSesi || e.pada}-${i}`}>
+          <button
+            type="button"
+            className="rl-row rl-row-btn"
+            key={`${e.idSesi || e.pada}-${i}`}
+            onClick={() => setTerpilih(e)}
+            aria-label={`Detail login ${e.nama || ""} ${waktuLogin(e.pada)}`}
+          >
             <span className="rl-avatar" aria-hidden="true">
               {inisialNama(e.nama)}
             </span>
-            <div className="rl-teks">
-              <div className="rl-baris-nama">
+            <span className="rl-teks">
+              <span className="rl-baris-nama">
                 <span className="rl-nama">{e.nama || "—"}</span>
-                {idSesiBerjalan && e.idSesi === idSesiBerjalan && (
+                {sesiIni && (
                   <span className="rl-pill rl-pill-sesi">Sesi ini</span>
                 )}
-              </div>
-              <div className="rl-baris-perangkat">
+              </span>
+              <span className="rl-baris-perangkat">
                 <span className="rl-perangkat">{info.namaPerangkat}</span>
                 {info.jenisPerangkat && (
                   <span className="rl-jenis">{info.jenisPerangkat}</span>
@@ -70,15 +302,31 @@ export default function RiwayatLogin({
                 {info.viaAplikasi && (
                   <span className="rl-via">via Aplikasi</span>
                 )}
-              </div>
-              {metaPeramban && <div className="rl-sub">{metaPeramban}</div>}
-              <div className="rl-sub rl-mono">
+              </span>
+              {metaPeramban && <span className="rl-sub">{metaPeramban}</span>}
+              <span className="rl-sub rl-mono">
                 {e.ip || "—"} · {waktuLogin(e.pada)}
-              </div>
-            </div>
-          </div>
+              </span>
+              {kota && (
+                <span className="rl-sub rl-kota">
+                  <PinIcon />
+                  {kota}
+                </span>
+              )}
+            </span>
+            <span className="rl-buka" aria-hidden="true">
+              ›
+            </span>
+          </button>
         );
       })}
+      {terpilih && (
+        <DetailRiwayatLogin
+          entri={terpilih}
+          sesiIni={!!idSesiBerjalan && terpilih.idSesi === idSesiBerjalan}
+          onTutup={() => setTerpilih(null)}
+        />
+      )}
     </div>
   );
 }

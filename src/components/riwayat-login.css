@@ -124,3 +124,162 @@
   line-height: 1.55;
   padding: 6px 0;
 }
+
+/* Baris sebagai tombol (ketuk → modal detail): reset gaya tombol,
+   target ketuk lega, tanpa scroll menyamping. */
+button.rl-row-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  border-top: 1px solid #edf1ee;
+  width: 100%;
+  min-height: 48px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background 0.15s ease-out;
+}
+
+button.rl-row-btn:first-child {
+  border-top: none;
+}
+
+button.rl-row-btn:hover {
+  background: #f6faf7;
+}
+
+button.rl-row-btn:active {
+  background: #eef5f0;
+}
+
+.rl-buka {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 22px;
+  line-height: 1;
+  color: #9db3a8;
+  padding-left: 2px;
+}
+
+/* Baris teks di dalam .rl-teks kini span — paksa tampil blok,
+   kecuali baris nama & perangkat yang memang flex. */
+.rl-teks > span:not(.rl-baris-nama):not(.rl-baris-perangkat) {
+  display: block;
+}
+
+.rl-kota {
+  color: #0a6a4b;
+  font-weight: 600;
+}
+
+.rl-pin {
+  color: #0a6a4b;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+/* ---------- Modal detail riwayat login ---------- */
+
+.rl-modal {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+}
+
+.rl-detail-judul {
+  font-size: clamp(19px, 5.4vw, 23px);
+  font-weight: 800;
+  color: #14171a;
+  letter-spacing: -0.3px;
+  padding-right: 44px;
+}
+
+.rl-detail-subjudul {
+  margin-top: 4px;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+  color: #5b6b66;
+  line-height: 1.45;
+  padding-right: 44px;
+}
+
+.rl-detail-grid {
+  margin-top: 14px;
+}
+
+.rl-detail-baris {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #eef2f0;
+  font-size: clamp(13.5px, 3.8vw, 14.5px);
+  line-height: 1.5;
+}
+
+.rl-detail-baris:last-child {
+  border-bottom: none;
+}
+
+.rl-detail-label {
+  flex: none;
+  width: 112px;
+  color: #5b6b66;
+  font-weight: 600;
+}
+
+.rl-detail-nilai {
+  flex: 1;
+  min-width: 0;
+  color: #14201c;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rl-detail-kecil {
+  display: block;
+  margin-top: 1px;
+  font-weight: 500;
+  font-size: clamp(12px, 3.4vw, 13px);
+  color: #5b6b66;
+  overflow-wrap: anywhere;
+}
+
+.rl-peta-bungkus {
+  margin-top: 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #e3eae6;
+  background: #eef3f0;
+  aspect-ratio: 16 / 9;
+}
+
+.rl-peta {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.rl-peta-catatan {
+  margin-top: 8px;
+  font-size: clamp(12px, 3.4vw, 13px);
+  color: #5b6b66;
+  line-height: 1.5;
+}
+
+.rl-lihat-peta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  color: #0a5f45;
+  font-weight: 700;
+  font-size: clamp(14px, 4vw, 15px);
+  text-decoration: none;
+}
+
+.rl-lihat-peta:hover {
+  text-decoration: underline;
+}

@@ -30,6 +30,23 @@
 // (model perangkat) ditangkap saat login bila tersedia dan dipakai
 // hanya bila UA tidak memuat model. Lintas perangkat tetap lokal
 // per peramban sampai migrasi auth server.
+//
+// Tangkapan diperkaya (login BARU saja; entri lama tidak diubah):
+// - Jembatan APK: keberadaan window.PresensiNative menandai login
+//   "via Aplikasi". APK v1.9 hanya menyediakan getToken(); bila
+//   jembatan kelak menyediakan getDeviceInfo() (JSON namaPerangkat,
+//   pabrikan, model, versiAndroid, versiAplikasi), nilainya otomatis
+//   diutamakan daripada urai UA — tanpa perubahan sisi web lagi.
+// - Lokasi: koordinat diambil SEKALI saat login HANYA bila izin
+//   geolocation sudah berstatus "granted" di perangkat itu (dicek
+//   lewat Permissions API) — prompt izin TIDAK PERNAH dimunculkan
+//   demi riwayat login. Kota diisi dari reverse-geocode BigDataCloud
+//   yang sama dengan lib lokasi. Izin belum ada/ditolak → lokasi
+//   null dan detail menampilkan "Lokasi tidak dibagikan".
+// IP, Client Hints, info APK, dan lokasi semuanya tiba async dan
+// menambal entri terakhir (pola tambal yang sama).
+
+import { cariAlamat } from "./lokasi";
 
 export const KUNCI_RIWAYAT_LOGIN = "presensi-v2:riwayat-login";
 /** Batas SIMPANAN per akun (V1 menyimpan semua ≤60 hari; tampilan 5). */
@@ -110,6 +127,7 @@ function modelAndroid(ua: string): string | null {
 export function uraiInfoPerangkat(
   uaRaw: string | null | undefined,
   modelPetunjuk?: string | null,
+  versiPlatformPetunjuk?: string | null,
 ): InfoPerangkat {
   const ua = uaRaw || "";
   if (!ua) {
@@ -139,7 +157,11 @@ export function uraiInfoPerangkat(
 
   let os = platform === "Perangkat lain" ? "" : platform;
   if (isAndroid) {
-    const v = versiMayor(ua, /Android (\d+)/i);
+    const v =
+      versiMayor(ua, /Android (\d+)/i) ??
+      (versiPlatformPetunjuk
+        ? versiMayor(versiPlatformPetunjuk, /^(\d+)/)
+        : null);
     os = v ? `Android ${v}` : "Android";
   } else if (isIPhone || isIPad) {
     const v = versiMayor(ua, /\bOS (\d+)[_.]/i);
@@ -196,6 +218,103 @@ export function uraiInfoPerangkat(
   return { namaPerangkat, jenisPerangkat, peramban, os, viaAplikasi };
 }
 
+/* ---------- Lokasi login & jembatan APK ---------- */
+
+/** Lokasi perangkat saat login (hanya bila izin sudah diberikan). */
+export interface LokasiRiwayatLogin {
+  lat: number;
+  lng: number;
+  /** Akurasi GPS dalam meter (radius). */
+  akurasi: number;
+  /** Alamat ringkas reverse-geocode; absen bila belum/tidak berhasil. */
+  alamat?: string;
+}
+
+/**
+ * Info perangkat dari jembatan APK (getDeviceInfo). Semua kolom
+ * opsional — jembatan boleh mengisi sebagian. Nama perangkat persis
+ * setelan pengguna HP (mis. "Galaxy A54 5G") hanya bisa datang dari
+ * sini; UA/Client Hints hanya memberi model.
+ */
+export interface InfoPerangkatApk {
+  namaPerangkat?: string;
+  pabrikan?: string;
+  model?: string;
+  versiAndroid?: string;
+  versiAplikasi?: string;
+}
+
+interface JembatanPresensiNative {
+  getToken?: () => unknown;
+  getDeviceInfo?: () => unknown;
+}
+
+/**
+ * Jembatan yang disuntikkan APK sebagai window.PresensiNative
+ * (APK v1.9: hanya getToken — terverifikasi dari MainActivity.java).
+ * Keberadaannya sendiri adalah bukti halaman berjalan di dalam APK.
+ */
+function jembatanPresensiNative(): JembatanPresensiNative | null {
+  if (typeof window === "undefined") return null;
+  const j = (window as unknown as { PresensiNative?: unknown }).PresensiNative;
+  if (j && (typeof j === "object" || typeof j === "function")) {
+    return j as JembatanPresensiNative;
+  }
+  return null;
+}
+
+/** true bila halaman berjalan di dalam WebView APK Presensi. */
+export function diDalamApk(): boolean {
+  return jembatanPresensiNative() !== null;
+}
+
+function teksBersih(v: unknown): string | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
+
+/**
+ * Urai hasil getDeviceInfo() jembatan APK — menerima objek atau
+ * string JSON; nilai rusak → null (jangan dikarang).
+ */
+export function uraiInfoPerangkatApk(
+  mentah: unknown,
+): InfoPerangkatApk | null {
+  let data: unknown = mentah;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== "object") return null;
+  const o = data as Record<string, unknown>;
+  const info: InfoPerangkatApk = {
+    namaPerangkat: teksBersih(o.namaPerangkat),
+    pabrikan: teksBersih(o.pabrikan),
+    model: teksBersih(o.model),
+    versiAndroid: teksBersih(o.versiAndroid),
+    versiAplikasi: teksBersih(o.versiAplikasi),
+  };
+  return Object.values(info).some(Boolean) ? info : null;
+}
+
+/**
+ * Baca info perangkat dari jembatan APK bila metodenya tersedia.
+ * APK v1.9 belum punya getDeviceInfo → null (sisi web sudah siap
+ * menyambutnya tanpa perubahan saat APK menyediakan).
+ */
+export function bacaInfoPerangkatApk(): InfoPerangkatApk | null {
+  const j = jembatanPresensiNative();
+  if (!j || typeof j.getDeviceInfo !== "function") return null;
+  try {
+    return uraiInfoPerangkatApk(j.getDeviceInfo());
+  } catch {
+    return null;
+  }
+}
+
 /* ---------- Entri tersimpan & tampilan ---------- */
 
 /** Entri mentah tersimpan (UA & IP apa adanya; diurai saat dibaca). */
@@ -212,6 +331,23 @@ export interface EntriRiwayatLoginMentah {
   ua: string;
   /** Model dari Client Hints bila UA tidak memuatnya. */
   modelPetunjuk?: string | null;
+  /** Versi platform dari Client Hints (cadangan versi OS). */
+  versiPlatformPetunjuk?: string | null;
+  /**
+   * Lokasi saat login — hanya diisi bila izin lokasi sudah diberikan
+   * di perangkat itu. Absen pada entri warisan (sebelum fitur ini);
+   * null pada entri baru tanpa izin lokasi.
+   */
+  lokasi?: LokasiRiwayatLogin | null;
+  /**
+   * Sumber tangkapan entri: "apk" (di dalam WebView APK) atau "web"
+   * (peramban biasa). Absen pada entri warisan — dipakai juga sebagai
+   * penanda skema baru untuk tampilan lokasi ("—" vs "tidak
+   * dibagikan").
+   */
+  sumberPerangkat?: "apk" | "web";
+  /** Info perangkat dari jembatan APK bila disediakan getDeviceInfo. */
+  infoApk?: InfoPerangkatApk | null;
   /** Label perangkat warisan (entri lama sebelum skema ini). */
   labelWarisan?: string;
 }
@@ -254,6 +390,26 @@ function batasBawah(): number {
  * catatan login berhasil (jenis keluar/perangkat-lain warisan
  * dibuang — V1 tidak mencatat peristiwa keluar).
  */
+/** Normalkan lokasi tersimpan; koordinat tak sah → undefined. */
+function normalkanLokasi(v: unknown): LokasiRiwayatLogin | null | undefined {
+  if (v === null) return null;
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const lat = typeof o.lat === "number" ? o.lat : NaN;
+  const lng = typeof o.lng === "number" ? o.lng : NaN;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+  return {
+    lat,
+    lng,
+    akurasi:
+      typeof o.akurasi === "number" && Number.isFinite(o.akurasi)
+        ? Math.max(0, Math.round(o.akurasi))
+        : 0,
+    alamat:
+      typeof o.alamat === "string" && o.alamat ? o.alamat : undefined,
+  };
+}
+
 function normalkanEntri(e: unknown): EntriRiwayatLoginMentah | null {
   if (!e || typeof e !== "object") return null;
   const x = e as Record<string, unknown>;
@@ -272,6 +428,21 @@ function normalkanEntri(e: unknown): EntriRiwayatLoginMentah | null {
     ua: typeof x.ua === "string" ? x.ua : "",
     modelPetunjuk:
       typeof x.modelPetunjuk === "string" ? x.modelPetunjuk : null,
+    versiPlatformPetunjuk:
+      typeof x.versiPlatformPetunjuk === "string"
+        ? x.versiPlatformPetunjuk
+        : null,
+    lokasi: normalkanLokasi(x.lokasi),
+    sumberPerangkat:
+      x.sumberPerangkat === "apk" || x.sumberPerangkat === "web"
+        ? x.sumberPerangkat
+        : undefined,
+    infoApk:
+      x.infoApk === null
+        ? null
+        : x.infoApk !== undefined
+          ? uraiInfoPerangkatApk(x.infoApk)
+          : undefined,
     labelWarisan:
       typeof x.labelPerangkat === "string" ? x.labelPerangkat : undefined,
   };
@@ -288,6 +459,39 @@ function saringSimpanan(entri: unknown[]): EntriRiwayatLoginMentah[] {
     .slice(0, MAKS_SIMPAN_RIWAYAT_LOGIN);
 }
 
+/**
+ * Timpa info urai-UA dengan fakta dari jembatan APK bila ada:
+ * nama perangkat setelan pengguna/pabrikan+model, versi Android,
+ * dan versi aplikasi mengalahkan tebakan UA. Tanpa info jembatan,
+ * entri dari dalam APK tetap ditandai via Aplikasi.
+ */
+function gabungInfoApk(
+  dasar: InfoPerangkat,
+  e: EntriRiwayatLoginMentah,
+): InfoPerangkat {
+  const apk = e.infoApk ?? null;
+  if (!apk && e.sumberPerangkat !== "apk") return dasar;
+  let namaDariApk: string | undefined;
+  if (apk) {
+    const gabungModel = [apk.pabrikan, apk.model]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    namaDariApk = apk.namaPerangkat ?? (gabungModel || undefined);
+  }
+  return {
+    namaPerangkat: namaDariApk
+      ? namaPerangkatAndroid(namaDariApk)
+      : dasar.namaPerangkat,
+    jenisPerangkat: dasar.jenisPerangkat ?? "Ponsel",
+    peramban: apk?.versiAplikasi
+      ? `Aplikasi Presensi ${apk.versiAplikasi}`
+      : "Aplikasi Presensi",
+    os: apk?.versiAndroid ? `Android ${apk.versiAndroid}` : dasar.os,
+    viaAplikasi: true,
+  };
+}
+
 function lengkapi(e: EntriRiwayatLoginMentah): EntriRiwayatLogin {
   if (!e.ua && e.labelWarisan) {
     // Entri warisan tanpa UA: label lama adalah satu-satunya fakta.
@@ -302,15 +506,24 @@ function lengkapi(e: EntriRiwayatLoginMentah): EntriRiwayatLogin {
       },
     };
   }
-  return { ...e, info: uraiInfoPerangkat(e.ua, e.modelPetunjuk) };
+  const dasar = uraiInfoPerangkat(
+    e.ua,
+    e.modelPetunjuk,
+    e.versiPlatformPetunjuk,
+  );
+  return { ...e, info: gabungInfoApk(dasar, e) };
 }
 
-/* ---------- Persiapan info login (IP server + Client Hints) ---------- */
+/* ---------- Persiapan info login (IP + Client Hints + APK + lokasi) ---------- */
 
 let ipSiap: string | null = null;
 let modelSiap: string | null = null;
+let versiPlatformSiap: string | null = null;
+let lokasiSiap: LokasiRiwayatLogin | null = null;
+let infoApkSiap: InfoPerangkatApk | null = null;
 let idSesiTerakhir: string | null = null;
 let persiapanBerjalan: Promise<void> | null = null;
+let lokasiDisiapkan = false;
 
 interface UserAgentDataRingkas {
   getHighEntropyValues?: (
@@ -319,15 +532,20 @@ interface UserAgentDataRingkas {
 }
 
 /**
- * Siapkan IP pemanggil (dari gateway yang sama, /api/db/ip) dan
- * model perangkat Client Hints — dipanggil halaman login saat
- * dimuat agar tersedia ketika login berhasil dicatat. Bila IP tiba
- * SESUDAH entri login terakhir ditulis (balapan), entri itu ditambal.
- * Semua kegagalan dibiarkan senyap: IP tampil '—', tidak dikarang.
+ * Siapkan IP pemanggil (dari gateway yang sama, /api/db/ip), model
+ * perangkat Client Hints, info jembatan APK, dan lokasi login —
+ * dipanggil halaman login saat dimuat agar tersedia ketika login
+ * berhasil dicatat. Bila ada yang tiba SESUDAH entri login terakhir
+ * ditulis (balapan), entri itu ditambal. Semua kegagalan dibiarkan
+ * senyap: IP tampil '—', lokasi kosong — tidak dikarang.
  */
 export function siapkanInfoLogin(): void {
   if (typeof window === "undefined") return;
   if (persiapanBerjalan) return;
+  // Jembatan APK terbaca sinkron (disuntikkan sebelum halaman dimuat).
+  infoApkSiap = bacaInfoPerangkatApk();
+  if (infoApkSiap) tambalEntriTerakhir();
+  siapkanLokasiLogin();
   persiapanBerjalan = (async () => {
     try {
       const r = await fetch("/api/db/ip", { cache: "no-store" });
@@ -355,6 +573,13 @@ export function siapkanInfoLogin(): void {
           modelSiap = hasil.model.trim();
           tambalEntriTerakhir();
         }
+        if (
+          typeof hasil.platformVersion === "string" &&
+          hasil.platformVersion.trim()
+        ) {
+          versiPlatformSiap = hasil.platformVersion.trim();
+          tambalEntriTerakhir();
+        }
       }
     } catch {
       /* abaikan — petunjuk tidak tersedia */
@@ -362,7 +587,63 @@ export function siapkanInfoLogin(): void {
   })();
 }
 
-/** Tambal entri login terakhir bila IP/model tiba terlambat. */
+/**
+ * Ambil lokasi login SEKALI — hanya bila izin geolocation SUDAH
+ * berstatus "granted" (Permissions API). Bila status bukan granted,
+ * atau Permissions API tidak tersedia, fungsi ini TIDAK melakukan
+ * apa pun: getCurrentPosition tidak pernah dipanggil karena
+ * panggilannya sendiri dapat memunculkan prompt izin — riwayat
+ * login tidak boleh menjadi alasan meminta izin lokasi.
+ */
+function siapkanLokasiLogin(): void {
+  if (lokasiDisiapkan) return;
+  lokasiDisiapkan = true;
+  if (typeof navigator === "undefined" || !navigator.geolocation) return;
+  const mulai = () => {
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          lokasiSiap = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            akurasi: Math.max(0, Math.round(pos.coords.accuracy || 0)),
+          };
+          tambalEntriTerakhir();
+          void cariAlamat(pos.coords.latitude, pos.coords.longitude).then(
+            (alamat) => {
+              if (alamat && lokasiSiap) {
+                lokasiSiap = { ...lokasiSiap, alamat };
+                tambalEntriTerakhir();
+              }
+            },
+          );
+        },
+        () => {
+          /* gagal/ditolak — lokasi tetap kosong */
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+      );
+    } catch {
+      /* abaikan */
+    }
+  };
+  try {
+    const perms = navigator.permissions;
+    if (!perms?.query) return;
+    perms
+      .query({ name: "geolocation" as PermissionName })
+      .then((st) => {
+        if (st.state === "granted") mulai();
+      })
+      .catch(() => {
+        /* status tak terbaca — jangan ambil lokasi */
+      });
+  } catch {
+    /* abaikan */
+  }
+}
+
+/** Tambal entri login terakhir bila IP/model/lokasi/info APK terlambat. */
 function tambalEntriTerakhir() {
   if (!idSesiTerakhir) return;
   const peta = bacaPeta();
@@ -379,6 +660,27 @@ function tambalEntriTerakhir() {
     if (!e.modelPetunjuk && modelSiap) {
       e.modelPetunjuk = modelSiap;
       berubah = true;
+    }
+    if (!e.versiPlatformPetunjuk && versiPlatformSiap) {
+      e.versiPlatformPetunjuk = versiPlatformSiap;
+      berubah = true;
+    }
+    if (!e.infoApk && infoApkSiap) {
+      e.infoApk = infoApkSiap;
+      berubah = true;
+    }
+    if (e.sumberPerangkat === undefined && diDalamApk()) {
+      e.sumberPerangkat = "apk";
+      berubah = true;
+    }
+    if (lokasiSiap) {
+      if (!e.lokasi) {
+        e.lokasi = lokasiSiap;
+        berubah = true;
+      } else if (!e.lokasi.alamat && lokasiSiap.alamat) {
+        e.lokasi = { ...e.lokasi, alamat: lokasiSiap.alamat };
+        berubah = true;
+      }
     }
     if (berubah) {
       daftar[idx] = e;
@@ -404,6 +706,8 @@ export function catatRiwayatLogin(args: {
 }): void {
   const kunci = args.email.trim().toLowerCase();
   if (!kunci) return;
+  const infoApk = infoApkSiap ?? bacaInfoPerangkatApk();
+  if (infoApk) infoApkSiap = infoApk;
   const entri: EntriRiwayatLoginMentah = {
     idSesi: args.idSesi,
     email: args.email,
@@ -413,6 +717,10 @@ export function catatRiwayatLogin(args: {
     ip: ipSiap,
     ua: typeof navigator !== "undefined" ? navigator.userAgent : "",
     modelPetunjuk: modelSiap,
+    versiPlatformPetunjuk: versiPlatformSiap,
+    lokasi: lokasiSiap,
+    sumberPerangkat: diDalamApk() ? "apk" : "web",
+    infoApk,
   };
   idSesiTerakhir = args.idSesi;
   const peta = bacaPeta();
