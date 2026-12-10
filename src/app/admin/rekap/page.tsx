@@ -454,7 +454,7 @@ export default function RekapPage() {
     if (!periodeAktif || mengekspor) return;
     setMengekspor(true);
     try {
-      const { bangunWorkbookDH, namaBerkasDH } = await import("./excel");
+      const { bangunWorkbookDH, namaBerkasGajian } = await import("./excel");
       const label = labelPeriode(periodeAktif);
       const [py, pm] = periodeAktif.dari.split("-").map(Number);
       const bulanKalender =
@@ -523,11 +523,7 @@ export default function RekapPage() {
       const blob = new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
-      const namaBerkas = namaBerkasDH(
-        tampilan,
-        periodeAktif.dari,
-        periodeAktif.akhirInklusif
-      );
+      const namaBerkas = namaBerkasGajian(periodeAktif);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

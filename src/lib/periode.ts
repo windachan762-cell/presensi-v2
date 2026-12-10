@@ -54,6 +54,24 @@ export const NAMA_BULAN_SINGKAT = [
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
 
+/** Nama hari indeks getDay()/getUTCDay() (0 = Minggu). */
+export const NAMA_HARI_ID = [
+  "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu",
+];
+
+/**
+ * Label tanggal lengkap dari ymd: "Kamis, 10 Desember 2026".
+ * Hari dihitung dari kalender UTC agar tidak bergeser zona.
+ * Dipakai kepala halaman guru & admin (F4: tanggal TIDAK boleh
+ * hardcoded — selalu tanggal yang benar-benar berjalan).
+ */
+export function labelTanggalLengkap(ymd: string): string {
+  if (!ymdValid(ymd)) return ymd;
+  const [y, m, d] = ymd.split("-").map(Number);
+  const hari = NAMA_HARI_ID[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${hari}, ${d} ${NAMA_BULAN[m - 1]} ${y}`;
+}
+
 export const KUNCI_MODE_GAJIAN = "presensi-v2:mode-gajian";
 export const KUNCI_JANGKAR_GAJIAN = "presensi-v2:jangkar-gajian";
 /** Jangkar bawaan V2 (periode gajian pertama: 7 Desember 2026). */
@@ -331,6 +349,55 @@ export function daftarPeriode(
 /** Label tampil sebuah periode (sama dengan field `label`). */
 export function labelPeriode(p: PeriodeGajian): string {
   return p.label;
+}
+
+/* ---------------- Nama berkas unduhan (gajian & slip) ----------------
+   Skema nama berkas unduhan admin & guru diturunkan dari PeriodeGajian
+   yang SAMA dengan isi dokumennya, agar nama dan isi tidak pernah
+   berbeda:
+   - mode bulan   : "<BULAN>-<TAHUN>"            (mis. DESEMBER-2026)
+   - mode 2minggu : "<DD>-<DD>-<BULAN>-<TAHUN>"  satu bulan yang sama
+                    "<DD>-<BULAN>-<DD>-<BULAN>-<TAHUN>" lintas bulan
+                    "<DD>-<BULAN>-<TAHUN>-<DD>-<BULAN>-<TAHUN>" lintas tahun
+   Nama bulan huruf besar Bahasa Indonesia; tanggal dua digit. */
+
+/** Segmen periode untuk nama berkas, dari rentang periode terpusat. */
+export function segmenPeriodeNamaBerkas(p: PeriodeGajian): string {
+  const [y1, m1, d1] = p.dari.split("-").map(Number);
+  const bulan1 = (NAMA_BULAN[m1 - 1] ?? "").toUpperCase();
+  if (p.mode === "bulan") {
+    return `${bulan1}-${y1}`;
+  }
+  const [y2, m2, d2] = p.akhirInklusif.split("-").map(Number);
+  const bulan2 = (NAMA_BULAN[m2 - 1] ?? "").toUpperCase();
+  const dd1 = String(d1).padStart(2, "0");
+  const dd2 = String(d2).padStart(2, "0");
+  if (y1 === y2 && m1 === m2) return `${dd1}-${dd2}-${bulan1}-${y1}`;
+  if (y1 === y2) return `${dd1}-${bulan1}-${dd2}-${bulan2}-${y1}`;
+  return `${dd1}-${bulan1}-${y1}-${dd2}-${bulan2}-${y2}`;
+}
+
+/** Nama berkas ekspor rekapan gajian admin (.xlsx). */
+export function namaBerkasGajian(p: PeriodeGajian): string {
+  return `GAJIAN-PERIODE-${segmenPeriodeNamaBerkas(p)}.xlsx`;
+}
+
+/**
+ * Nama orang untuk nama berkas: huruf besar, spasi menjadi tanda
+ * hubung, karakter yang tidak aman untuk nama berkas dibuang, tanda
+ * hubung ganda diringkas.
+ */
+export function namaOrangNamaBerkas(nama: string): string {
+  return (nama || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Nama berkas slip gaji guru (.pdf): nama guru + segmen periode. */
+export function namaBerkasSlip(namaGuru: string, p: PeriodeGajian): string {
+  const nama = namaOrangNamaBerkas(namaGuru) || "GURU";
+  return `SLIP-GAJI-${nama}-PERIODE-${segmenPeriodeNamaBerkas(p)}.pdf`;
 }
 
 /** Status periode relatif terhadap hari ini (kalender WIB). */

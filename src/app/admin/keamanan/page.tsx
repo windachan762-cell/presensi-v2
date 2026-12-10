@@ -322,11 +322,11 @@ export default function KeamananAdminPage() {
         )}
 
         <p className="l-catatan">
-          Catatan tahap frontend: batas satu perangkat saat ini ditegakkan
-          antar tab/jendela pada peramban yang sama. Penegakan lintas
-          perangkat fisik (mis. HP dan komputer berbeda) aktif penuh pada
-          tahap backend, begitu pula catatan alamat IP yang belum tersedia
-          di tahap ini.
+          Catatan tahap frontend: riwayat login tersimpan di peramban
+          ini (per akun, 60 hari) dan alamat IP dibaca dari server saat
+          masuk. Batas satu perangkat saat ini ditegakkan antar
+          tab/jendela pada peramban yang sama; penegakan & riwayat
+          lintas perangkat fisik aktif penuh pada tahap backend.
         </p>
 
         <div className="a-judul-seksi">

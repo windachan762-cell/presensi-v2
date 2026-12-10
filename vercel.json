@@ -1,1 +1,1 @@
-{"crons":[{"path":"/api/db/cron","schedule":"30 2 * * *"}]}
+{"crons":[{"path":"/api/db/cron","schedule":"30 2 * * *"}],"redirects":[{"destination":"https://presensi-v2-normabs-projects.vercel.app/","has":[{"type":"host","value":"presensi-v2.vercel.app"}],"permanent":true,"source":"/"},{"destination":"https://presensi-v2-normabs-projects.vercel.app/:path*","has":[{"type":"host","value":"presensi-v2.vercel.app"}],"permanent":true,"source":"/:path*"}]}

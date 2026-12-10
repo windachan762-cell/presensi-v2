@@ -262,6 +262,7 @@ export default function AdminGajiPage() {
       sesi,
       penyesuaian: entriPenyesuaian[g.id] ?? [],
       mode: "periode",
+      periode,
     };
   }
 
