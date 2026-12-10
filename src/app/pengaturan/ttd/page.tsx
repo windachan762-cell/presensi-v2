@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
 import TtdPad from "../../../components/TtdPad";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
-
-const KUNCI_TTD_GURU = "presensi-v2:ttd-guru";
+import {
+  bacaTtdGuru,
+  simpanTtdGuru,
+  tarikTtdSekali,
+} from "../../../lib/ttd";
 
 function PenIcon() {
   return (
@@ -26,16 +29,19 @@ export default function TtdGuruPage() {
   const [pesan, setPesan] = useState("");
 
   useEffect(() => {
-    try {
-      const tersimpan = window.localStorage.getItem(KUNCI_TTD_GURU);
+    // Migrasi Tahap A: TTD guru adalah setelan server — terapkan
+    // hasil tarikan server begitu tiba (cermin lokal dibaca juga).
+    const terapkan = () => {
+      const tersimpan = bacaTtdGuru();
       if (tersimpan) {
         setTtd(tersimpan);
+        setModeGambar(false);
       } else {
         setModeGambar(true);
       }
-    } catch {
-      setModeGambar(true);
-    }
+    };
+    tarikTtdSekali(terapkan);
+    terapkan();
   }, []);
 
   /* Modal Hapus TTD: tutup dengan tombol Escape (audit R9). */
@@ -50,9 +56,7 @@ export default function TtdGuruPage() {
 
   function simpan() {
     if (!hasil) return;
-    try {
-      window.localStorage.setItem(KUNCI_TTD_GURU, hasil);
-    } catch {
+    if (!simpanTtdGuru(hasil)) {
       mintaPopupHasil({
         sukses: false,
         judul: "TTD Gagal Disimpan",
@@ -69,11 +73,7 @@ export default function TtdGuruPage() {
   }
 
   function hapus() {
-    try {
-      window.localStorage.removeItem(KUNCI_TTD_GURU);
-    } catch {
-      /* abaikan */
-    }
+    simpanTtdGuru("");
     setTtd(null);
     setHasil(null);
     setModalHapus(false);

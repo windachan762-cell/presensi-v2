@@ -13,6 +13,10 @@ import {
   verifikasiSandiBerjalan,
 } from "../../../lib/dummy";
 import { KUNCI_PENGAJUAN_SANDI } from "../../../lib/pengaturan";
+import {
+  dorongPengajuanSandi,
+  pastikanSinkronPengajuanSandi,
+} from "../../../lib/admin-lain";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 function ShieldCheckIcon() {
@@ -103,6 +107,9 @@ export default function UbahSandiPage() {
     const admin = sesiPunyaHakAdmin();
     setSebagaiAdmin(admin);
     if (admin) return;
+    // Migrasi Tahap A: pengajuan sandi server-first — picu tarikan
+    // agar status "terkirim" mengikuti keadaan server juga.
+    pastikanSinkronPengajuanSandi();
     try {
       if (window.localStorage.getItem(KUNCI_PENGAJUAN_SANDI)) {
         setTerkirim(true);
@@ -180,6 +187,9 @@ export default function UbahSandiPage() {
           sandiBaru,
         })
       );
+      // Migrasi Tahap A: dorong pengajuan ke server agar antrean
+      // Admin Sekolah di perangkat lain melihatnya.
+      dorongPengajuanSandi();
     } catch {
       /* abaikan */
     }

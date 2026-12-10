@@ -24,6 +24,7 @@ import {
   cariAkun,
   simpanKredensialUbah,
 } from "./dummy";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 /* ---------- Kunci localStorage ---------- */
 
@@ -67,9 +68,58 @@ export interface PengajuanLupa {
   status: string; // "menunggu" | "Di-ACC" | "Ditolak"
 }
 
-export function bacaLupaSandi(): PengajuanLupa[] {
+/* Sinkronisasi server (Migrasi Tahap A): pengajuan lupa sandi &
+   riwayat keputusan menjadi domain penuh. Item lupa sandi tanpa id
+   bawaan — identitas item = email|waktu pengajuan. */
+function mentahLupaSandi(): PengajuanLupa[] {
   const data = bacaJson<PengajuanLupa[]>(KUNCI_LUPA_SANDI);
   return Array.isArray(data) ? data : [];
+}
+function mentahRiwayat(): EntriRiwayat[] {
+  const data = bacaJson<EntriRiwayat[]>(KUNCI_RIWAYAT_KEAMANAN);
+  return Array.isArray(data) ? data : [];
+}
+
+const lupaKeItems = (daftar: PengajuanLupa[]): unknown[] =>
+  daftar.map((p) => ({ ...p, id: `${p.email}|${p.pada}` }));
+const riwayatKeItems = (daftar: EntriRiwayat[]): unknown[] =>
+  daftar.map((e) => ({ ...e, id: `${e.pada}#${e.item}` }));
+
+function pastikanSinkronKeamanan() {
+  tarikDariServerSekali("lupa-sandi", {
+    bacaLokal: () => lupaKeItems(mentahLupaSandi()),
+    tulisCermin: (items) => {
+      const daftar = (items as (PengajuanLupa & { id?: string })[]).map(
+        (it) => {
+          const { id: _id, ...sisa } = it;
+          return sisa as PengajuanLupa;
+        }
+      );
+      simpanJson(KUNCI_LUPA_SANDI, daftar);
+    },
+  });
+  tarikDariServerSekali("riwayat-keamanan", {
+    bacaLokal: () => riwayatKeItems(mentahRiwayat()),
+    tulisCermin: (items) => {
+      const daftar = (items as (EntriRiwayat & { id?: string })[]).map(
+        (it) => {
+          const { id: _id, ...sisa } = it;
+          return sisa as EntriRiwayat;
+        }
+      );
+      simpanJson(KUNCI_RIWAYAT_KEAMANAN, daftar);
+    },
+  });
+}
+
+function simpanLupaSandiSemua(daftar: PengajuanLupa[]) {
+  simpanJson(KUNCI_LUPA_SANDI, daftar);
+  dorongKeServer("lupa-sandi", lupaKeItems(daftar));
+}
+
+export function bacaLupaSandi(): PengajuanLupa[] {
+  pastikanSinkronKeamanan();
+  return mentahLupaSandi();
 }
 
 /**
@@ -84,7 +134,7 @@ export function tambahLupaSandi(email: string): boolean {
   );
   if (sudahAda) return false;
   semua.push({ email: bersih, pada: new Date().toISOString(), status: "menunggu" });
-  simpanJson(KUNCI_LUPA_SANDI, semua);
+  simpanLupaSandiSemua(semua);
   return true;
 }
 
@@ -183,8 +233,8 @@ export interface EntriRiwayat {
 }
 
 export function bacaRiwayatKeamanan(): EntriRiwayat[] {
-  const data = bacaJson<EntriRiwayat[]>(KUNCI_RIWAYAT_KEAMANAN);
-  return Array.isArray(data) ? data : [];
+  pastikanSinkronKeamanan();
+  return mentahRiwayat();
 }
 
 function catatRiwayat(item: ItemAntrean, keputusan: KeputusanSandi) {
@@ -195,6 +245,7 @@ function catatRiwayat(item: ItemAntrean, keputusan: KeputusanSandi) {
     pada: new Date().toISOString(),
   });
   simpanJson(KUNCI_RIWAYAT_KEAMANAN, semua);
+  dorongKeServer("riwayat-keamanan", riwayatKeItems(semua));
 }
 
 /* ---------- Keputusan admin ---------- */
@@ -213,7 +264,7 @@ function tulisBalik(item: ItemAntrean, keputusan: KeputusanSandi) {
         ? { ...p, status: keputusan }
         : p,
     );
-    simpanJson(KUNCI_LUPA_SANDI, semua);
+    simpanLupaSandiSemua(semua);
   }
 }
 

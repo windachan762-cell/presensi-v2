@@ -34,6 +34,7 @@ import {
 } from "./admin-data";
 import { KONTAK_BAWAAN, KUNCI_FOTO_PROFIL, KUNCI_KONTAK } from "./pengaturan";
 import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export const EVT_PROFIL_BERUBAH = "presensi-v2:profil-berubah";
 
@@ -222,11 +223,94 @@ function uraiKontak(
   }
 }
 
+/* Sinkronisasi server kontak per akun (Migrasi Tahap A): domain
+   "kontak" berisi item { id: emailOrang, wa, alamat } untuk SEMUA
+   akun yang kontaknya tersimpan di perangkat ini. bacaLokal
+   mengenumerasi kunci per-akun yang ada + kunci global warisan
+   (dipetakan ke orang pasangan pemilik↔guru bawaan); tulisCermin
+   menulis ulang seluruh kunci per-akun dari isi server. */
+interface ItemKontakAkun {
+  id: string;
+  wa: string;
+  alamat: string;
+}
+
+function enumerasiKontakLokal(): ItemKontakAkun[] {
+  const hasil = new Map<string, ItemKontakAkun>();
+  if (typeof window === "undefined") return [];
+  try {
+    const awalan = `${KUNCI_KONTAK}:`;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const kunci = window.localStorage.key(i);
+      if (!kunci || !kunci.startsWith(awalan)) continue;
+      const id = kunci.slice(awalan.length);
+      const data = uraiKontak(window.localStorage.getItem(kunci), {
+        wa: "",
+        alamat: "",
+      });
+      if (id && data) hasil.set(id, { id, wa: data.wa, alamat: data.alamat });
+    }
+    // Kunci global warisan: milik pasangan pemilik↔guru bawaan.
+    if (!hasil.has(AKUN_DUMMY.email)) {
+      const lama = uraiKontak(window.localStorage.getItem(KUNCI_KONTAK), {
+        wa: "",
+        alamat: "",
+      });
+      if (lama && (lama.wa || lama.alamat)) {
+        hasil.set(AKUN_DUMMY.email, {
+          id: AKUN_DUMMY.email,
+          wa: lama.wa,
+          alamat: lama.alamat,
+        });
+      }
+    }
+  } catch {
+    /* abaikan */
+  }
+  return Array.from(hasil.values());
+}
+
+function tulisCerminKontak(items: unknown[]) {
+  if (typeof window === "undefined") return;
+  try {
+    const awalan = `${KUNCI_KONTAK}:`;
+    const idServer = new Set<string>();
+    for (const it of items as ItemKontakAkun[]) {
+      if (!it || typeof it.id !== "string" || !it.id) continue;
+      idServer.add(it.id);
+      window.localStorage.setItem(
+        `${awalan}${it.id}`,
+        JSON.stringify({ wa: it.wa ?? "", alamat: it.alamat ?? "" })
+      );
+    }
+    // Kunci per-akun lokal yang tidak ada di server dihapus:
+    // server adalah keadaan sah sesudah tarikan.
+    const hapus: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const kunci = window.localStorage.key(i);
+      if (kunci && kunci.startsWith(awalan) && !idServer.has(kunci.slice(awalan.length))) {
+        hapus.push(kunci);
+      }
+    }
+    for (const kunci of hapus) window.localStorage.removeItem(kunci);
+  } catch {
+    /* abaikan */
+  }
+}
+
+function pastikanSinkronKontak() {
+  tarikDariServerSekali("kontak", {
+    bacaLokal: () => enumerasiKontakLokal(),
+    tulisCermin: (items) => tulisCerminKontak(items),
+  });
+}
+
 /** Baca kontak MILIK akun sesi berjalan saja. Kunci lama global hanya
     diwarisi oleh pasangan pemilik↔guru bawaan (kontak di sana disimpan
     orang itu sebelum kunci per-akun ada) lalu dipindahkan ke kunci
     per-akunnya; akun lain tidak pernah mewarisinya. */
 export function bacaKontakAkun(): { wa: string; alamat: string } {
+  pastikanSinkronKontak();
   if (typeof window === "undefined") return KONTAK_BAWAAN;
   try {
     const bawaan = kontakBawaanAkun();
@@ -253,7 +337,7 @@ export function bacaKontakAkun(): { wa: string; alamat: string } {
 }
 
 /** Simpan kontak HANYA ke kunci per akun milik sesi berjalan +
-    siarkan perubahan profil. */
+    siarkan perubahan profil + dorong seluruh kontak ke server. */
 export function simpanKontakAkun(wa: string, alamat: string): void {
   if (typeof window === "undefined") return;
   try {
@@ -264,6 +348,7 @@ export function simpanKontakAkun(wa: string, alamat: string): void {
   } catch {
     /* abaikan */
   }
+  dorongKeServer("kontak", enumerasiKontakLokal());
   siarkanProfilBerubah();
 }
 

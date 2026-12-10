@@ -19,6 +19,7 @@ import {
 } from "./pengaturan-honor";
 import { jpEfektifSesi, type SesiPresensi } from "./sesi";
 import { formatTanggalSesi } from "./sesi-tampil";
+import { bacaNamaTtdAdmin, bacaTtdAdmin, bacaTtdGuru } from "./ttd";
 import {
   hariIniWIB,
   NAMA_BULAN,
@@ -719,9 +720,11 @@ export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
   let ttdAdmin: string | null = null;
   let namaAdmin = "Admin Sekolah";
   try {
-    const g = window.localStorage.getItem("presensi-v2:ttd-guru");
-    const a = window.localStorage.getItem("presensi-v2:ttd-admin");
-    const n = window.localStorage.getItem("presensi-v2:ttd-admin-nama");
+    // Migrasi Tahap A: TTD kini setelan server dengan cermin lokal —
+    // dibaca lewat lib/ttd (memicu tarikan server; nilai dari cermin).
+    const g = bacaTtdGuru();
+    const a = bacaTtdAdmin();
+    const n = bacaNamaTtdAdmin();
     if (g && g.startsWith("data:image/")) ttdGuru = g;
     if (a && a.startsWith("data:image/")) ttdAdmin = a;
     if (n && n.trim()) namaAdmin = n.trim();

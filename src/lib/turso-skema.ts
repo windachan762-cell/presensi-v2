@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "4";
+export const VERSI_SKEMA = "5";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -140,6 +140,144 @@ export const SKEMA_DDL: string[] = [
     unggahan_id TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (peran, urutan)
   )`,
+  /* ---- Skema v5 (Migrasi Tahap A — SEMUA domain data non-auth) ----
+     Satu tabel per domain sinkronisasi penuh (pola Tahap 1): kolom
+     `payload` JSON adalah sumber kebenaran bentuk data klien; kolom
+     inti tambahan hanya untuk saring/indeks server. Tabel guru,
+     admin_akun, penyesuaian & notifikasi sudah ada sejak v1. */
+  `CREATE TABLE IF NOT EXISTS guru_edit (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS guru_hapus (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS mapel (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS mapel_guru (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS jabatan (
+    id TEXT PRIMARY KEY,
+    nama TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS jabatan_guru (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS katalog_penyesuaian (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS pengajuan_sandi (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS lupa_sandi (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS riwayat_keamanan (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS reset_sandi (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS pengajuan_contoh (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS verifikasi_contoh (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS gaji_cair (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS banding (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS kontak_akun (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS riwayat_login (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  `CREATE TABLE IF NOT EXISTS piket_klaim (
+    id TEXT PRIMARY KEY,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    payload TEXT NOT NULL DEFAULT '{}'
+  )`,
+  /* Berkas PDF jadwal (Kelola Jadwal): banyak berkas, satu baris
+     metadata per berkas di jadwal_pdf; isi base64 dipecah di
+     jadwal_pdf_chunk — pola Pedoman dengan id unggahan utuh:
+     berkas hanya tersedia bila jumlah chunk tersimpan dengan
+     unggahan_id yang sama mencapai jumlah_chunk metadata. */
+  `CREATE TABLE IF NOT EXISTS jadwal_pdf (
+    id TEXT PRIMARY KEY,
+    judul TEXT NOT NULL DEFAULT '',
+    nama_berkas TEXT NOT NULL DEFAULT '',
+    jenjang TEXT NOT NULL DEFAULT '',
+    diterbitkan TEXT NOT NULL DEFAULT '',
+    ukuran INTEGER NOT NULL DEFAULT 0,
+    diubah_pada TEXT NOT NULL DEFAULT '',
+    jumlah_chunk INTEGER NOT NULL DEFAULT 0,
+    unggahan_id TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS jadwal_pdf_chunk (
+    id_jadwal TEXT NOT NULL,
+    urutan INTEGER NOT NULL,
+    data TEXT NOT NULL DEFAULT '',
+    unggahan_id TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (id_jadwal, urutan)
+  )`,
 ];
 
 /* Kolom tambahan skema v4 (audit 2026-12-09, butir S3): penanda
@@ -162,9 +300,12 @@ export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
 ];
 
 /** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5"];
 
-/** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql). */
+/** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql).
+    Dipakai sebagai daftar CADANGAN/pengetahuan aplikasi — enumerasi
+    backup & status bersifat DINAMIS (katalog database + daftar ini),
+    jadi tabel baru yang belum dikenal daftar ini tetap terbackup. */
 export const TABEL_V2 = [
   "_meta",
   "guru",
@@ -180,4 +321,24 @@ export const TABEL_V2 = [
   "foto_profil",
   "pedoman",
   "pedoman_chunk",
+  "guru_edit",
+  "guru_hapus",
+  "mapel",
+  "mapel_guru",
+  "jabatan",
+  "jabatan_guru",
+  "katalog_penyesuaian",
+  "pengajuan_sandi",
+  "lupa_sandi",
+  "riwayat_keamanan",
+  "reset_sandi",
+  "pengajuan_contoh",
+  "verifikasi_contoh",
+  "gaji_cair",
+  "banding",
+  "kontak_akun",
+  "riwayat_login",
+  "piket_klaim",
+  "jadwal_pdf",
+  "jadwal_pdf_chunk",
 ];

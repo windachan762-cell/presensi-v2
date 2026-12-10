@@ -234,14 +234,40 @@ export function putuskanIzin(
 /* Keputusan untuk item contoh statis (izin & perubahan data). */
 export const KUNCI_PENGAJUAN_CONTOH = "presensi-v2:admin-pengajuan-contoh";
 
-export function bacaKeputusanContoh(): Record<string, StatusPengajuan> {
+function mentahKeputusanContoh(): Record<string, StatusPengajuan> {
   return bacaJson<Record<string, StatusPengajuan>>(KUNCI_PENGAJUAN_CONTOH) ?? {};
+}
+
+const keputusanContohKeItems = (
+  peta: Record<string, StatusPengajuan>
+): unknown[] =>
+  Object.entries(peta).map(([id, status]) => ({ id, status }));
+
+function pastikanSinkronPengajuanContoh() {
+  tarikDariServerSekali("pengajuan-contoh", {
+    bacaLokal: () => keputusanContohKeItems(mentahKeputusanContoh()),
+    tulisCermin: (items) => {
+      const peta: Record<string, StatusPengajuan> = {};
+      for (const it of items as { id?: unknown; status?: unknown }[]) {
+        if (it && typeof it.id === "string" && typeof it.status === "string") {
+          peta[it.id] = it.status as StatusPengajuan;
+        }
+      }
+      simpanJson(KUNCI_PENGAJUAN_CONTOH, peta);
+    },
+  });
+}
+
+export function bacaKeputusanContoh(): Record<string, StatusPengajuan> {
+  pastikanSinkronPengajuanContoh();
+  return mentahKeputusanContoh();
 }
 
 export function simpanKeputusanContoh(id: string, status: StatusPengajuan) {
   const semua = bacaKeputusanContoh();
   semua[id] = status;
   simpanJson(KUNCI_PENGAJUAN_CONTOH, semua);
+  dorongKeServer("pengajuan-contoh", keputusanContohKeItems(semua));
 }
 
 /* Pengajuan ubah kata sandi dari sisi guru (Pengaturan Guru).
@@ -261,7 +287,55 @@ export interface PengajuanSandi {
   sandiBaru?: string;
 }
 
+/* Sinkronisasi server pengajuan sandi (Migrasi Tahap A): record
+   TUNGGAL menjadi domain "pengajuan-sandi" berisi satu item
+   ber-id "utama"; cermin kosong berarti tidak ada pengajuan. */
+export const ID_PENGAJUAN_SANDI = "utama";
+
+export function pengajuanSandiKeItems(
+  data: PengajuanSandi | null
+): unknown[] {
+  return data ? [{ ...data, id: ID_PENGAJUAN_SANDI }] : [];
+}
+
+export function tulisCerminPengajuanSandi(items: unknown[]) {
+  if (typeof window === "undefined") return;
+  const pertama = (items as (PengajuanSandi & { id?: string })[])[0];
+  try {
+    if (!pertama) {
+      window.localStorage.removeItem(KUNCI_PENGAJUAN_SANDI);
+    } else {
+      const { id: _id, ...sisa } = pertama;
+      window.localStorage.setItem(
+        KUNCI_PENGAJUAN_SANDI,
+        JSON.stringify(sisa)
+      );
+    }
+  } catch {
+    /* abaikan */
+  }
+}
+
+export function pastikanSinkronPengajuanSandi() {
+  tarikDariServerSekali("pengajuan-sandi", {
+    bacaLokal: () =>
+      pengajuanSandiKeItems(bacaJson<PengajuanSandi>(KUNCI_PENGAJUAN_SANDI)),
+    tulisCermin: (items) => tulisCerminPengajuanSandi(items),
+  });
+}
+
+/** Dorong keadaan pengajuan sandi cermin saat ini ke server —
+    dipanggil juga oleh halaman pengaju (pengaturan/ubah-sandi)
+    yang menulis kunci cermin secara langsung. */
+export function dorongPengajuanSandi() {
+  dorongKeServer(
+    "pengajuan-sandi",
+    pengajuanSandiKeItems(bacaJson<PengajuanSandi>(KUNCI_PENGAJUAN_SANDI))
+  );
+}
+
 export function bacaPengajuanSandi(): PengajuanSandi | null {
+  pastikanSinkronPengajuanSandi();
   return bacaJson<PengajuanSandi>(KUNCI_PENGAJUAN_SANDI);
 }
 
@@ -284,6 +358,7 @@ export function putuskanPengajuanSandi(keputusan: "Di-ACC" | "Ditolak") {
   }
   const { sandiBaru: _dibuang, ...sisa } = data;
   simpanJson(KUNCI_PENGAJUAN_SANDI, { ...sisa, status: keputusan });
+  dorongPengajuanSandi();
 }
 
 export function accPengajuanSandi() {

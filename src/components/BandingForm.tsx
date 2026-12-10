@@ -2,20 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mintaPopupHasil } from "../lib/popup-hasil";
+import {
+  KODE_BANDING_BAWAAN,
+  bacaBandingKode,
+  hapusBandingKode,
+  simpanBandingKode,
+  type BandingTersimpan,
+} from "../lib/banding";
 
-/* Formulir Ajukan Banding di /detail-ditolak — tahap frontend:
-   status terkirim disimpan di localStorage (foto tidak disimpan),
-   belum ada backend/API. */
+/* Formulir Ajukan Banding di /detail-ditolak. Migrasi Tahap A:
+   catatan banding kini server-first di Turso lewat lib/banding
+   (foto bukti sendiri tidak disimpan — hanya nama berkasnya,
+   persis seperti sebelumnya). */
 
-/* Kunci penyimpanan PER SESI: diturunkan dari kode sesi yang dibuka
+/* Kode penyimpanan PER SESI: diturunkan dari kode sesi yang dibuka
    (prop kunciSesi), bukan satu konstanta untuk semua sesi — banding
    satu sesi tidak lagi menimpa/menular ke sesi lain. */
-const KUNCI_BAWAAN = "presensi-v2:banding:PRS-20261216";
-
-interface BandingTerkirim {
-  alasan: string;
-  fotoNama: string | null;
-}
+type BandingTerkirim = BandingTersimpan;
 
 function ClockIcon() {
   return (
@@ -58,29 +61,15 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [terkirim, setTerkirim] = useState<BandingTerkirim | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const storageKey = kunciSesi
-    ? `presensi-v2:banding:${kunciSesi}`
-    : KUNCI_BAWAAN;
+  const kodeSesiBanding = kunciSesi ?? KODE_BANDING_BAWAAN;
 
   /* Pulihkan status banding sesi INI yang pernah dikirim (setelah muat
      ulang / berganti sesi). */
   useEffect(() => {
     setTerkirim(null);
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as BandingTerkirim;
-        if (parsed && typeof parsed.alasan === "string") {
-          setTerkirim({
-            alasan: parsed.alasan,
-            fotoNama: typeof parsed.fotoNama === "string" ? parsed.fotoNama : null,
-          });
-        }
-      }
-    } catch {
-      /* abaikan data rusak */
-    }
-  }, [storageKey]);
+    const tersimpan = bacaBandingKode(kodeSesiBanding);
+    if (tersimpan) setTerkirim(tersimpan);
+  }, [kodeSesiBanding]);
 
   /* Lepas object URL pratinjau saat berganti/dibuang */
   useEffect(() => {
@@ -118,11 +107,7 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
       return;
     }
     const data: BandingTerkirim = { alasan: alasanBersih, fotoNama };
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(data));
-    } catch {
-      /* penyimpanan penuh/ditolak — status tetap tampil di sesi ini */
-    }
+    simpanBandingKode(kodeSesiBanding, data);
     setTerkirim(data);
     setError(null);
     mintaPopupHasil({
@@ -133,11 +118,7 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   };
 
   const batalkan = () => {
-    try {
-      window.localStorage.removeItem(storageKey);
-    } catch {
-      /* abaikan */
-    }
+    hapusBandingKode(kodeSesiBanding);
     setTerkirim(null);
     setAlasan("");
     hapusFoto();

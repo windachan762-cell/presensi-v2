@@ -17,6 +17,7 @@ import {
 import { identitasGuruBerjalan } from "../../lib/identitas-guru";
 import { dataSudahDikosongkan } from "../../lib/data-dikosongkan";
 import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
+import { sinkronDaftarJadwalPdf } from "../../lib/jadwal-pdf-klien";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
 
@@ -229,16 +230,21 @@ export default function JadwalPage() {
   } | null>(null);
 
   useEffect(() => {
-    const dariAdmin = bacaDaftarJadwal();
-    // Penanda dikosongkan (Reset Total): tanpa berkas dari admin,
-    // daftar memang kosong — entri benih contoh tidak ditampilkan.
-    setDaftar(
-      dariAdmin.length > 0
-        ? dariAdmin
-        : dataSudahDikosongkan()
-          ? []
-          : [entriJadwalBenih()],
-    );
+    const terapkanDaftar = (dariAdmin: EntriJadwal[]) => {
+      // Penanda dikosongkan (Reset Total): tanpa berkas dari admin,
+      // daftar memang kosong — entri benih contoh tidak ditampilkan.
+      setDaftar(
+        dariAdmin.length > 0
+          ? dariAdmin
+          : dataSudahDikosongkan()
+            ? []
+            : [entriJadwalBenih()],
+      );
+    };
+    terapkanDaftar(bacaDaftarJadwal());
+    // Migrasi Tahap A: daftar berkas kini dari server — terapkan
+    // hasil sinkron begitu tiba.
+    void sinkronDaftarJadwalPdf(terapkanDaftar);
     /* Jadwal milik guru SESI efektif (F1) — bukan guru dummy. */
     const slugSaya = identitasGuruBerjalan().slug;
     setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));

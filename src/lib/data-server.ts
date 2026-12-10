@@ -72,6 +72,73 @@ export const DEFINISI_DOMAIN: Record<string, DefinisiDomain> = {
       ["keterangan", (it) => teks(it.keterangan)],
     ],
   },
+  /* ---- Migrasi Tahap A: semua domain data non-auth ----
+     Bentuk simpanan klien bermacam-macam (daftar, peta, record
+     tunggal); adapter di lib klien masing-masing mengubahnya menjadi
+     daftar item ber-id untuk jalur ini dan kembali lagi saat menulis
+     cermin — `payload` tetap sumber kebenaran bentuk data. */
+  guru: {
+    tabel: "guru",
+    inti: [
+      ["nama", (it) => teks(it.nama)],
+      ["email", (it) => teks(it.email)],
+      ["nip", (it) => teks(it.nip)],
+    ],
+  },
+  "guru-edit": { tabel: "guru_edit", inti: [] },
+  "guru-hapus": { tabel: "guru_hapus", inti: [] },
+  mapel: { tabel: "mapel", inti: [] },
+  "mapel-guru": { tabel: "mapel_guru", inti: [] },
+  admin: {
+    tabel: "admin_akun",
+    inti: [
+      ["email", (it) => teks(it.email)],
+      ["nama", (it) => teks(it.nama)],
+      ["peran", (it) => teks(it.peran)],
+    ],
+  },
+  jabatan: {
+    tabel: "jabatan",
+    inti: [["nama", (it) => teks(it.nama)]],
+  },
+  "jabatan-guru": { tabel: "jabatan_guru", inti: [] },
+  "katalog-penyesuaian": { tabel: "katalog_penyesuaian", inti: [] },
+  penyesuaian: {
+    tabel: "penyesuaian",
+    inti: [
+      ["guru_id", (it) => teks(it.guruId)],
+      ["tanggal", (it) => teks(it.tanggal)],
+      ["jenis", (it) => teks(it.jenis)],
+    ],
+  },
+  notifikasi: {
+    tabel: "notifikasi",
+    inti: [
+      [
+        "penerima",
+        (it) => {
+          const t = it.target as { tipe?: string; peran?: string; nama?: string } | undefined;
+          if (!t) return "";
+          return t.tipe === "nama" ? teks(t.nama) : teks(t.peran);
+        },
+      ],
+      ["jenis", (it) => teks(it.jenis)],
+    ],
+  },
+  "pengajuan-sandi": { tabel: "pengajuan_sandi", inti: [] },
+  "lupa-sandi": {
+    tabel: "lupa_sandi",
+    inti: [["email", (it) => teks(it.email)]],
+  },
+  "riwayat-keamanan": { tabel: "riwayat_keamanan", inti: [] },
+  "reset-sandi": { tabel: "reset_sandi", inti: [] },
+  "pengajuan-contoh": { tabel: "pengajuan_contoh", inti: [] },
+  "verifikasi-contoh": { tabel: "verifikasi_contoh", inti: [] },
+  "gaji-cair": { tabel: "gaji_cair", inti: [] },
+  banding: { tabel: "banding", inti: [] },
+  kontak: { tabel: "kontak_akun", inti: [] },
+  "riwayat-login": { tabel: "riwayat_login", inti: [] },
+  "piket-klaim": { tabel: "piket_klaim", inti: [] },
 };
 
 /** Baca seluruh isi satu domain: payload tiap baris diurai kembali

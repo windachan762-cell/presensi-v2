@@ -9,6 +9,10 @@ import {
 import { kodeSesi } from "../lib/sesi-tampil";
 import { tautanPeta, teksKoordinat } from "../lib/lokasi";
 import { urlFotoBukti } from "../lib/foto-klien";
+import {
+  bacaBandingKode,
+  type BandingTersimpan,
+} from "../lib/banding";
 
 /* Modal Detail Sesi (LIHAT SAJA) — pola & isi sama persis dengan modal
    detail di Verifikasi (kelas v-* dari admin/verifikasi.css), tetapi
@@ -83,30 +87,11 @@ function FotoBesar({ sesi }: { sesi: SesiPresensi }) {
   );
 }
 
-interface BandingTersimpan {
-  alasan: string;
-  fotoNama: string | null;
-}
-
-/* Status banding sesi ini: disimpan guru per sesi di localStorage
-   dengan kunci yang sama seperti BandingForm (presensi-v2:banding:<kode>). */
+/* Status banding sesi ini: catatan banding per sesi kini server-first
+   di Turso lewat lib/banding (cermin lokal kunci
+   presensi-v2:banding:<kode> yang sama seperti BandingForm). */
 function bacaBanding(sesi: SesiPresensi): BandingTersimpan | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const kunci = `presensi-v2:banding:${kodeSesi(sesi).replace(/^#/, "")}`;
-    const raw = window.localStorage.getItem(kunci);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as BandingTersimpan;
-    if (parsed && typeof parsed.alasan === "string") {
-      return {
-        alasan: parsed.alasan,
-        fotoNama: typeof parsed.fotoNama === "string" ? parsed.fotoNama : null,
-      };
-    }
-  } catch {
-    /* abaikan data rusak */
-  }
-  return null;
+  return bacaBandingKode(kodeSesi(sesi).replace(/^#/, ""));
 }
 
 export default function DetailSesiModal({

@@ -47,6 +47,11 @@ import {
 } from "../../lib/jabatan";
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
+import {
+  bacaNamaTtdAdmin,
+  bacaTtdAdmin,
+  bacaTtdGuru,
+} from "../../lib/ttd";
 import { useMetodePembayaran } from "../../components/MetodePembayaran";
 import {
   labelMetodePembayaran,
@@ -716,9 +721,10 @@ export default function HonorPage() {
       let ttdAdmin: string | null = null;
       let namaAdmin = "Admin Sekolah";
       try {
-        const g = window.localStorage.getItem("presensi-v2:ttd-guru");
-        const a = window.localStorage.getItem("presensi-v2:ttd-admin");
-        const n = window.localStorage.getItem("presensi-v2:ttd-admin-nama");
+        // Migrasi Tahap A: TTD setelan server, dibaca lewat lib/ttd.
+        const g = bacaTtdGuru();
+        const a = bacaTtdAdmin();
+        const n = bacaNamaTtdAdmin();
         if (g && g.startsWith("data:image/")) ttdGuru = g;
         if (a && a.startsWith("data:image/")) ttdAdmin = a;
         if (n && n.trim()) namaAdmin = n.trim();

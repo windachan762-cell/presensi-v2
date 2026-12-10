@@ -22,6 +22,8 @@
  * "Hari ini" selalu tanggal kalender WIB (Asia/Jakarta).
  */
 
+import { tarikSetelanSekali } from "./setelan-klien";
+
 export type ModeGajian = "bulan" | "2minggu";
 
 /** Status sebuah periode relatif terhadap hari ini (kalender WIB). */
@@ -150,10 +152,34 @@ export function labelRentang(dari: string, akhirInklusif: string): string {
   return `${d1} ${NAMA_BULAN_SINGKAT[m1 - 1]} ${y1} – ${d2} ${NAMA_BULAN_SINGKAT[m2 - 1]} ${y2}`;
 }
 
-/* ---------------- Pengaturan (localStorage) ---------------- */
+/* ---------------- Pengaturan (cermin lokal setelan server) ----------------
+   Migrasi Tahap A: mode gajian & jangkar adalah setelan server
+   generik; kunci lokal di bawah tetap CERMIN yang dibaca sinkron. */
+
+function aksesCerminPeriode(kunci: string) {
+  return {
+    bacaCerminMentah: () =>
+      typeof window === "undefined" ? null : window.localStorage.getItem(kunci),
+    tulisCerminMentah: (mentah: string | null) => {
+      if (typeof window === "undefined") return;
+      try {
+        if (mentah === null) window.localStorage.removeItem(kunci);
+        else window.localStorage.setItem(kunci, mentah);
+      } catch {
+        /* abaikan */
+      }
+    },
+  };
+}
+
+function tarikSetelanPeriode() {
+  tarikSetelanSekali("mode-gajian", aksesCerminPeriode(KUNCI_MODE_GAJIAN));
+  tarikSetelanSekali("jangkar-gajian", aksesCerminPeriode(KUNCI_JANGKAR_GAJIAN));
+}
 
 /** Mode gajian tersimpan; bawaan "2minggu" (selain "bulan" = 2 minggu). */
 export function bacaModeGajian(): ModeGajian {
+  tarikSetelanPeriode();
   if (typeof window === "undefined") return "2minggu";
   try {
     return window.localStorage.getItem(KUNCI_MODE_GAJIAN) === "bulan"
@@ -166,6 +192,7 @@ export function bacaModeGajian(): ModeGajian {
 
 /** Jangkar tersimpan bila sah; selain itu jangkar bawaan V2. */
 export function bacaJangkar(): string {
+  tarikSetelanPeriode();
   if (typeof window === "undefined") return JANGKAR_BAWAAN;
   try {
     const tersimpan = window.localStorage.getItem(KUNCI_JANGKAR_GAJIAN);

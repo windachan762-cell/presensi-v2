@@ -1,6 +1,7 @@
 // Data & helper Penggajian Admin Presensi V2 (tahap frontend: data contoh + localStorage).
 
 import { periodeBerjalan, periodePertama } from "./periode";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export interface GuruGaji {
   id: string;
@@ -59,9 +60,55 @@ function saringId(hasil: unknown): string[] {
  * diikat periode) diperlakukan sebagai milik periode berjalan saat
  * pertama dibaca, lalu bermigrasi ke format peta pada simpan pertama.
  */
+/* Sinkronisasi server status cair (Migrasi Tahap A): peta
+   { kunciPeriode: id[] } menjadi domain "gaji-cair" berisi item
+   { id: kunciPeriode, daftar: id[] }. bacaLokal memakai peta MENTAH
+   tersimpan (format lama daftar datar = milik periode berjalan,
+   sama seperti pembacaan efektifnya). */
+function petaCairMentah(): Record<string, string[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_CAIR);
+    if (mentah === null) return {};
+    const hasil = JSON.parse(mentah) as unknown;
+    if (Array.isArray(hasil)) {
+      return { [kunciPeriodeBerjalan()]: saringId(hasil) };
+    }
+    if (hasil && typeof hasil === "object") {
+      const peta: Record<string, string[]> = {};
+      for (const [k, v] of Object.entries(hasil)) peta[k] = saringId(v);
+      return peta;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+const petaCairKeItems = (peta: Record<string, string[]>): unknown[] =>
+  Object.entries(peta).map(([id, daftar]) => ({ id, daftar }));
+
+function pastikanSinkronCair() {
+  tarikDariServerSekali("gaji-cair", {
+    bacaLokal: () => petaCairKeItems(petaCairMentah()),
+    tulisCermin: (items) => {
+      const peta: Record<string, string[]> = {};
+      for (const it of items as { id?: unknown; daftar?: unknown }[]) {
+        if (it && typeof it.id === "string") peta[it.id] = saringId(it.daftar);
+      }
+      try {
+        window.localStorage.setItem(KUNCI_CAIR, JSON.stringify(peta));
+      } catch {
+        /* abaikan */
+      }
+    },
+  });
+}
+
 export function bacaIdCair(
   kunciPeriode: string = kunciPeriodeBerjalan(),
 ): string[] {
+  pastikanSinkronCair();
   if (typeof window === "undefined") return [...ID_CAIR_AWAL];
   try {
     const mentah = window.localStorage.getItem(KUNCI_CAIR);
@@ -114,6 +161,7 @@ export function simpanIdCair(
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
+  dorongKeServer("gaji-cair", petaCairKeItems(peta));
 }
 
 /** Label mode penggajian dari simpanan Pengaturan admin. */

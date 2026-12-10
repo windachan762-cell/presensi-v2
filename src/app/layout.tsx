@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+/* Kelanjutan globals.css (dibelah dua berkas 2026-12-10, Migrasi
+   Tahap A, karena batas ukuran unggah deployment; konkatenasi kedua
+   berkas identik dengan globals.css lama, urutan kaskade sama). */
+import "./globals-lanjutan.css";
 /* Sesudah globals.css: judul halaman tampil utuh (tanpa ellipsis). */
 import "./judul-utuh.css";
 import { CSS_KRITIS } from "./css-kritis";

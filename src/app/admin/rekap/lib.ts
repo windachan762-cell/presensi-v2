@@ -8,6 +8,7 @@
 
 import type { SesiPresensi } from "../../../lib/sesi";
 import { tambahHari } from "../../../lib/periode";
+import { dorongSetelan, tarikSetelanSekali } from "../../../lib/setelan-klien";
 
 /* ---------- Pengaturan dokumen (bawaan kode, pola repo) ---------- */
 
@@ -234,8 +235,33 @@ function normalisasiKalender(raw: unknown): KalenderRekap | null {
   return { days, red };
 }
 
+/* Migrasi Tahap A: peta kalender rekap adalah setelan server
+   generik "kalender-rekap" dengan cermin lokal kunci yang sama. */
+function tarikKalenderRekap() {
+  tarikSetelanSekali("kalender-rekap", {
+    bacaCerminMentah: () =>
+      typeof window === "undefined"
+        ? null
+        : window.localStorage.getItem(KUNCI_KALENDER_REKAP),
+    tulisCerminMentah: (mentah) => {
+      if (typeof window === "undefined") return;
+      try {
+        if (mentah === null) window.localStorage.removeItem(KUNCI_KALENDER_REKAP);
+        else window.localStorage.setItem(KUNCI_KALENDER_REKAP, mentah);
+      } catch {
+        /* abaikan */
+      }
+    },
+  });
+}
+
+function dorongKalenderRekap(semua: Record<string, KalenderRekap>) {
+  dorongSetelan("kalender-rekap", semua);
+}
+
 /** Seluruh peta kalender tersimpan: { "yyyy-mm": KalenderRekap }. */
 export function bacaSemuaKalender(): Record<string, KalenderRekap> {
+  tarikKalenderRekap();
   if (typeof window === "undefined") return {};
   try {
     const mentah = window.localStorage.getItem(KUNCI_KALENDER_REKAP);
@@ -279,6 +305,7 @@ export function simpanKalender(
     const semua = bacaSemuaKalender();
     semua[kunciBulanKalender(year, monthIdx0)] = bersih;
     window.localStorage.setItem(KUNCI_KALENDER_REKAP, JSON.stringify(semua));
+    dorongKalenderRekap(semua);
   } catch {
     return null;
   }
@@ -292,6 +319,7 @@ export function hapusKalender(year: number, monthIdx0: number): void {
     const semua = bacaSemuaKalender();
     delete semua[kunciBulanKalender(year, monthIdx0)];
     window.localStorage.setItem(KUNCI_KALENDER_REKAP, JSON.stringify(semua));
+    dorongKalenderRekap(semua);
   } catch {
     /* abaikan */
   }

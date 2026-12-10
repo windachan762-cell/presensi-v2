@@ -31,9 +31,45 @@ export const ID_BENIH_JADWAL: ReadonlySet<string> = new Set([
 /** Id entri LIBUR_BENIH di lib/admin-lain.ts. */
 export const ID_BENIH_LIBUR: ReadonlySet<string> = new Set(["libur-benih-1"]);
 
+/** Id record GURU_AWAL di lib/admin-data.ts — guru bawaan hidup
+    sebagai konstanta kode, BUKAN simpanan; bila versi lama pernah
+    menuliskannya ke kunci tambahan, jangan unggah sebagai data nyata. */
+export const ID_BENIH_GURU: ReadonlySet<string> = new Set([
+  "guru-nw",
+  "guru-af",
+  "guru-sn",
+  "guru-rk",
+  "guru-ds",
+  "guru-hw",
+  "guru-nh",
+]);
+
+/** Id JABATAN_AWAL di lib/jabatan.ts (katalog contoh bawaan). */
+export const ID_BENIH_JABATAN: ReadonlySet<string> = new Set([
+  "jabatan-kepala-sekolah",
+  "jabatan-wakil-kepala-sekolah",
+  "jabatan-tu",
+  "jabatan-guru-mapel",
+]);
+
+/** Id jenis bawaan katalog penyesuaian (lib/pengaturan-honor.ts) —
+    selalu diturunkan dari kode, tidak pernah disimpan/diunggah. */
+export const ID_BENIH_JENIS_PENYESUAIAN: ReadonlySet<string> = new Set([
+  "builtin-bonus",
+  "builtin-potongan",
+  "builtin-tunjangan",
+]);
+
+/** Kode sesi contoh formulir banding (KUNCI_BAWAAN BandingForm). */
+export const ID_BENIH_BANDING: ReadonlySet<string> = new Set(["PRS-20261216"]);
+
 const PETA_BENIH: Partial<Record<DomainData, ReadonlySet<string>>> = {
   jadwal: ID_BENIH_JADWAL,
   libur: ID_BENIH_LIBUR,
+  guru: ID_BENIH_GURU,
+  jabatan: ID_BENIH_JABATAN,
+  "katalog-penyesuaian": ID_BENIH_JENIS_PENYESUAIAN,
+  banding: ID_BENIH_BANDING,
 };
 
 /** true bila item adalah benih contoh domain itu. */
