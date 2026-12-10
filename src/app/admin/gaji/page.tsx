@@ -33,6 +33,11 @@ import {
   penugasanDari,
 } from "../../../lib/admin-data";
 import {
+  bacaJabatan,
+  bacaPenugasanJabatan,
+  tunjanganJabatanGuru,
+} from "../../../lib/jabatan";
+import {
   ID_CAIR_AWAL,
   bacaIdCair,
   bacaLabelModeGajian,
@@ -225,9 +230,17 @@ export default function AdminGajiPage() {
       };
     });
     setDaftarGaji(dibangun);
+    /* Aturan tunggal tunjangan (lib/jabatan) — sama dengan
+       Honor guru & Rekap DH. */
+    const katalogJabatan = bacaJabatan();
+    const penugasanJabatan = bacaPenugasanJabatan();
     const petaTunjangan: Record<string, number> = {};
     for (const g of dataset) {
-      petaTunjangan[g.id] = g.tunjanganJabatan;
+      petaTunjangan[g.id] = tunjanganJabatanGuru(
+        g,
+        katalogJabatan,
+        penugasanJabatan,
+      ).nominal;
     }
     setTunjangan(petaTunjangan);
     const peta: Record<string, number> = {};

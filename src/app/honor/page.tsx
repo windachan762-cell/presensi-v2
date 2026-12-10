@@ -44,8 +44,7 @@ import {
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
-  jabatanDariSlug,
-  slugDariNama,
+  tunjanganJabatanGuru,
 } from "../../lib/jabatan";
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
@@ -566,23 +565,22 @@ export default function HonorPage() {
     const identitas = identitasGuruBerjalan();
     setGuruId(identitas.slug);
     setSemuaSesi(bacaSesiGabungan());
-    /* Tunjangan jabatan — pola yang sama dengan Rekap DH admin:
-       kolom tunjanganJabatan pada dataset guru dulu, cadangan dari
-       penugasan jabatan (lib jabatan). */
+    /* Tunjangan jabatan — aturan tunggal lib/jabatan
+       (tunjanganJabatanGuru), sama persis dengan Rekap DH & Gaji. */
     const dataset = gabungGuru(
       bacaGuruTambahan(),
       bacaGuruEdit(),
       bacaGuruTerhapus()
     );
     const ga = dataset.find((g) => slugGuru(g.nama) === identitas.slug);
-    const jabatan = jabatanDariSlug(
+    const hasilTunjangan = tunjanganJabatanGuru(
+      ga ?? { nama: identitas.nama, tunjanganJabatan: 0 },
       bacaJabatan(),
       bacaPenugasanJabatan(),
-      slugDariNama(ga?.nama ?? identitas.nama)
     );
     setTunjangan({
-      nama: jabatan?.nama ?? null,
-      nominal: ga?.tunjanganJabatan ?? jabatan?.tunjangan ?? 0,
+      nama: hasilTunjangan.jabatan?.nama ?? null,
+      nominal: hasilTunjangan.nominal,
     });
     setTarif(bacaPengaturanHonor().tarifJp);
     setTanggalHarian(hariIniWIB());

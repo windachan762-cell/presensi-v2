@@ -4,7 +4,12 @@
 // menyimpan tunjangan bawaan sebagai nilai awal saat jabatan ditetapkan.
 
 import { dataSudahDikosongkan } from "./data-dikosongkan";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  dorongKeServerTunggu,
+  tarikDariServerSekali,
+  type HasilDorongTunggu,
+} from "./sinkron-server";
 
 export interface Jabatan {
   id: string;
@@ -89,18 +94,40 @@ function pastikanSinkronJabatan() {
 export function bacaJabatan(): Jabatan[] {
   pastikanSinkronJabatan();
   const data = bacaJSON<Jabatan[]>(KUNCI_JABATAN);
-  if (Array.isArray(data)) {
+  if (Array.isArray(data) && data.length > 0) {
     return data.filter(
       (j) => j && typeof j.id === "string" && typeof j.nama === "string",
     ).map((j) => ({ ...j, tunjangan: Number(j.tunjangan) || 0 }));
   }
-  // Penanda dikosongkan (Reset Total): katalog contoh tidak tampil lagi.
+  /* Simpanan kosong (perangkat baru menarik katalog server yang
+     belum pernah diisi / benih lama tersaring): katalog bawaan
+     tetap menjadi alas agar penugasan jabatan teresolusi namanya
+     di perangkat mana pun. Sesudah Reset Total katalog memang
+     kosong. Konsekuensi jujur: menghapus SELURUH katalog akan
+     memunculkan kembali katalog bawaan; menghapus satu jabatan
+     (sisa katalog tidak kosong) tetap berlaku. */
   return dataSudahDikosongkan() ? [] : [...JABATAN_AWAL];
 }
 
 export function simpanJabatan(daftar: Jabatan[]) {
   simpanJSON(KUNCI_JABATAN, daftar);
   dorongKeServer("jabatan", daftar);
+}
+
+/**
+ * Simpan katalog jabatan dan TUNGGU konfirmasi server. Dipakai
+ * form guru saat menetapkan jabatan: katalog (termasuk jabatan
+ * bawaan) dipastikan sampai ke server agar perangkat guru dapat
+ * meresolusi nama jabatan dari penugasannya.
+ */
+export async function simpanJabatanTunggu(
+  daftar: Jabatan[],
+): Promise<HasilDorongTunggu> {
+  const lama = mentahJabatan();
+  simpanJSON(KUNCI_JABATAN, daftar);
+  const hasil = await dorongKeServerTunggu("jabatan", daftar);
+  if (!hasil.ok) simpanJSON(KUNCI_JABATAN, lama);
+  return hasil;
 }
 
 export interface HasilJabatan {
@@ -155,7 +182,30 @@ export function bacaPenugasanJabatan(): PetaJabatanGuru {
   pastikanSinkronJabatan();
   const data = bacaJSON<PetaJabatanGuru>(KUNCI_JABATAN_GURU);
   if (data && typeof data === "object") return data;
-  return {};
+  /* Kunci belum pernah ada di perangkat ini: penugasan contoh
+     guru bawaan hanya CADANGAN BACA lokal. JANGAN pernah
+     menanam/mendorongnya ke server dari sini — profil peramban
+     segar yang membuka halaman Data dulu menimpa seluruh
+     penugasan jabatan server dengan benih contoh ini
+     (bug laten terbukti 2026-12-10). Tarikan server menulis
+     cermin begitu selesai dan data nyata mengambil alih. */
+  if (dataSudahDikosongkan()) return {};
+  const benih: PetaJabatanGuru = {};
+  const pasang = (nama: string, namaJabatan: string) => {
+    const j = JABATAN_AWAL.find((x) => x.nama === namaJabatan);
+    if (j) benih[slugDariNama(nama)] = j.id;
+  };
+  pasang("Ustadz Ahmad Fauzi, S.Pd", "Kepala Sekolah");
+  pasang("Nurul Hidayah, M.Si", "Wakil Kepala Sekolah");
+  pasang("Hendra Wijaya, S.Pd", "TU");
+  return benih;
+}
+
+/** Isi cermin penugasan apa adanya (tanpa cadangan benih) —
+    basis yang aman untuk tulisan ke server. */
+export function bacaPenugasanJabatanMentah(): PetaJabatanGuru {
+  pastikanSinkronJabatan();
+  return mentahPenugasan();
 }
 
 export function simpanPenugasanJabatan(peta: PetaJabatanGuru) {
@@ -164,6 +214,65 @@ export function simpanPenugasanJabatan(peta: PetaJabatanGuru) {
     "jabatan-guru",
     Object.entries(peta).map(([id, jabatanId]) => ({ id, jabatanId }))
   );
+}
+
+/**
+ * Simpan penugasan jabatan dan TUNGGU konfirmasi server (form guru
+ * satu jalur — dasar popup jujur + pemulihan bila domain lain
+ * gagal). Cermin lokal ditulis lebih dulu; bila server menolak,
+ * cermin dikembalikan ke keadaan semula.
+ */
+export async function simpanPenugasanJabatanTunggu(
+  peta: PetaJabatanGuru,
+): Promise<HasilDorongTunggu> {
+  const lama = mentahPenugasan();
+  simpanJSON(KUNCI_JABATAN_GURU, peta);
+  const hasil = await dorongKeServerTunggu(
+    "jabatan-guru",
+    Object.entries(peta).map(([id, jabatanId]) => ({ id, jabatanId })),
+  );
+  if (!hasil.ok) simpanJSON(KUNCI_JABATAN_GURU, lama);
+  return hasil;
+}
+
+/* ---------- Aturan tunggal tunjangan jabatan ----------
+ *
+ * Audit 2026-12-10: tiga permukaan menghitung tunjangan dengan
+ * aturan BERBEDA — Honor guru memakai kolom tunjanganJabatan
+ * dataset apa adanya (0 tetap 0), Rekap DH memakai kolom itu lalu
+ * cadangan tunjangan katalog jabatan bila 0, halaman Gaji admin
+ * hanya kolom dataset. Guru berjabatan dengan kolom 0 menerima
+ * angka berbeda di slip vs rekap resmi.
+ *
+ * Aturan tunggal yang dipakai SEMUA permukaan mulai sekarang
+ * (persis aturan Rekap DH yang selama ini menjadi dokumen resmi):
+ *   1. jumlah eksplisit per guru (tunjanganJabatan > 0) menang —
+ *      termasuk tunjangan tanpa jabatan pada data lama;
+ *   2. bila 0 dan guru memegang jabatan, tunjangan katalog
+ *      jabatan itu yang berlaku;
+ *   3. selain itu 0.
+ * Akibatnya hanya bentuk data (berjabatan + kolom 0) yang berubah
+ * di Honor/Gaji — naik menyamai Rekap DH; bentuk lain identik.
+ */
+export interface HasilTunjanganJabatan {
+  nominal: number;
+  /** Dari mana nominal berasal — untuk penjelasan transparan di form. */
+  sumber: "guru" | "jabatan" | "tidak-ada";
+  jabatan: Jabatan | null;
+}
+
+export function tunjanganJabatanGuru(
+  guru: { nama: string; tunjanganJabatan?: number },
+  katalog: Jabatan[],
+  penugasan: PetaJabatanGuru,
+): HasilTunjanganJabatan {
+  const jabatan = jabatanDariSlug(katalog, penugasan, slugDariNama(guru.nama));
+  const eksplisit = Math.max(0, Math.round(Number(guru.tunjanganJabatan) || 0));
+  if (eksplisit > 0) return { nominal: eksplisit, sumber: "guru", jabatan };
+  if (jabatan && jabatan.tunjangan > 0) {
+    return { nominal: jabatan.tunjangan, sumber: "jabatan", jabatan };
+  }
+  return { nominal: 0, sumber: "tidak-ada", jabatan };
 }
 
 /** Tetapkan jabatan untuk guru (slugNama); jabatanId null = lepaskan. */

@@ -9,7 +9,6 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { formatRp } from "../../../lib/admin";
-import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { slugGuru } from "../../../lib/jadwal-guru";
 import {
@@ -25,34 +24,45 @@ import {
   bacaGuruTerhapus,
   bacaKatalogMapel,
   bacaMapelGuru,
+  bacaMapelGuruMentah,
   bacaResetTersisa,
   gabungGuru,
   hitungPemakaiMapel,
   inisialDariNama,
   penugasanDari,
   simpanGuruEdit,
+  simpanGuruEditTunggu,
   simpanGuruTambahan,
+  simpanGuruTambahanTunggu,
   simpanGuruTerhapus,
   simpanKatalogMapel,
   simpanMapelGuru,
+  simpanMapelGuruTunggu,
   simpanResetTersisa,
   warnaDariNama,
 } from "../../../lib/admin-data";
 import {
   JABATAN_AWAL,
   Jabatan,
-  KUNCI_JABATAN_GURU,
+  type PetaJabatanGuru,
   bacaJabatan,
   bacaPenugasanJabatan,
+  bacaPenugasanJabatanMentah,
   hapusJabatan,
   hitungPemakaiJabatan,
   jabatanDariSlug,
   simpanJabatan,
+  simpanJabatanTunggu,
   simpanPenugasanJabatan,
+  simpanPenugasanJabatanTunggu,
   slugDariNama,
   tambahJabatan,
   tetapkanJabatanGuru,
+  tunjanganJabatanGuru,
 } from "../../../lib/jabatan";
+import { peranSesiServer } from "../../../lib/akun-server";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
+import { aturSandiServer } from "../../../lib/auth-klien";
 
 /* ---------- Ikon SVG ---------- */
 
@@ -191,15 +201,25 @@ function punyaRiwayat(guru: GuruAdmin): boolean {
   return cek("presensi-v2:sesi") || cek("presensi-v2:penyesuaian");
 }
 
+/**
+ * Keadaan form Tambah/Ubah Guru (rancangan ulang 2026-12-10):
+ * satu form berkelompok untuk tambah & ubah. Jenjang adalah
+ * pilihan ganda (SMP dan/atau SMA); penugasan mapel & jabatan
+ * disusun di dalam form dan disimpan satu jalur bersama record
+ * guru — tidak ada lagi seksi simpan-sendiri di bawah form.
+ */
 interface FormGuru {
   nama: string;
   email: string;
   nip: string;
-  jenjang: Jenjang;
   sandiAwal: string;
   peranAkun: "guru" | "admin";
+  jenjangPilih: { SMP: boolean; SMA: boolean };
+  penugasan: PenugasanMapel[];
+  /** Id jabatan terpilih; "" = tanpa jabatan. */
+  jabatanId: string;
+  /** Jumlah tunjangan eksplisit (Rp); "" = mengikuti katalog jabatan. */
   tunjangan: string;
-  tautan: string;
   aktif: boolean;
 }
 
@@ -207,13 +227,22 @@ const FORM_KOSONG: FormGuru = {
   nama: "",
   email: "",
   nip: "",
-  jenjang: "SMP",
   sandiAwal: "",
   peranAkun: "guru",
-  tunjangan: "0",
-  tautan: "",
+  jenjangPilih: { SMP: true, SMA: false },
+  penugasan: [],
+  jabatanId: "",
+  tunjangan: "",
   aktif: true,
 };
+
+/** Sandi awal acak yang mudah dibacakan: 10 karakter tanpa huruf ambigu. */
+function buatSandiAcak(): string {
+  const abjad = "abcdefghjkmnpqrstuvwxyz23456789";
+  const acak = new Uint32Array(10);
+  window.crypto.getRandomValues(acak);
+  return Array.from(acak, (n) => abjad[n % abjad.length]).join("");
+}
 
 export default function DataGuruPage() {
   const [tambahan, setTambahan] = useState<GuruAdmin[]>([]);
@@ -259,11 +288,18 @@ export default function DataGuruPage() {
       mintaPopupHasil({ sukses: false, judul: "Katalog Mapel Gagal Diubah", pesan: teks });
     }
   }
-  const [pilihJenjangMapel, setPilihJenjangMapel] = useState<"SMP" | "SMA">("SMP");
-  const [pilihMapel, setPilihMapel] = useState("");
-  /* Penugasan mapel yang sedang disusun pada form TAMBAH guru (F12);
-     disimpan ke peta mapel guru bersamaan dengan guru barunya. */
-  const [penugasanTambah, setPenugasanTambah] = useState<PenugasanMapel[]>([]);
+  /* Pilihan dropdown mapel per jenjang di dalam form guru. */
+  const [pilihMapelJenjang, setPilihMapelJenjang] = useState<
+    Record<"SMP" | "SMA", string>
+  >({ SMP: "", SMA: "" });
+  /* Galat spesifik per field form guru (kunci = nama field). */
+  const [galatForm, setGalatForm] = useState<Record<string, string>>({});
+  /* Keadaan menyimpan form guru: bilah aksi menempel menampilkan
+     penanda proses dan mencegah ketuk ganda. */
+  const [menyimpanForm, setMenyimpanForm] = useState(false);
+  /* Peran sesi server penampil halaman — opsi Peran Admin hanya
+     aktif bagi Pemilik (selaras gerbang eskalasi gateway). */
+  const [sayaPemilik, setSayaPemilik] = useState(false);
   const [pesanMapelGuru, setPesanMapelGuruMentah] = useState<string | null>(null);
   function setPesanMapelGuru(teks: string | null) {
     setPesanMapelGuruMentah(teks);
@@ -271,7 +307,6 @@ export default function DataGuruPage() {
       mintaPopupHasil({ sukses: false, judul: "Penugasan Mapel Gagal", pesan: teks });
     }
   }
-  const [pilihJabatan, setPilihJabatan] = useState("");
   const [inputJabatan, setInputJabatan] = useState({ nama: "", tunjangan: "" });
   const [pesanJabatan, setPesanJabatanMentah] = useState<string | null>(null);
   function setPesanJabatan(teks: string | null) {
@@ -281,7 +316,12 @@ export default function DataGuruPage() {
     }
   }
 
-  useEffect(() => {
+  /* Muat ulang seluruh state dataset dari cermin lokal. Dipanggil
+     saat halaman dibuka DAN setiap tarikan server selesai
+     (EVENT_SINKRON_SERVER) — tanpa ini, halaman yang dibuka
+     sebelum tarikan selesai menampilkan data basi (mis. jabatan
+     guru tidak tampil di form ubah sesudah login ulang). */
+  function muatDataset() {
     setTambahan(bacaGuruTambahan());
     setEditMap(bacaGuruEdit());
     setTerhapus(bacaGuruTerhapus());
@@ -289,26 +329,16 @@ export default function DataGuruPage() {
     setKatalog(bacaKatalogMapel());
     setMapelGuru(bacaMapelGuru());
     setJabatanList(bacaJabatan());
-    // Benih penugasan jabatan contoh (sekali, bila kunci belum pernah ada).
-    // Sesudah Reset Total (penanda dikosongkan aktif) benih ini TIDAK
-    // ditanam lagi — penugasan memang kosong.
-    if (
-      window.localStorage.getItem(KUNCI_JABATAN_GURU) === null &&
-      !dataSudahDikosongkan()
-    ) {
-      const benih: Record<string, string> = {};
-      const pasang = (nama: string, namaJabatan: string) => {
-        const j = JABATAN_AWAL.find((x) => x.nama === namaJabatan);
-        if (j) benih[slugDariNama(nama)] = j.id;
-      };
-      pasang("Ustadz Ahmad Fauzi, S.Pd", "Kepala Sekolah");
-      pasang("Nurul Hidayah, M.Si", "Wakil Kepala Sekolah");
-      pasang("Hendra Wijaya, S.Pd", "TU");
-      simpanPenugasanJabatan(benih);
-      setPenugasanJabatan(benih);
-    } else {
-      setPenugasanJabatan(bacaPenugasanJabatan());
-    }
+    setPenugasanJabatan(bacaPenugasanJabatan());
+  }
+
+  useEffect(() => {
+    setSayaPemilik(peranSesiServer() === "pemilik");
+    muatDataset();
+    const segarkan = () => muatDataset();
+    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -375,254 +405,398 @@ export default function DataGuruPage() {
 
   function bukaTambah() {
     setForm(FORM_KOSONG);
+    setGalatForm({});
     setPesanForm(null);
-    /* F12: penugasan mapel form TAMBAH mulai kosong, diisi lewat
-       bagian Kelola Mapel di modal yang sama (dulu harus Edit dulu). */
-    setPenugasanTambah([]);
     setPesanMapelGuru(null);
-    setPilihJenjangMapel("SMP");
-    setPilihMapel("");
+    setPilihMapelJenjang({ SMP: "", SMA: "" });
     setModalTambah(true);
   }
 
   function bukaEdit(guru: GuruAdmin) {
+    /* Baca segar dari cermin (tarikan server mungkin baru selesai)
+       agar nilai tersimpan tampil apa adanya. */
+    const penugasan = penugasanDari(bacaMapelGuru(), guru);
+    const jabatan = jabatanDariSlug(
+      bacaJabatan(),
+      bacaPenugasanJabatan(),
+      slugDariNama(guru.nama),
+    );
     setForm({
       nama: guru.nama,
       email: guru.email,
       nip: guru.nip,
-      jenjang: guru.jenjang,
       sandiAwal: "",
       peranAkun: guru.peranAkun === "admin" ? "admin" : "guru",
-      tunjangan: String(guru.tunjanganJabatan || 0),
-      tautan: guru.tautanGuru ?? "",
+      jenjangPilih: {
+        SMP:
+          guru.jenjang === "SMP" ||
+          guru.jenjang === "SMP/SMA" ||
+          penugasan.some((x) => x.jenjang === "SMP"),
+        SMA:
+          guru.jenjang === "SMA" ||
+          guru.jenjang === "SMP/SMA" ||
+          penugasan.some((x) => x.jenjang === "SMA"),
+      },
+      penugasan,
+      jabatanId: jabatan?.id ?? "",
+      /* Jumlah eksplisit tampil apa adanya; 0 ditampilkan kosong
+         karena artinya "mengikuti katalog jabatan" (aturan
+         tunggal tunjanganJabatanGuru) — penjelasannya di form. */
+      tunjangan: guru.tunjanganJabatan > 0 ? String(guru.tunjanganJabatan) : "",
       aktif: guru.aktif,
     });
+    setGalatForm({});
     setPesanForm(null);
     setPesanZona(null);
     setPesanMapelGuru(null);
-    setPilihJenjangMapel("SMP");
-    setPilihMapel("");
-    setPilihJabatan("");
+    setPilihMapelJenjang({ SMP: "", SMA: "" });
     setGuruEdit(guru);
   }
 
   function tutupModalGuru() {
+    if (menyimpanForm) return;
     setModalTambah(false);
     setGuruEdit(null);
   }
 
-  function simpanForm(e: FormEvent) {
+  /* ----- Penyusun penugasan di dalam form (tambah & ubah sama) ----- */
+
+  function ubahJenjangPilih(jenjang: "SMP" | "SMA") {
+    const nyala = !form.jenjangPilih[jenjang];
+    setForm({
+      ...form,
+      jenjangPilih: { ...form.jenjangPilih, [jenjang]: nyala },
+      /* Jenjang dimatikan → penugasan mapel jenjang itu ikut lepas
+         agar tidak ada penugasan yatim yang membingungkan. */
+      penugasan: nyala
+        ? form.penugasan
+        : form.penugasan.filter((x) => x.jenjang !== jenjang),
+    });
+    setGalatForm((g) => ({ ...g, jenjang: "" }));
+  }
+
+  function tambahPenugasanForm(jenjang: "SMP" | "SMA") {
+    const katalogJenjang = katalog[jenjang === "SMP" ? "smp" : "sma"];
+    const mapel = pilihMapelJenjang[jenjang] || katalogJenjang[0] || "";
+    if (!mapel) {
+      setPesanMapelGuru(`Katalog mapel ${jenjang} masih kosong.`);
+      return;
+    }
+    if (form.penugasan.some((x) => x.jenjang === jenjang && x.mapel === mapel)) {
+      setPesanMapelGuru(`${mapel} ${jenjang} sudah ditambahkan.`);
+      return;
+    }
+    setForm({ ...form, penugasan: [...form.penugasan, { jenjang, mapel }] });
+    setPesanMapelGuru(null);
+  }
+
+  function hapusPenugasanForm(jenjang: "SMP" | "SMA", mapel: string) {
+    setForm({
+      ...form,
+      penugasan: form.penugasan.filter(
+        (x) => !(x.jenjang === jenjang && x.mapel === mapel),
+      ),
+    });
+    setPesanMapelGuru(null);
+  }
+
+  function ubahJabatanForm(jabatanId: string) {
+    const jabatan = jabatanList.find((j) => j.id === jabatanId);
+    setForm({
+      ...form,
+      jabatanId,
+      /* Jumlah tunjangan mengikuti jabatan terpilih dan TERLIHAT
+         sebelum simpan; admin boleh mengubahnya sesudah itu
+         sebagai jumlah khusus guru ini. */
+      tunjangan: jabatan ? String(jabatan.tunjangan) : "",
+    });
+  }
+
+  /**
+   * Simpan form guru SATU JALUR: record dataset + penugasan
+   * mapel-guru + penugasan jabatan-guru disimpan berurutan dengan
+   * konfirmasi server tiap domain. Bila satu domain gagal, domain
+   * yang sudah tersimpan dipulihkan ke keadaan semula (tulis
+   * ulang isi lama, ditunggu) dan popup menyebut domain yang
+   * gagal — keadaan tidak setengah jadi secara diam-diam.
+   */
+  async function simpanForm(e: FormEvent) {
     e.preventDefault();
+    if (menyimpanForm) return;
     const nama = form.nama.trim();
     const email = form.email.trim();
     const nip = form.nip.trim();
-    // NIP BOLEH KOSONG (permintaan user 2026-12-10): hanya nama dan
-    // email yang wajib. Keunikan NIP hanya dinilai bila diisi — dua
-    // guru yang sama-sama belum ber-NIP bukan bentrok.
-    if (!nama || !email) {
-      setPesanForm("Nama dan email wajib diisi. NIP boleh dikosongkan.");
-      return;
+    const galat: Record<string, string> = {};
+
+    if (!nama) galat.nama = "Nama lengkap wajib diisi.";
+    if (!email) {
+      galat.email = "Email wajib diisi — email ini menjadi identitas login guru.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      galat.email = "Format email belum benar. Contoh: nama@iqomatur.sch.id.";
+    } else {
+      const pemilikEmail = semuaGuru.find(
+        (g) =>
+          g.id !== guruEdit?.id &&
+          g.email.trim().toLowerCase() === email.toLowerCase(),
+      );
+      if (pemilikEmail) {
+        galat.email = `Email tersebut sudah dipakai oleh ${pemilikEmail.nama}. Satu email hanya untuk satu akun.`;
+      }
     }
     if (nip) {
       const pemilikNip = semuaGuru.find(
         (g) => g.id !== guruEdit?.id && (g.nip ?? "").trim() === nip,
       );
       if (pemilikNip) {
-        setPesanForm(
-          `NIP tersebut sudah dipakai oleh ${pemilikNip.nama}. Periksa kembali atau kosongkan NIP.`,
-        );
-        return;
+        galat.nip = `NIP tersebut sudah dipakai oleh ${pemilikNip.nama}. Periksa kembali atau kosongkan NIP.`;
       }
     }
     if (form.sandiAwal && form.sandiAwal.length < 8) {
-      setPesanForm("Sandi awal minimal 8 karakter bila diisi.");
+      galat.sandi = "Kata sandi minimal 8 karakter bila diisi.";
+    }
+    if (!form.jenjangPilih.SMP && !form.jenjangPilih.SMA) {
+      galat.jenjang = "Pilih minimal satu jenjang mengajar (SMP dan/atau SMA).";
+    }
+    const tunjanganTeks = form.tunjangan.trim();
+    if (tunjanganTeks && !(Number(tunjanganTeks) >= 0)) {
+      galat.tunjangan = "Tunjangan harus berupa angka rupiah (0 atau lebih).";
+    }
+    const peranBerubahJadiAdmin =
+      form.peranAkun === "admin" && guruEdit?.peranAkun !== "admin" &&
+      guruEdit?.peranAkun !== "pemilik";
+    if (peranBerubahJadiAdmin && !sayaPemilik) {
+      galat.peran =
+        "Hanya Pemilik yang dapat memberikan Peran Akun Admin Sekolah.";
+    }
+
+    if (Object.keys(galat).length > 0) {
+      setGalatForm(galat);
+      const urutan = ["nama", "email", "sandi", "nip", "jenjang", "peran", "tunjangan"];
+      const pertama = urutan.find((k) => galat[k]) ?? Object.keys(galat)[0];
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Data Guru Belum Dapat Disimpan",
+        pesan: galat[pertama],
+      });
+      /* Gulir otomatis ke field galat pertama (bilah aksi menempel
+         tidak menutupinya — scroll-padding pada modal). */
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`d-field-${pertama}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
+          el.focus({ preventScroll: true });
+        }
+      });
       return;
     }
-    const tunjangan = Math.max(0, Math.round(Number(form.tunjangan) || 0));
+    setGalatForm({});
 
+    /* Sandi awal: guru dataset TANPA sandiAwal tidak dapat masuk
+       sama sekali (penyediaan akun server melewatkannya), jadi
+       form tambah yang sandinya dikosongkan dibuatkan sandi acak
+       oleh sistem dan ditampilkan sekali sesudah simpan. */
+    const sandiDibuatkan = !guruEdit && !form.sandiAwal;
+    const sandiAwal = form.sandiAwal || (sandiDibuatkan ? buatSandiAcak() : "");
+    const tunjangan = tunjanganTeks
+      ? Math.max(0, Math.round(Number(tunjanganTeks) || 0))
+      : 0;
+    const jenjangRecord: Jenjang =
+      form.jenjangPilih.SMP && form.jenjangPilih.SMA
+        ? "SMP/SMA"
+        : form.jenjangPilih.SMA
+          ? "SMA"
+          : "SMP";
+    const jabatanTerpilih =
+      jabatanList.find((j) => j.id === form.jabatanId) ?? null;
+
+    const record: GuruAdmin = guruEdit
+      ? {
+          ...guruEdit,
+          nama,
+          email,
+          nip,
+          jenjang: jenjangRecord,
+          mapel: form.penugasan[0]?.mapel ?? guruEdit.mapel,
+          /* Peran pemilik pada dataset tidak pernah diturunkan
+             form ini; selain itu mengikuti pilihan form. */
+          peranAkun:
+            guruEdit.peranAkun === "pemilik"
+              ? "pemilik"
+              : (form.peranAkun as PeranAkun),
+          tunjanganJabatan: tunjangan,
+          aktif: form.aktif,
+          sandiAwal: sandiAwal || guruEdit.sandiAwal,
+          inisial: inisialDariNama(nama),
+        }
+      : {
+          id: `guru-${Date.now()}`,
+          nama,
+          email,
+          nip,
+          mapel: form.penugasan[0]?.mapel ?? "",
+          jenjang: jenjangRecord,
+          inisial: inisialDariNama(nama),
+          avatar: warnaDariNama(nama),
+          aktif: form.aktif,
+          peranAkun: form.peranAkun as PeranAkun,
+          duaFa: false,
+          tunjanganJabatan: tunjangan,
+          sandiAwal: sandiAwal || undefined,
+        };
+
+    /* Keadaan lama (untuk pemulihan) & keadaan baru tiap domain. */
+    /* Basis tulisan dari cermin MENTAH (tanpa cadangan benih)
+       agar penugasan contoh tidak ikut terunggah sebagai data
+       nyata; keadaan lama yang sama dipakai pemulihan. */
+    const tambahanLama = bacaGuruTambahan();
+    const editLama = bacaGuruEdit();
+    const mapelLama = bacaMapelGuruMentah();
+    const jabatanLama = bacaPenugasanJabatanMentah();
+    const tambahanBaru = guruEdit ? tambahanLama : [...tambahanLama, record];
+    const editBaru = guruEdit ? { ...editLama, [record.id]: record } : editLama;
+    const mapelBaru: PetaMapelGuru = { ...mapelLama, [record.id]: form.penugasan };
+    /* Kunci penugasan jabatan = slug nama: ganti nama memindahkan
+       kuncinya agar jabatan tidak yatim. */
+    let jabatanBaru: PetaJabatanGuru = { ...jabatanLama };
     if (guruEdit) {
-      terapkanEdit({
-        ...guruEdit,
-        nama,
-        email,
-        nip,
-        jenjang: form.jenjang,
-        peranAkun: form.peranAkun as PeranAkun,
-        tunjanganJabatan: tunjangan,
-        tautanGuru: form.tautan.trim(),
-        aktif: form.aktif,
-        sandiAwal: form.sandiAwal || guruEdit.sandiAwal,
-        inisial: inisialDariNama(nama),
-      });
-      setGuruEdit(null);
-      mintaPopupHasil({
-        sukses: true,
-        judul: "Data Guru Diperbarui",
-        pesan: `Data ${nama} telah disimpan.`,
-      });
-    } else {
-      /* F12: penugasan mapel dari form tambah ikut menentukan mapel
-         utama & jenjang record baru (kedua jenjang → "SMP/SMA"), dan
-         disimpan ke peta penugasan bersamaan dengan guru barunya. */
-      const jenjangDariTugas: Jenjang =
-        penugasanTambah.length === 0
-          ? form.jenjang
-          : penugasanTambah.some((p) => p.jenjang === "SMP") &&
-              penugasanTambah.some((p) => p.jenjang === "SMA")
-            ? "SMP/SMA"
-            : penugasanTambah[0].jenjang;
-      const baru: GuruAdmin = {
-        id: `guru-${Date.now()}`,
-        nama,
-        email,
-        nip,
-        mapel: penugasanTambah[0]?.mapel ?? "",
-        jenjang: jenjangDariTugas,
-        inisial: inisialDariNama(nama),
-        avatar: warnaDariNama(nama),
-        aktif: form.aktif,
-        peranAkun: form.peranAkun as PeranAkun,
-        duaFa: false,
-        tunjanganJabatan: tunjangan,
-        tautanGuru: form.tautan.trim(),
-        sandiAwal: form.sandiAwal || undefined,
-      };
-      const daftarBaru = [...tambahan, baru];
-      setTambahan(daftarBaru);
-      simpanGuruTambahan(daftarBaru);
-      if (penugasanTambah.length > 0) {
-        const petaBaru = { ...mapelGuru, [baru.id]: penugasanTambah };
-        setMapelGuru(petaBaru);
-        simpanMapelGuru(petaBaru);
-      }
-      setModalTambah(false);
-      mintaPopupHasil({
-        sukses: true,
-        judul: "Guru Ditambahkan",
-        pesan:
-          penugasanTambah.length > 0
-            ? `${nama} telah ditambahkan dengan ${penugasanTambah.length} penugasan mapel.`
-            : `${nama} telah ditambahkan ke daftar guru.`,
-      });
+      const slugLama = slugDariNama(guruEdit.nama);
+      if (slugLama !== slugDariNama(nama)) delete jabatanBaru[slugLama];
     }
-  }
+    jabatanBaru = tetapkanJabatanGuru(
+      jabatanBaru,
+      slugDariNama(nama),
+      jabatanTerpilih ? jabatanTerpilih.id : null,
+    );
 
-  /* ----- Kelola Mapel per guru (di modal edit) ----- */
-
-  function tambahPenugasanMapel() {
-    if (!guruEdit) return;
-    const daftar = penugasanDari(mapelGuru, guruEdit);
-    const mapel = pilihMapel || katalog[pilihJenjangMapel === "SMP" ? "smp" : "sma"][0] || "";
-    if (!mapel) {
-      setPesanMapelGuru(`Katalog mapel ${pilihJenjangMapel} masih kosong.`);
-      return;
-    }
-    if (daftar.some((p) => p.jenjang === pilihJenjangMapel && p.mapel === mapel)) {
-      setPesanMapelGuru(`${mapel} ${pilihJenjangMapel} sudah ditugaskan ke guru ini.`);
-      return;
-    }
-    const petaBaru = {
-      ...mapelGuru,
-      [guruEdit.id]: [...daftar, { jenjang: pilihJenjangMapel, mapel }],
+    type Langkah = {
+      namaDomain: string;
+      jalan: () => Promise<{ ok: boolean; pesan?: string }>;
+      pulihkan: () => Promise<{ ok: boolean; pesan?: string }>;
     };
-    setMapelGuru(petaBaru);
-    simpanMapelGuru(petaBaru);
-    setPesanMapelGuru(null);
-    mintaPopupHasil({
-      sukses: true,
-      judul: "Mapel Ditugaskan",
-      pesan: `${mapel} ${pilihJenjangMapel} ditugaskan ke ${guruEdit.nama}.`,
-    });
-  }
+    const langkah: Langkah[] = [
+      guruEdit
+        ? {
+            namaDomain: "data guru",
+            jalan: () => simpanGuruEditTunggu(editBaru),
+            pulihkan: () => simpanGuruEditTunggu(editLama),
+          }
+        : {
+            namaDomain: "data guru",
+            jalan: () => simpanGuruTambahanTunggu(tambahanBaru),
+            pulihkan: () => simpanGuruTambahanTunggu(tambahanLama),
+          },
+      {
+        namaDomain: "penugasan mapel",
+        jalan: () => simpanMapelGuruTunggu(mapelBaru),
+        pulihkan: () => simpanMapelGuruTunggu(mapelLama),
+      },
+      {
+        namaDomain: "penugasan jabatan",
+        jalan: () => simpanPenugasanJabatanTunggu(jabatanBaru),
+        pulihkan: () => simpanPenugasanJabatanTunggu(jabatanLama),
+      },
+    ];
+    /* Katalog jabatan dipastikan sampai ke server bersama
+       penugasannya — tanpa ini perangkat guru menarik katalog
+       kosong dan nama jabatan tidak teresolusi di profilnya. */
+    if (jabatanTerpilih) {
+      langkah.splice(2, 0, {
+        namaDomain: "katalog jabatan",
+        jalan: () => simpanJabatanTunggu(jabatanList),
+        pulihkan: () => simpanJabatanTunggu(jabatanList),
+      });
+    }
 
-  function hapusPenugasanMapel(jenjang: "SMP" | "SMA", mapel: string) {
-    if (!guruEdit) return;
-    const daftar = penugasanDari(mapelGuru, guruEdit).filter(
-      (p) => !(p.jenjang === jenjang && p.mapel === mapel),
-    );
-    const petaBaru = { ...mapelGuru, [guruEdit.id]: daftar };
-    setMapelGuru(petaBaru);
-    simpanMapelGuru(petaBaru);
-    setPesanMapelGuru(null);
-    mintaPopupHasil({
-      sukses: true,
-      judul: "Penugasan Mapel Dihapus",
-      pesan: `${mapel} ${jenjang} tidak lagi ditugaskan ke ${guruEdit.nama}.`,
-    });
-  }
-
-  /* ----- Kelola Mapel pada form TAMBAH guru (F12) -----
-     Logika yang sama dengan Kelola Mapel di modal edit (katalog yang
-     sama, cegah ganda yang sama), hanya sasarannya daftar lokal yang
-     disimpan bersama guru baru saat form dikirim. */
-
-  function tambahPenugasanMapelBaru() {
-    const mapel = pilihMapel || katalog[pilihJenjangMapel === "SMP" ? "smp" : "sma"][0] || "";
-    if (!mapel) {
-      setPesanMapelGuru(`Katalog mapel ${pilihJenjangMapel} masih kosong.`);
+    setMenyimpanForm(true);
+    const selesai: Langkah[] = [];
+    let gagal: { langkah: Langkah; pesan?: string } | null = null;
+    for (const l of langkah) {
+      const hasil = await l.jalan();
+      if (!hasil.ok) {
+        gagal = { langkah: l, pesan: hasil.pesan };
+        break;
+      }
+      selesai.push(l);
+    }
+    if (gagal) {
+      let pulihSemua = true;
+      for (const l of [...selesai].reverse()) {
+        const hasilPulih = await l.pulihkan();
+        if (!hasilPulih.ok) pulihSemua = false;
+      }
+      setMenyimpanForm(false);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Data Guru Gagal Disimpan",
+        pesan:
+          `Penyimpanan ${gagal.langkah.namaDomain} ditolak server` +
+          (gagal.pesan ? `: ${gagal.pesan}` : ".") +
+          (selesai.length === 0
+            ? " Tidak ada perubahan yang tersimpan."
+            : pulihSemua
+              ? " Perubahan sebelumnya telah dipulihkan — tidak ada data yang setengah jadi. Silakan coba simpan lagi."
+              : " Pemulihan sebagian gagal — periksa data guru ini sebelum mencoba lagi."),
+      });
       return;
     }
-    if (
-      penugasanTambah.some(
-        (p) => p.jenjang === pilihJenjangMapel && p.mapel === mapel,
-      )
-    ) {
-      setPesanMapelGuru(`${mapel} ${pilihJenjangMapel} sudah ditambahkan.`);
-      return;
+
+    /* Kata sandi akun yang SUDAH ada di server: atur lewat endpoint
+       admin agar sandi baru benar-benar berlaku (mengubah kolom
+       sandiAwal dataset saja tidak mengganti hash server). Akun
+       yang belum pernah masuk belum ada di server — sandiAwal
+       dataset menjadi sandi login pertamanya. */
+    let catatanSandi = "";
+    if (guruEdit && form.sandiAwal) {
+      const hasilSandi = await aturSandiServer(email, form.sandiAwal);
+      catatanSandi = hasilSandi.ok
+        ? "Kata sandi login guru telah diganti dan langsung berlaku."
+        : hasilSandi.pesan?.includes("tidak ditemukan")
+          ? "Akun belum pernah masuk; sandi ini menjadi sandi login pertamanya."
+          : `Data tersimpan, tetapi kata sandi server gagal diatur: ${hasilSandi.pesan ?? "penyebab tidak diketahui"}. Sandi lama masih berlaku.`;
     }
-    setPenugasanTambah([
-      ...penugasanTambah,
-      { jenjang: pilihJenjangMapel, mapel },
-    ]);
-    setPesanMapelGuru(null);
-  }
 
-  function hapusPenugasanMapelBaru(jenjang: "SMP" | "SMA", mapel: string) {
-    setPenugasanTambah(
-      penugasanTambah.filter(
-        (p) => !(p.jenjang === jenjang && p.mapel === mapel),
-      ),
+    setTambahan(tambahanBaru);
+    setEditMap(editBaru);
+    setMapelGuru(mapelBaru);
+    setPenugasanJabatan(jabatanBaru);
+    setMenyimpanForm(false);
+    setModalTambah(false);
+    setGuruEdit(null);
+
+    const hasilTunjangan = tunjanganJabatanGuru(
+      record,
+      jabatanList,
+      jabatanBaru,
     );
-    setPesanMapelGuru(null);
-  }
-
-  /* ----- Kelola Jabatan per guru (di modal edit) ----- */
-
-  function tetapkanJabatanUntukGuru() {
-    if (!guruEdit || !pilihJabatan) return;
-    const jabatan = jabatanList.find((j) => j.id === pilihJabatan);
-    if (!jabatan) return;
-    const petaBaru = tetapkanJabatanGuru(
-      penugasanJabatan,
-      slugDariNama(guruEdit.nama),
-      jabatan.id,
-    );
-    setPenugasanJabatan(petaBaru);
-    simpanPenugasanJabatan(petaBaru);
-    // Tunjangan per guru mengikuti tunjangan bawaan jabatan bila masih 0.
-    if (!guruEdit.tunjanganJabatan && jabatan.tunjangan > 0) {
-      terapkanEdit({ ...guruEdit, tunjanganJabatan: jabatan.tunjangan });
-    }
+    const ringkasan = [
+      `${nama} (${email})`,
+      `Peran: ${
+        record.peranAkun === "pemilik"
+          ? "Pemilik"
+          : record.peranAkun === "admin"
+            ? "Admin Sekolah"
+            : "Guru"
+      } · Jenjang: ${jenjangRecord}`,
+      form.penugasan.length > 0
+        ? `Mapel: ${form.penugasan.map((x) => `${x.mapel} ${x.jenjang}`).join(", ")}`
+        : "Mapel: belum ada penugasan",
+      jabatanTerpilih
+        ? `Jabatan: ${jabatanTerpilih.nama} · Tunjangan: ${formatRp(hasilTunjangan.nominal)} per periode`
+        : hasilTunjangan.nominal > 0
+          ? `Tanpa jabatan · Tunjangan khusus: ${formatRp(hasilTunjangan.nominal)} per periode`
+          : "Tanpa jabatan · tanpa tunjangan",
+      sandiDibuatkan
+        ? `Sandi awal dibuatkan sistem: ${sandiAwal}\nBerikan sandi ini kepada guru untuk masuk pertama kali (email + sandi ini), lalu guru menggantinya di Pengaturan. Sandi ini hanya ditampilkan sekali di sini.`
+        : !guruEdit
+          ? "Guru masuk pertama kali dengan email + sandi awal yang Anda isi."
+          : catatanSandi,
+    ]
+      .filter(Boolean)
+      .join("\n");
     mintaPopupHasil({
       sukses: true,
-      judul: "Jabatan Ditetapkan",
-      pesan: `${guruEdit.nama} kini memegang jabatan ${jabatan.nama}.`,
-    });
-  }
-
-  function lepaskanJabatanGuru() {
-    if (!guruEdit) return;
-    const petaBaru = tetapkanJabatanGuru(
-      penugasanJabatan,
-      slugDariNama(guruEdit.nama),
-      null,
-    );
-    setPenugasanJabatan(petaBaru);
-    simpanPenugasanJabatan(petaBaru);
-    mintaPopupHasil({
-      sukses: true,
-      judul: "Jabatan Dilepas",
-      pesan: `Jabatan ${guruEdit.nama} telah dilepas.`,
+      judul: guruEdit ? "Data Guru Diperbarui" : "Guru Ditambahkan",
+      pesan: ringkasan,
     });
   }
 
@@ -668,12 +842,12 @@ export default function DataGuruPage() {
     delete petaEdit[guru.id];
     setEditMap(petaEdit);
     simpanGuruEdit(petaEdit);
-    const petaMapel = { ...mapelGuru };
+    const petaMapel = { ...bacaMapelGuruMentah() };
     delete petaMapel[guru.id];
     setMapelGuru(petaMapel);
     simpanMapelGuru(petaMapel);
     const petaJabatan = tetapkanJabatanGuru(
-      penugasanJabatan,
+      bacaPenugasanJabatanMentah(),
       slugDariNama(guru.nama),
       null,
     );
@@ -769,12 +943,6 @@ export default function DataGuruPage() {
   }
 
   const modalTerbuka = modalTambah || guruEdit !== null;
-  const jabatanGuruEdit = guruEdit
-    ? jabatanDariSlug(jabatanList, penugasanJabatan, slugDariNama(guruEdit.nama))
-    : null;
-  const penugasanEdit = guruEdit ? penugasanDari(mapelGuru, guruEdit) : [];
-  const katalogPilih = katalog[pilihJenjangMapel === "SMP" ? "smp" : "sma"];
-
   return (
     <div className="a-shell">
       <header className="a-header">
@@ -1130,7 +1298,8 @@ export default function DataGuruPage() {
         )}
       </section>
 
-      {/* Modal tambah / edit guru */}
+      {/* Modal tambah / edit guru — satu form berkelompok,
+          bilah aksi Batal + Simpan MENEMPEL di dasar modal. */}
       {modalTerbuka && (
         <div
           className="a-modal-latar"
@@ -1138,9 +1307,16 @@ export default function DataGuruPage() {
             if (e.target === e.currentTarget) tutupModalGuru();
           }}
         >
-          <div className="a-modal" role="dialog" aria-modal="true" aria-labelledby="d-judul-modal">
+          <div
+            className="a-modal d-modal-guru"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="d-judul-modal"
+          >
             <div className="d-modal-kepala">
-              <h2 id="d-judul-modal">{guruEdit ? "Edit Data Guru" : "Tambah Guru Baru"}</h2>
+              <h2 id="d-judul-modal">
+                {guruEdit ? "Ubah Data Guru" : "Tambah Guru Baru"}
+              </h2>
               <button
                 type="button"
                 className="d-btn-tutup"
@@ -1150,363 +1326,452 @@ export default function DataGuruPage() {
                 {IkonTutup}
               </button>
             </div>
-            <form onSubmit={simpanForm}>
-              <label className="a-label d-label-pertama" htmlFor="d-input-nama">
-                Nama Lengkap
-              </label>
-              <input
-                id="d-input-nama"
-                className="a-input"
-                type="text"
-                required
-                value={form.nama}
-                onChange={(e) => setForm({ ...form, nama: e.target.value })}
-                placeholder="Contoh: Ahmad Fauzi, S.Pd"
-              />
-              <label className="a-label" htmlFor="d-input-email">
-                Email
-              </label>
-              <input
-                id="d-input-email"
-                className="a-input"
-                type="email"
-                required
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="nama@iqomatur.sch.id"
-              />
-              <label className="a-label" htmlFor="d-input-sandi">
-                Sandi Awal {guruEdit ? "(opsional — kosongkan bila tidak diganti)" : "(opsional)"}
-              </label>
-              <input
-                id="d-input-sandi"
-                className="a-input"
-                type="password"
-                autoComplete="new-password"
-                value={form.sandiAwal}
-                onChange={(e) => setForm({ ...form, sandiAwal: e.target.value })}
-                placeholder="Minimal 8 karakter bila diisi"
-              />
-              <label className="a-label" htmlFor="d-input-nip">
-                NIP (boleh kosong)
-              </label>
-              <input
-                id="d-input-nip"
-                className="a-input"
-                type="text"
-                inputMode="numeric"
-                value={form.nip}
-                onChange={(e) => setForm({ ...form, nip: e.target.value })}
-                placeholder="Boleh dikosongkan bila belum ada NIP"
-              />
-              <label className="a-label" htmlFor="d-input-jenjang">
-                Jenjang
-              </label>
-              <select
-                id="d-input-jenjang"
-                className="a-select"
-                value={form.jenjang}
-                onChange={(e) => setForm({ ...form, jenjang: e.target.value as Jenjang })}
-              >
-                <option value="SMP">SMP</option>
-                <option value="SMA">SMA</option>
-                <option value="SMP/SMA">SMP/SMA</option>
-              </select>
-              <label className="a-label" htmlFor="d-input-peran">
-                Peran Akun
-              </label>
-              <select
-                id="d-input-peran"
-                className="a-select"
-                value={form.peranAkun}
-                onChange={(e) =>
-                  setForm({ ...form, peranAkun: e.target.value as "guru" | "admin" })
-                }
-              >
-                <option value="guru">Guru</option>
-                <option value="admin">Admin</option>
-              </select>
-              <label className="a-label" htmlFor="d-input-tunjangan">
-                Tunjangan Jabatan (Rp)
-              </label>
-              <input
-                id="d-input-tunjangan"
-                className="a-input"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={form.tunjangan}
-                onChange={(e) => setForm({ ...form, tunjangan: e.target.value })}
-                placeholder="0"
-              />
-              <label className="a-label" htmlFor="d-input-tautan">
-                Tautan Data Guru (boleh kosong)
-              </label>
-              <input
-                id="d-input-tautan"
-                className="a-input"
-                type="text"
-                value={form.tautan}
-                onChange={(e) => setForm({ ...form, tautan: e.target.value })}
-                placeholder="Nama data guru yang tertaut ke akun ini"
-              />
-              <div className="d-saklar-baris">
-                <div>
-                  <p className="d-saklar-judul">Akun Aktif</p>
-                  <p className="d-saklar-sub">
-                    Guru nonaktif tidak dapat masuk dan tidak tampil di pilihan piket.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={form.aktif}
-                  aria-label="Akun aktif"
-                  className={"d-saklar" + (form.aktif ? " nyala" : "")}
-                  onClick={() => setForm({ ...form, aktif: !form.aktif })}
-                >
-                  <span className="d-saklar-knob" />
-                </button>
-              </div>
-            {!guruEdit && (
-              /* Kelola Mapel untuk guru BARU (F12) — komponen & logika
-                 yang sama dengan seksi edit di bawah. */
-              <div className="d-seksi-modal">
-                <h3>Kelola Mapel — Guru Baru</h3>
-                <div className="d-chip-baris">
-                  {penugasanTambah.length === 0 ? (
-                    <p className="d-teks-kosong">Belum ada mapel yang ditugaskan.</p>
-                  ) : (
-                    penugasanTambah.map((p) => (
-                      <span className="d-chip" key={`${p.jenjang}-${p.mapel}`}>
-                        <span className="d-chip-teks">
-                          <span className="d-chip-nama">{p.mapel}</span>
-                          <span className="d-chip-pakai">{p.jenjang}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="d-chip-x"
-                          aria-label={`Hapus mapel ${p.mapel} ${p.jenjang}`}
-                          onClick={() => hapusPenugasanMapelBaru(p.jenjang, p.mapel)}
-                        >
-                          {IkonTutup}
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-                <label className="a-label" htmlFor="d-pilih-jenjang-mapel-baru">
-                  Jenjang
+            <form onSubmit={simpanForm} noValidate>
+              {/* ---- Kelompok 1: Identitas ---- */}
+              <section className="d-grup" aria-label="Identitas guru">
+                <h3 className="d-grup-judul">Identitas</h3>
+                <p className="d-grup-sub">Nama tampil di seluruh aplikasi dan slip gaji.</p>
+                <label className="a-label" htmlFor="d-field-nama">
+                  Nama Lengkap <span className="d-wajib" aria-hidden="true">*</span>
                 </label>
-                <select
-                  id="d-pilih-jenjang-mapel-baru"
-                  className="a-select"
-                  value={pilihJenjangMapel}
+                <input
+                  id="d-field-nama"
+                  className={"a-input" + (galatForm.nama ? " d-input-galat" : "")}
+                  type="text"
+                  value={form.nama}
                   onChange={(e) => {
-                    setPilihJenjangMapel(e.target.value as "SMP" | "SMA");
-                    setPilihMapel("");
+                    setForm({ ...form, nama: e.target.value });
+                    setGalatForm((g) => ({ ...g, nama: "" }));
                   }}
-                >
-                  <option value="SMP">SMP</option>
-                  <option value="SMA">SMA</option>
-                </select>
-                <label className="a-label" htmlFor="d-pilih-mapel-baru">
-                  Mapel dari Katalog {pilihJenjangMapel}
+                  placeholder="Contoh: Ahmad Fauzi, S.Pd"
+                  aria-invalid={Boolean(galatForm.nama)}
+                />
+                {galatForm.nama && (
+                  <p className="d-galat-field" role="alert">{galatForm.nama}</p>
+                )}
+                <label className="a-label" htmlFor="d-field-nip">
+                  NIP <span className="d-opsional">(boleh kosong)</span>
                 </label>
-                <select
-                  id="d-pilih-mapel-baru"
-                  className="a-select"
-                  value={pilihMapel || katalogPilih[0] || ""}
-                  onChange={(e) => setPilihMapel(e.target.value)}
-                >
-                  {katalogPilih.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
+                <input
+                  id="d-field-nip"
+                  className={"a-input" + (galatForm.nip ? " d-input-galat" : "")}
+                  type="text"
+                  inputMode="numeric"
+                  value={form.nip}
+                  onChange={(e) => {
+                    setForm({ ...form, nip: e.target.value });
+                    setGalatForm((g) => ({ ...g, nip: "" }));
+                  }}
+                  placeholder="Kosongkan bila belum ada NIP"
+                  aria-invalid={Boolean(galatForm.nip)}
+                />
+                <p className="d-bantu">
+                  NIP dapat dipakai guru sebagai pengganti email saat masuk.
+                </p>
+                {galatForm.nip && (
+                  <p className="d-galat-field" role="alert">{galatForm.nip}</p>
+                )}
+              </section>
+
+              {/* ---- Kelompok 2: Akun Login ---- */}
+              <section className="d-grup" aria-label="Akun login guru">
+                <h3 className="d-grup-judul">Akun Login</h3>
+                <p className="d-grup-sub">
+                  Guru masuk dengan email (atau NIP) + kata sandi ini.
+                </p>
+                <label className="a-label" htmlFor="d-field-email">
+                  Email <span className="d-wajib" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="d-field-email"
+                  className={"a-input" + (galatForm.email ? " d-input-galat" : "")}
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => {
+                    setForm({ ...form, email: e.target.value });
+                    setGalatForm((g) => ({ ...g, email: "" }));
+                  }}
+                  placeholder="nama@iqomatur.sch.id"
+                  aria-invalid={Boolean(galatForm.email)}
+                />
+                {galatForm.email && (
+                  <p className="d-galat-field" role="alert">{galatForm.email}</p>
+                )}
+                <label className="a-label" htmlFor="d-field-sandi">
+                  {guruEdit
+                    ? "Atur Ulang Kata Sandi"
+                    : "Sandi Awal"}{" "}
+                  <span className="d-opsional">
+                    {guruEdit ? "(kosongkan bila tidak diganti)" : "(boleh dikosongkan)"}
+                  </span>
+                </label>
+                <div className="d-sandi-baris">
+                  <input
+                    id="d-field-sandi"
+                    className={"a-input" + (galatForm.sandi ? " d-input-galat" : "")}
+                    type="text"
+                    autoComplete="off"
+                    value={form.sandiAwal}
+                    onChange={(e) => {
+                      setForm({ ...form, sandiAwal: e.target.value });
+                      setGalatForm((g) => ({ ...g, sandi: "" }));
+                    }}
+                    placeholder="Minimal 8 karakter bila diisi"
+                    aria-invalid={Boolean(galatForm.sandi)}
+                  />
+                  <button
+                    type="button"
+                    className="a-btn a-btn-outline d-btn-acak"
+                    onClick={() => {
+                      setForm({ ...form, sandiAwal: buatSandiAcak() });
+                      setGalatForm((g) => ({ ...g, sandi: "" }));
+                    }}
+                  >
+                    Buatkan Sandi Acak
+                  </button>
+                </div>
+                <p className="d-bantu">
+                  {guruEdit
+                    ? "Bila diisi, kata sandi login guru langsung diganti dan berlaku saat itu juga. Berikan sandi barunya kepada guru."
+                    : "Guru masuk pertama kali dengan email + sandi ini. Bila dikosongkan, sistem membuatkan sandi acak dan menampilkannya sekali sesudah disimpan untuk Anda berikan kepada guru."}
+                </p>
+                {galatForm.sandi && (
+                  <p className="d-galat-field" role="alert">{galatForm.sandi}</p>
+                )}
+                <div className="d-saklar-baris">
+                  <div>
+                    <p className="d-saklar-judul">Akun Aktif</p>
+                    <p className="d-saklar-sub">
+                      Guru nonaktif tidak dapat masuk dan tidak tampil di pilihan piket.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={form.aktif}
+                    aria-label="Akun aktif"
+                    className={"d-saklar" + (form.aktif ? " nyala" : "")}
+                    onClick={() => setForm({ ...form, aktif: !form.aktif })}
+                  >
+                    <span className="d-saklar-knob" />
+                  </button>
+                </div>
+              </section>
+
+              {/* ---- Kelompok 3: Penugasan ---- */}
+              <section className="d-grup" aria-label="Penugasan guru">
+                <h3 className="d-grup-judul">Penugasan</h3>
+                <p className="d-grup-sub">
+                  Jenjang, mapel, dan jabatan diatur sekali di sini — langsung
+                  tampil di profil guru.
+                </p>
+                <p className="a-label" id="d-field-jenjang">
+                  Jenjang Mengajar <span className="d-wajib" aria-hidden="true">*</span>
+                </p>
+                <div className="d-jenjang-baris" role="group" aria-labelledby="d-field-jenjang">
+                  {(["SMP", "SMA"] as const).map((jenjang) => (
+                    <button
+                      key={jenjang}
+                      type="button"
+                      aria-pressed={form.jenjangPilih[jenjang]}
+                      className={
+                        "d-jenjang-pilih" + (form.jenjangPilih[jenjang] ? " nyala" : "")
+                      }
+                      onClick={() => ubahJenjangPilih(jenjang)}
+                    >
+                      {form.jenjangPilih[jenjang] ? IkonCentang : null}
+                      {jenjang}
+                    </button>
                   ))}
-                </select>
-                <button
-                  type="button"
-                  className="a-btn a-btn-hijau d-btn-seksi"
-                  onClick={tambahPenugasanMapelBaru}
-                >
-                  {IkonTambah}
-                  Tambah Mapel
-                </button>
+                </div>
+                <p className="d-bantu">
+                  Guru dapat mengajar di kedua jenjang — nyalakan keduanya bila perlu.
+                </p>
+                {galatForm.jenjang && (
+                  <p className="d-galat-field" role="alert">{galatForm.jenjang}</p>
+                )}
+
+                {(["SMP", "SMA"] as const)
+                  .filter((jenjang) => form.jenjangPilih[jenjang])
+                  .map((jenjang) => {
+                    const katalogJenjang = katalog[jenjang === "SMP" ? "smp" : "sma"];
+                    const tugasJenjang = form.penugasan.filter(
+                      (x) => x.jenjang === jenjang,
+                    );
+                    return (
+                      <div className="d-mapel-jenjang" key={jenjang}>
+                        <p className="a-label">Mapel yang Diampu — {jenjang}</p>
+                        <div className="d-chip-baris">
+                          {tugasJenjang.length === 0 ? (
+                            <p className="d-teks-kosong">
+                              Belum ada mapel {jenjang} yang ditugaskan.
+                            </p>
+                          ) : (
+                            tugasJenjang.map((x) => (
+                              <span className="d-chip" key={`${x.jenjang}-${x.mapel}`}>
+                                <span className="d-chip-teks">
+                                  <span className="d-chip-nama">{x.mapel}</span>
+                                  <span className="d-chip-pakai">{x.jenjang}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="d-chip-x"
+                                  aria-label={`Hapus mapel ${x.mapel} ${x.jenjang}`}
+                                  onClick={() => hapusPenugasanForm(x.jenjang, x.mapel)}
+                                >
+                                  {IkonTutup}
+                                </button>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                        {katalogJenjang.length === 0 ? (
+                          <p className="d-bantu">
+                            Katalog mapel {jenjang} masih kosong — tambahkan dulu di
+                            bagian Kelola Mapel di bawah daftar guru.
+                          </p>
+                        ) : (
+                          <div className="d-mapel-pilih-baris">
+                            <select
+                              className="a-select"
+                              aria-label={`Mapel dari katalog ${jenjang}`}
+                              value={pilihMapelJenjang[jenjang] || katalogJenjang[0]}
+                              onChange={(e) =>
+                                setPilihMapelJenjang({
+                                  ...pilihMapelJenjang,
+                                  [jenjang]: e.target.value,
+                                })
+                              }
+                            >
+                              {katalogJenjang.map((m) => (
+                                <option key={m} value={m}>
+                                  {m}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="a-btn a-btn-hijau d-btn-tambah-mapel"
+                              onClick={() => tambahPenugasanForm(jenjang)}
+                            >
+                              {IkonTambah}
+                              Tambah
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 {pesanMapelGuru && (
                   <p className="a-error d-pesan-form" role="alert">
                     {pesanMapelGuru}
                   </p>
                 )}
-              </div>
-            )}
+
+                <label className="a-label" htmlFor="d-field-jabatan">
+                  Jabatan
+                </label>
+                <select
+                  id="d-field-jabatan"
+                  className="a-select"
+                  value={form.jabatanId}
+                  onChange={(e) => ubahJabatanForm(e.target.value)}
+                >
+                  <option value="">Tanpa Jabatan</option>
+                  {jabatanList.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.nama} — tunjangan {formatRp(j.tunjangan)}
+                    </option>
+                  ))}
+                </select>
+                <p className="d-bantu">
+                  {jabatanList.length === 0
+                    ? "Katalog jabatan masih kosong — tambahkan dulu di bagian Setting Jabatan di bawah daftar guru."
+                    : "Jabatan tampil di profil guru; pemegang jabatan Kepala Sekolah menjadi penanda tangan \"Mengetahui\" pada slip gaji."}
+                </p>
+              </section>
+
+              {/* ---- Kelompok 4: Peran & Tunjangan ---- */}
+              <section className="d-grup" aria-label="Peran dan tunjangan guru">
+                <h3 className="d-grup-judul">Peran &amp; Tunjangan</h3>
+                <p className="d-grup-sub">
+                  Peran menentukan menu yang dapat dibuka akun ini.
+                </p>
+                <p className="a-label" id="d-field-peran">
+                  Peran Akun
+                </p>
+                {guruEdit?.peranAkun === "pemilik" ? (
+                  <div className="d-peran-pilihan nyala d-peran-mati" aria-disabled="true">
+                    <span className="d-peran-nama">Pemilik</span>
+                    <span className="d-peran-sub">
+                      Akses penuh termasuk mengelola admin. Peran pemilik tidak
+                      diubah dari form ini.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="d-peran-baris" role="radiogroup" aria-labelledby="d-field-peran">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={form.peranAkun === "guru"}
+                      className={
+                        "d-peran-pilihan" + (form.peranAkun === "guru" ? " nyala" : "")
+                      }
+                      onClick={() => {
+                        setForm({ ...form, peranAkun: "guru" });
+                        setGalatForm((g) => ({ ...g, peran: "" }));
+                      }}
+                    >
+                      <span className="d-peran-nama">Guru</span>
+                      <span className="d-peran-sub">
+                        Menu guru saja: presensi, riwayat, honor, pengaturan.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={form.peranAkun === "admin"}
+                      disabled={!sayaPemilik && guruEdit?.peranAkun !== "admin"}
+                      className={
+                        "d-peran-pilihan" +
+                        (form.peranAkun === "admin" ? " nyala" : "") +
+                        (!sayaPemilik && guruEdit?.peranAkun !== "admin"
+                          ? " d-peran-mati"
+                          : "")
+                      }
+                      onClick={() => {
+                        setForm({ ...form, peranAkun: "admin" });
+                        setGalatForm((g) => ({ ...g, peran: "" }));
+                      }}
+                    >
+                      <span className="d-peran-nama">Admin Sekolah</span>
+                      <span className="d-peran-sub">
+                        Akses penuh admin + dapat beralih mode Guru/Admin.
+                        {!sayaPemilik && guruEdit?.peranAkun !== "admin"
+                          ? " Hanya Pemilik yang dapat memberikan peran ini."
+                          : !sayaPemilik
+                            ? " Sudah Admin Sekolah — hanya Pemilik yang dapat mencabutnya."
+                            : ""}
+                      </span>
+                    </button>
+                  </div>
+                )}
+                {galatForm.peran && (
+                  <p className="d-galat-field" role="alert">{galatForm.peran}</p>
+                )}
+
+                <label className="a-label" htmlFor="d-field-tunjangan">
+                  Tunjangan Jabatan (Rp per periode)
+                </label>
+                <input
+                  id="d-field-tunjangan"
+                  className={"a-input" + (galatForm.tunjangan ? " d-input-galat" : "")}
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={form.tunjangan}
+                  onChange={(e) => {
+                    setForm({ ...form, tunjangan: e.target.value });
+                    setGalatForm((g) => ({ ...g, tunjangan: "" }));
+                  }}
+                  placeholder="0"
+                  aria-invalid={Boolean(galatForm.tunjangan)}
+                />
+                {(() => {
+                  const jabatan = jabatanList.find((j) => j.id === form.jabatanId);
+                  const isi = form.tunjangan.trim();
+                  const nominal = isi ? Math.max(0, Math.round(Number(isi) || 0)) : 0;
+                  let teks: string;
+                  if (jabatan && !isi) {
+                    teks = `Mengikuti jabatan ${jabatan.nama}: ${formatRp(jabatan.tunjangan)} per periode (dari katalog jabatan). Isi angka untuk jumlah khusus guru ini.`;
+                  } else if (jabatan && nominal === jabatan.tunjangan) {
+                    teks = `Sama dengan tunjangan katalog ${jabatan.nama}. Ubah angkanya bila guru ini menerima jumlah khusus.`;
+                  } else if (jabatan) {
+                    teks = `Jumlah khusus guru ini — menggantikan tunjangan katalog ${jabatan.nama} sebesar ${formatRp(jabatan.tunjangan)}.`;
+                  } else if (nominal > 0) {
+                    teks = "Tunjangan tanpa jabatan — jumlah ini tetap dibayarkan setiap periode.";
+                  } else {
+                    teks = "Tidak ada tunjangan jabatan. Pilih jabatan di atas atau isi jumlah khusus.";
+                  }
+                  return <p className="d-bantu">{teks}</p>;
+                })()}
+                {galatForm.tunjangan && (
+                  <p className="d-galat-field" role="alert">{galatForm.tunjangan}</p>
+                )}
+              </section>
+
               {pesanForm && (
                 <p className="a-error d-pesan-form" role="alert">
                   {pesanForm}
                 </p>
               )}
-              <div className="a-modal-aksi d-modal-aksi">
-                <button type="button" className="a-btn a-btn-outline" onClick={tutupModalGuru}>
+
+              {/* Bilah aksi MENEMPEL: Batal + Simpan selalu terlihat
+                  selama menggulir form panjang ini. */}
+              <div className="d-bilah-aksi">
+                <button
+                  type="button"
+                  className="a-btn a-btn-outline"
+                  onClick={tutupModalGuru}
+                  disabled={menyimpanForm}
+                >
                   Batal
                 </button>
-                <button type="submit" className="a-btn a-btn-hijau">
-                  {guruEdit ? "Simpan" : "Simpan Guru"}
+                <button
+                  type="submit"
+                  className="a-btn a-btn-hijau"
+                  disabled={menyimpanForm}
+                  aria-busy={menyimpanForm}
+                >
+                  {menyimpanForm ? (
+                    <>
+                      <span className="d-putar" aria-hidden="true" />
+                      Menyimpan…
+                    </>
+                  ) : guruEdit ? (
+                    "Simpan Perubahan"
+                  ) : (
+                    "Simpan Guru"
+                  )}
                 </button>
               </div>
             </form>
 
             {guruEdit && (
-              <>
-                {/* Kelola Mapel per guru */}
-                <div className="d-seksi-modal">
-                  <h3>Kelola Mapel — {guruEdit.nama}</h3>
-                  <div className="d-chip-baris">
-                    {penugasanEdit.length === 0 ? (
-                      <p className="d-teks-kosong">Belum ada mapel yang ditugaskan.</p>
-                    ) : (
-                      penugasanEdit.map((p) => (
-                        <span className="d-chip" key={`${p.jenjang}-${p.mapel}`}>
-                          <span className="d-chip-teks">
-                            <span className="d-chip-nama">{p.mapel}</span>
-                            <span className="d-chip-pakai">{p.jenjang}</span>
-                          </span>
-                          <button
-                            type="button"
-                            className="d-chip-x"
-                            aria-label={`Hapus mapel ${p.mapel} ${p.jenjang}`}
-                            onClick={() => hapusPenugasanMapel(p.jenjang, p.mapel)}
-                          >
-                            {IkonTutup}
-                          </button>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  <label className="a-label" htmlFor="d-pilih-jenjang-mapel">
-                    Jenjang
-                  </label>
-                  <select
-                    id="d-pilih-jenjang-mapel"
-                    className="a-select"
-                    value={pilihJenjangMapel}
-                    onChange={(e) => {
-                      setPilihJenjangMapel(e.target.value as "SMP" | "SMA");
-                      setPilihMapel("");
-                    }}
-                  >
-                    <option value="SMP">SMP</option>
-                    <option value="SMA">SMA</option>
-                  </select>
-                  <label className="a-label" htmlFor="d-pilih-mapel">
-                    Mapel dari Katalog {pilihJenjangMapel}
-                  </label>
-                  <select
-                    id="d-pilih-mapel"
-                    className="a-select"
-                    value={pilihMapel || katalogPilih[0] || ""}
-                    onChange={(e) => setPilihMapel(e.target.value)}
-                  >
-                    {katalogPilih.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+              <div className="d-zona">
+                <h3>Zona Berbahaya</h3>
+                <div className="d-aksi-sebaris">
+                  {guruEdit.aktif ? (
+                    <button
+                      type="button"
+                      className="a-btn a-btn-outline-merah"
+                      onClick={() => ubahAktif(guruEdit, false)}
+                    >
+                      Nonaktifkan
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="a-btn a-btn-outline"
+                      onClick={() => ubahAktif(guruEdit, true)}
+                    >
+                      Aktifkan
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="a-btn a-btn-hijau d-btn-seksi"
-                    onClick={tambahPenugasanMapel}
+                    className="a-btn a-btn-merah"
+                    onClick={() => mintaHapus(guruEdit)}
                   >
-                    {IkonTambah}
-                    Tambah Mapel
+                    Hapus Permanen
                   </button>
-                  {pesanMapelGuru && (
-                    <p className="a-error d-pesan-form" role="alert">
-                      {pesanMapelGuru}
-                    </p>
-                  )}
                 </div>
-
-                {/* Kelola Jabatan per guru */}
-                <div className="d-seksi-modal">
-                  <h3>Kelola Jabatan</h3>
-                  <p className="d-jabatan-saat-ini">
-                    Jabatan saat ini:{" "}
-                    <strong>{jabatanGuruEdit ? jabatanGuruEdit.nama : "Belum ada jabatan"}</strong>
+                {pesanZona && (
+                  <p className="a-error d-pesan-form" role="alert">
+                    {pesanZona}
                   </p>
-                  <label className="a-label" htmlFor="d-pilih-jabatan">
-                    Jabatan dari Katalog
-                  </label>
-                  <select
-                    id="d-pilih-jabatan"
-                    className="a-select"
-                    value={pilihJabatan}
-                    onChange={(e) => setPilihJabatan(e.target.value)}
-                  >
-                    <option value="">— Pilih jabatan —</option>
-                    {jabatanList.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.nama} ({formatRp(j.tunjangan)})
-                      </option>
-                    ))}
-                  </select>
-                  <div className="d-aksi-sebaris">
-                    <button
-                      type="button"
-                      className="a-btn a-btn-hijau"
-                      disabled={!pilihJabatan}
-                      onClick={tetapkanJabatanUntukGuru}
-                    >
-                      Tetapkan
-                    </button>
-                    {jabatanGuruEdit && (
-                      <button
-                        type="button"
-                        className="a-btn a-btn-outline-merah"
-                        onClick={lepaskanJabatanGuru}
-                      >
-                        Hapus Jabatan
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Zona Berbahaya */}
-                <div className="d-zona">
-                  <h3>Zona Berbahaya</h3>
-                  <div className="d-aksi-sebaris">
-                    {guruEdit.aktif ? (
-                      <button
-                        type="button"
-                        className="a-btn a-btn-outline-merah"
-                        onClick={() => ubahAktif(guruEdit, false)}
-                      >
-                        Nonaktifkan
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="a-btn a-btn-outline"
-                        onClick={() => ubahAktif(guruEdit, true)}
-                      >
-                        Aktifkan
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="a-btn a-btn-merah"
-                      onClick={() => mintaHapus(guruEdit)}
-                    >
-                      Hapus Permanen
-                    </button>
-                  </div>
-                  {pesanZona && (
-                    <p className="a-error d-pesan-form" role="alert">
-                      {pesanZona}
-                    </p>
-                  )}
-                </div>
-              </>
+                )}
+              </div>
             )}
           </div>
         </div>

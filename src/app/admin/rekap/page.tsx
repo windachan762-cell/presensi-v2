@@ -32,8 +32,7 @@ import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
-  jabatanDariSlug,
-  slugDariNama,
+  tunjanganJabatanGuru,
   type Jabatan,
   type PetaJabatanGuru,
 } from "../../../lib/jabatan";
@@ -382,15 +381,13 @@ export default function RekapPage() {
         .reduce((s, p) => s + p.nominal, 0);
 
       const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
-      let tunjangan = ga?.tunjanganJabatan ?? 0;
-      if (!tunjangan) {
-        const jab = jabatanDariSlug(
-          katalogJabatan,
-          penugasanJabatan,
-          slugDariNama(ga?.nama ?? g.nama)
-        );
-        tunjangan = jab?.tunjangan ?? 0;
-      }
+      /* Aturan tunggal tunjangan (lib/jabatan) — identik dengan
+         aturan Rekap DH sebelumnya, kini dipakai semua permukaan. */
+      const tunjangan = tunjanganJabatanGuru(
+        ga ?? { nama: g.nama, tunjanganJabatan: 0 },
+        katalogJabatan,
+        penugasanJabatan,
+      ).nominal;
 
       hasil.push({
         nama: g.nama,
