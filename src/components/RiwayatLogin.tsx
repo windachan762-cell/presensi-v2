@@ -1,70 +1,29 @@
 "use client";
 
 import "./riwayat-login.css";
+import { useEffect, useState } from "react";
 import {
-  formatWaktuWib,
+  waktuLogin,
   type EntriRiwayatLogin,
-  type JenisRiwayatLogin,
 } from "../lib/riwayat-login";
+import { bacaSesiLogin } from "../lib/sesi-login";
 
-/* ---------- Ikon per jenis ---------- */
+/**
+ * Daftar RIWAYAT LOGIN — tampilan menyamai web V1: avatar inisial,
+ * nama tebal (+ lencana "Sesi ini" pada sesi yang sedang berjalan),
+ * nama perangkat semibold + pil jenis perangkat + penanda
+ * "via Aplikasi" untuk WebView APK, baris "{peramban} · {os}", lalu
+ * IP utuh (mono, boleh membungkus) · waktu login bersahabat WIB.
+ * Hanya login BERHASIL yang tercatat (semantik V1).
+ */
 
-function MasukIcon() {
-  return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8" />
-      <path d="M3.5 12h11" />
-      <path d="m11 6.5 5.5 5.5L11 17.5" />
-    </svg>
-  );
+function inisialNama(nama: string | null | undefined): string {
+  const bersih = (nama ?? "").trim();
+  if (!bersih) return "?";
+  const kata = bersih.split(/\s+/).filter(Boolean);
+  const huruf = (kata[0]?.[0] ?? "") + (kata.length > 1 ? kata[kata.length - 1][0] : "");
+  return huruf.toUpperCase() || "?";
 }
-
-function KeluarIcon() {
-  return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14 4h-8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8" />
-      <path d="M20.5 12h-11" />
-      <path d="m13 6.5-5.5 5.5L13 17.5" />
-    </svg>
-  );
-}
-
-function PerangkatLainIcon() {
-  return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="6.5" y="2.8" width="11" height="18.4" rx="2" />
-      <path d="M10.5 18.6h3" />
-      <path d="M12 7v4" strokeWidth="2.1" />
-      <path d="M12 14h.01" strokeWidth="2.4" />
-    </svg>
-  );
-}
-
-const META: Record<
-  JenisRiwayatLogin,
-  { label: string; kelasIkon: string; kelasPill: string; Ikon: () => JSX.Element }
-> = {
-  masuk: {
-    label: "Masuk",
-    kelasIkon: "rl-ikon rl-ikon-masuk",
-    kelasPill: "rl-pill rl-pill-masuk",
-    Ikon: MasukIcon,
-  },
-  keluar: {
-    label: "Keluar",
-    kelasIkon: "rl-ikon rl-ikon-keluar",
-    kelasPill: "rl-pill rl-pill-keluar",
-    Ikon: KeluarIcon,
-  },
-  "keluar-perangkat-lain": {
-    label: "Perangkat Lain",
-    kelasIkon: "rl-ikon rl-ikon-lain",
-    kelasPill: "rl-pill rl-pill-lain",
-    Ikon: PerangkatLainIcon,
-  },
-};
-
-/* ---------- Komponen daftar ---------- */
 
 export default function RiwayatLogin({
   entri,
@@ -73,29 +32,50 @@ export default function RiwayatLogin({
   entri: EntriRiwayatLogin[];
   teksKosong?: string;
 }) {
+  /* Id sesi berjalan dibaca sesudah mount (penyimpanan peramban)
+     untuk lencana "Sesi ini" — pola yang sama dengan V1 (baris yang
+     session_id-nya sama dengan sesi pemanggil). */
+  const [idSesiBerjalan, setIdSesiBerjalan] = useState<string | null>(null);
+  useEffect(() => {
+    setIdSesiBerjalan(bacaSesiLogin()?.idSesi ?? null);
+  }, [entri]);
+
   if (entri.length === 0) {
     return <p className="rl-kosong">{teksKosong}</p>;
   }
   return (
     <div className="rl-list">
       {entri.map((e, i) => {
-        const meta = META[e.jenis];
-        const Ikon = meta.Ikon;
+        const info = e.info;
+        const metaPeramban = [info.peramban, info.os]
+          .filter(Boolean)
+          .join(" · ");
         return (
-          <div className="rl-row" key={`${e.pada}-${e.jenis}-${i}`}>
-            <span className={meta.kelasIkon}>
-              <Ikon />
+          <div className="rl-row" key={`${e.idSesi || e.pada}-${i}`}>
+            <span className="rl-avatar" aria-hidden="true">
+              {inisialNama(e.nama)}
             </span>
             <div className="rl-teks">
-              <div className="rl-waktu">{formatWaktuWib(e.pada)}</div>
-              <div className="rl-sub">
-                {e.labelPerangkat}
-                {e.jenis === "masuk" && e.ingatSaya
-                  ? " · Dengan Ingat Saya (60 hari)"
-                  : ""}
+              <div className="rl-baris-nama">
+                <span className="rl-nama">{e.nama || "—"}</span>
+                {idSesiBerjalan && e.idSesi === idSesiBerjalan && (
+                  <span className="rl-pill rl-pill-sesi">Sesi ini</span>
+                )}
+              </div>
+              <div className="rl-baris-perangkat">
+                <span className="rl-perangkat">{info.namaPerangkat}</span>
+                {info.jenisPerangkat && (
+                  <span className="rl-jenis">{info.jenisPerangkat}</span>
+                )}
+                {info.viaAplikasi && (
+                  <span className="rl-via">via Aplikasi</span>
+                )}
+              </div>
+              {metaPeramban && <div className="rl-sub">{metaPeramban}</div>}
+              <div className="rl-sub rl-mono">
+                {e.ip || "—"} · {waktuLogin(e.pada)}
               </div>
             </div>
-            <span className={meta.kelasPill}>{meta.label}</span>
           </div>
         );
       })}

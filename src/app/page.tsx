@@ -19,6 +19,7 @@ import {
   mulaiSesiLogin,
   periksaSesiTersimpan,
 } from "../lib/sesi-login";
+import { siapkanInfoLogin } from "../lib/riwayat-login";
 import LoadingScreen from "../components/LoadingScreen";
 import { status2FAAkun, verifikasiMasukTotp } from "../lib/totp";
 import {
@@ -254,6 +255,10 @@ export default function HomePage() {
     ambilKonfigCaptchaPublik().then((k) => {
       if (hidup) setKonfigCaptcha(k);
     });
+    // Siapkan IP pemanggil (gateway yang sama) + model Client Hints
+    // agar catatan riwayat login berhasil nanti lengkap (semantik
+    // V1) — kegagalan dibiarkan senyap, IP tampil '—'.
+    siapkanInfoLogin();
     return () => {
       hidup = false;
     };
@@ -318,7 +323,9 @@ export default function HomePage() {
       bersihkanSesiLogin();
       setCatatan((lama) => lama || "Sesi berakhir. Silakan masuk kembali.");
     } else if (hasil.status === "perangkat-lain") {
-      akhiriSesiLogin("keluar-perangkat-lain");
+      // Teruskan potret sesi yang dinilai agar pembersihan tidak
+      // menyentuh kunci milik sesi yang lebih baru.
+      akhiriSesiLogin("keluar-perangkat-lain", hasil.sesi);
       setCatatan(
         "Akun Anda masuk di perangkat lain, sesi ini diakhiri.",
       );

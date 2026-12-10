@@ -19,7 +19,12 @@ import {
 } from "./pengaturan-honor";
 import { jpEfektifSesi, type SesiPresensi } from "./sesi";
 import { formatTanggalSesi } from "./sesi-tampil";
-import { hariIniWIB, NAMA_BULAN } from "./periode";
+import {
+  hariIniWIB,
+  NAMA_BULAN,
+  namaBerkasSlip,
+  type PeriodeGajian,
+} from "./periode";
 
 export type ModeSlip = "harian" | "periode" | "bulanan";
 
@@ -53,6 +58,13 @@ export interface DataSlip {
   periodeLabel: string;
   /** Potongan nama berkas, mis. "8 Des 2026" / "Desember 2026". */
   periodeBerkas: string;
+  /**
+   * Periode gajian terpusat asal slip ini (dari lib/periode) — dasar
+   * nama berkas SLIP-GAJI-<NAMA>-PERIODE-... agar nama berkas selalu
+   * sejalan dengan isi slip. Kosong pada slip harian (di luar skema
+   * periode gajian) → nama berkas warisan dipakai.
+   */
+  periodeGajian?: PeriodeGajian;
   namaGuru: string;
   nip: string;
   tarif: number;
@@ -140,6 +152,21 @@ function rp(n: number): string {
 
 function angka(n: number): string {
   return Math.round(n).toLocaleString("id-ID");
+}
+
+/**
+ * Nama berkas unduhan/pratinjau slip — SATU sumber untuk unduhan &
+ * pratinjau: skema SLIP-GAJI-<NAMA>-PERIODE-... dari lib/periode bila
+ * slip membawa periode gajian terpusat; slip harian memakai pola
+ * warisan.
+ */
+export function namaBerkasUntukSlip(slip: DataSlip): string {
+  return slip.periodeGajian
+    ? namaBerkasSlip(slip.namaGuru, slip.periodeGajian)
+    : `Slip Gaji ${slip.namaGuru} ${slip.periodeBerkas}.pdf`.replace(
+        /[/\\?%*:|"<>]/g,
+        "-"
+      );
 }
 
 async function bangunDokumenSlip(
@@ -512,11 +539,7 @@ async function bangunDokumenSlip(
     );
   }
 
-  const namaBerkas =
-    `Slip Gaji ${slip.namaGuru} ${slip.periodeBerkas}.pdf`.replace(
-      /[/\\?%*:|"<>]/g,
-      "-"
-    );
+  const namaBerkas = namaBerkasUntukSlip(slip);
   return { doc, namaBerkas };
 }
 
@@ -580,6 +603,8 @@ export interface MasukanSlipAdmin {
   /** Entri penyesuaian periode itu (diabaikan pada mode harian). */
   penyesuaian: PenyesuaianGuru[];
   mode: ModeSlip;
+  /** Periode gajian terpusat asal slip — dasar nama berkas unduhan. */
+  periode?: PeriodeGajian;
 }
 
 export function unduhSlipPdf(slip: DataSlip): Promise<void>;
@@ -715,6 +740,7 @@ export function bangunDataSlipDariMasukan(arg: MasukanSlipAdmin): DataSlip {
           : "Periode Gajian",
     periodeLabel: arg.labelPeriode,
     periodeBerkas: arg.labelPeriode,
+    periodeGajian: arg.periode,
     namaGuru: arg.namaGuru,
     nip: arg.nip,
     tarif,

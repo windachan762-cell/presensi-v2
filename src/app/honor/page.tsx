@@ -642,6 +642,7 @@ export default function HonorPage() {
       let modeLabel: string;
       let periodeLabel: string;
       let periodeBerkas: string;
+      let periodeSlip: PeriodeGajian | undefined;
       let ambilPenyesuaian: boolean;
       if (modeSlip === "harian") {
         dari = tanggalHarian || hariIniWIB();
@@ -662,6 +663,7 @@ export default function HonorPage() {
         modeLabel = "Bulanan";
         periodeLabel = pb.label;
         periodeBerkas = pb.label;
+        periodeSlip = pb;
         ambilPenyesuaian = true;
       } else {
         dari = periode.dari;
@@ -669,6 +671,7 @@ export default function HonorPage() {
         modeLabel = periode.mode === "2minggu" ? "Per 2 Minggu" : "Bulanan";
         periodeLabel = periode.label;
         periodeBerkas = periode.label;
+        periodeSlip = periode;
         ambilPenyesuaian = true;
       }
 
@@ -702,6 +705,7 @@ export default function HonorPage() {
         modeLabel,
         periodeLabel,
         periodeBerkas,
+        periodeGajian: periodeSlip,
         namaGuru: profil.nama,
         nip: profil.nip ?? "-",
         tarif,
@@ -805,14 +809,13 @@ export default function HonorPage() {
     setErrorUnduh("");
     try {
       const data = bangunDataSlip();
-      const { buatBlobSlipPdf } = await import("../../lib/slip-pdf");
+      const { buatBlobSlipPdf, namaBerkasUntukSlip } = await import(
+        "../../lib/slip-pdf"
+      );
       const blob = await buatBlobSlipPdf(data);
       setPratinjauSlip({
         blob,
-        nama: `Slip Gaji ${data.namaGuru} ${data.periodeBerkas}.pdf`.replace(
-          /[/\\?%*:|"<>]/g,
-          "-"
-        ),
+        nama: namaBerkasUntukSlip(data),
       });
     } catch (e) {
       const sebab =

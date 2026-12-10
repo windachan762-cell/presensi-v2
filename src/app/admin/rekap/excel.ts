@@ -55,18 +55,12 @@ function fill(rgb: string): ExcelJS.Fill {
 }
 
 /**
- * Nama berkas unduhan pola route ekspor repo:
- * bulanan → DH_<YYYY-MM>.xlsx; periode → DH_<dari>_<akhirInklusif>.xlsx.
+ * Nama berkas unduhan rekapan gajian — skema GAJIAN-PERIODE terpusat
+ * di lib/periode (namaBerkasGajian), diturunkan dari PeriodeGajian
+ * yang sama dengan isi berkas agar nama dan isi tidak pernah berbeda.
+ * (Pola lama DH_<...> diganti atas permintaan user 2026-12-10.)
  */
-export function namaBerkasDH(
-  tampilan: "periode" | "bulanan",
-  dari: string,
-  akhirInklusif: string
-): string {
-  return tampilan === "bulanan"
-    ? `DH_${dari.slice(0, 7)}.xlsx`
-    : `DH_${dari}_${akhirInklusif}.xlsx`;
-}
+export { namaBerkasGajian } from "../../../lib/periode";
 
 /**
  * Bangun workbook rekap PERSIS format DH web sebelumnya:

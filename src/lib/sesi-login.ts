@@ -1,24 +1,37 @@
-// Sesi Login Presensi V2 (tahap frontend, localStorage perangkat).
-// - Kunci lama "presensi-v2:akun-aktif" TETAP ditulis persis seperti
-//   sebelumnya agar semua pembaca lama tidak berubah.
-// - Rincian sesi disimpan di kunci pendamping "presensi-v2:sesi-login".
-// - Centang "Ingat saya": sesi berlaku 60 hari. Tanpa centang: sesi tab —
-//   hanya sah selama penanda tab (sessionStorage) masih cocok.
+// Sesi Login Presensi V2 (tahap frontend, penyimpanan perangkat).
+//
+// Desain penyimpanan (diperbaiki 2026-12-10 dari laporan user
+// "Ingat saya sudah dicentang tapi sesi tidak teringat"):
+// - "Ingat saya" DICENTANG → catatan sesi di localStorage dengan
+//   kedaluwarsa 60 hari; pulih otomatis saat peramban dibuka lagi
+//   TANPA penanda tab apa pun.
+// - TANPA centang → catatan sesi di sessionStorage: hidup hanya
+//   seumur sesi peramban/tab itu, hilang dengan sendirinya saat
+//   sesi peramban berakhir (tidak ada catatan zombie di
+//   localStorage yang bisa dibersihkan tab lain atau bangkit lagi).
+// - Kunci "presensi-v2:akun-aktif" (identitas tampil) tetap di
+//   localStorage agar semua pembaca lama tidak berubah — tetapi
+//   akun-aktif SENDIRI bukan bukti sesi hidup: penunjuk
+//   "presensi-v2:sesi-jenis" mencatat jenis & id sesi terakhir, dan
+//   pemeriksaan sesi mengikuti penunjuk itu. (Sesi warisan sebelum
+//   penunjuk ada tetap dianggap sah seperti perilaku lama.)
+// - Jalur Keluar membersihkan kedua penyimpanan + penunjuk.
 // - Satu perangkat: registri "presensi-v2:sesi-aktif" menyimpan sesi
-//   terakhir per akun; login yang lebih baru menimpa entri akun itu dan
-//   PenjagaSesi mengakhiri sesi lama (di tahap frontend penegakan
-//   berjalan antar tab/jendela pada penyimpanan yang sama; lintas
-//   perangkat fisik aktif penuh pada tahap backend).
-// - Sesi warisan (akun-aktif tanpa pendamping) dianggap SAH agar
-//   perilaku lama tidak terputus.
+//   terakhir per akun; login yang lebih baru menimpa entri akun itu
+//   dan PenjagaSesi mengakhiri sesi lama. Registri tinggal di
+//   penyimpanan yang sama, jadi ia hanya bisa menandai login yang
+//   lebih baru pada peramban yang sama — sesi "Ingat saya" yang
+//   pulih adalah catatan yang sama dengan entri registri terbaru,
+//   jadi tidak pernah dibunuh oleh registri peramban sendiri.
+// - Riwayat login dicatat TEPAT SEKALI di sini, titik tunggal
+//   pembuatan sesi (semantik V1): hanya login berhasil; peristiwa
+//   keluar tidak dicatat.
 
-import {
-  catatRiwayatLogin,
-  type JenisRiwayatLogin,
-} from "./riwayat-login";
+import { catatRiwayatLogin } from "./riwayat-login";
 
 export const KUNCI_AKUN_AKTIF = "presensi-v2:akun-aktif";
 export const KUNCI_SESI_LOGIN = "presensi-v2:sesi-login";
+export const KUNCI_SESI_JENIS = "presensi-v2:sesi-jenis";
 export const KUNCI_SESI_AKTIF = "presensi-v2:sesi-aktif";
 export const KUNCI_ID_PERANGKAT = "presensi-v2:id-perangkat";
 export const KUNCI_TAB_SESI = "presensi-v2:tab-sesi";
@@ -55,32 +68,61 @@ export interface EntriSesiAktif {
 
 type PetaSesiAktif = Record<string, EntriSesiAktif>;
 
+interface PenunjukSesi {
+  jenis: "ingat" | "tab";
+  idSesi: string;
+}
+
 /* ---------- Helper penyimpanan ---------- */
 
-function bacaJson<T>(kunci: string): T | null {
-  if (typeof window === "undefined") return null;
+function bacaJsonDari(
+  store: Storage | null,
+  kunci: string,
+): Record<string, unknown> | null {
+  if (!store) return null;
   try {
-    const mentah = window.localStorage.getItem(kunci);
+    const mentah = store.getItem(kunci);
     if (!mentah) return null;
-    return JSON.parse(mentah) as T;
+    const data = JSON.parse(mentah) as unknown;
+    return data && typeof data === "object"
+      ? (data as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
 }
 
-function simpanJson(kunci: string, nilai: unknown) {
-  if (typeof window === "undefined") return;
+function localStore(): Storage | null {
+  if (typeof window === "undefined") return null;
   try {
-    window.localStorage.setItem(kunci, JSON.stringify(nilai));
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function sessionStore(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function simpanJsonKe(store: Storage | null, kunci: string, nilai: unknown) {
+  if (!store) return;
+  try {
+    store.setItem(kunci, JSON.stringify(nilai));
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
 }
 
-function hapusKunci(kunci: string) {
-  if (typeof window === "undefined") return;
+function hapusDari(store: Storage | null, kunci: string) {
+  if (!store) return;
   try {
-    window.localStorage.removeItem(kunci);
+    store.removeItem(kunci);
   } catch {
     /* abaikan */
   }
@@ -132,40 +174,96 @@ export function labelPerangkatDariUA(ua?: string): string {
   return `${os} · ${peramban}`;
 }
 
-/* ---------- Pembaca sesi ---------- */
+/* ---------- Penunjuk & pembaca sesi ---------- */
+
+function bacaPenunjuk(): PenunjukSesi | null {
+  const data = bacaJsonDari(localStore(), KUNCI_SESI_JENIS);
+  if (!data) return null;
+  const jenis = data.jenis === "ingat" || data.jenis === "tab" ? data.jenis : null;
+  const idSesi = typeof data.idSesi === "string" ? data.idSesi : "";
+  return jenis && idSesi ? { jenis, idSesi } : null;
+}
+
+function tulisPenunjuk(p: PenunjukSesi | null) {
+  if (p) simpanJsonKe(localStore(), KUNCI_SESI_JENIS, p);
+  else hapusDari(localStore(), KUNCI_SESI_JENIS);
+}
+
+function sebagaiSesi(data: Record<string, unknown> | null): SesiLogin | null {
+  if (!data) return null;
+  const s = data as unknown as SesiLogin;
+  return s.idSesi && s.email ? s : null;
+}
+
+interface HasilBacaSesi {
+  sesi: SesiLogin | null;
+  /** true bila catatan dibaca dari sessionStorage (sesi tab baru). */
+  dariSesiTab: boolean;
+  /** true bila tidak ada penunjuk (catatan warisan skema lama). */
+  warisan: boolean;
+}
+
+function bacaSesiMentah(): HasilBacaSesi {
+  const penunjuk = bacaPenunjuk();
+  if (penunjuk?.jenis === "tab") {
+    return {
+      sesi: sebagaiSesi(bacaJsonDari(sessionStore(), KUNCI_SESI_LOGIN)),
+      dariSesiTab: true,
+      warisan: false,
+    };
+  }
+  if (penunjuk?.jenis === "ingat") {
+    return {
+      sesi: sebagaiSesi(bacaJsonDari(localStore(), KUNCI_SESI_LOGIN)),
+      dariSesiTab: false,
+      warisan: false,
+    };
+  }
+  // Warisan: catatan selalu di localStorage (skema lama).
+  return {
+    sesi: sebagaiSesi(bacaJsonDari(localStore(), KUNCI_SESI_LOGIN)),
+    dariSesiTab: false,
+    warisan: true,
+  };
+}
 
 export function bacaAkunAktif(): AkunSesi | null {
-  const data = bacaJson<AkunSesi>(KUNCI_AKUN_AKTIF);
-  if (!data || !data.email) return null;
-  return data;
+  const data = bacaJsonDari(localStore(), KUNCI_AKUN_AKTIF);
+  if (!data) return null;
+  const a = data as unknown as AkunSesi;
+  return a.email ? a : null;
 }
 
 export function bacaSesiLogin(): SesiLogin | null {
-  const data = bacaJson<SesiLogin>(KUNCI_SESI_LOGIN);
-  if (!data || !data.idSesi || !data.email) return null;
-  return data;
+  return bacaSesiMentah().sesi;
 }
 
 export function bacaRegistriSesiAktif(): PetaSesiAktif {
-  const data = bacaJson<PetaSesiAktif>(KUNCI_SESI_AKTIF);
-  return data && typeof data === "object" ? data : {};
+  const data = bacaJsonDari(localStore(), KUNCI_SESI_AKTIF);
+  return (data as PetaSesiAktif | null) ?? {};
+}
+
+function simpanRegistri(registri: PetaSesiAktif) {
+  simpanJsonKe(localStore(), KUNCI_SESI_AKTIF, registri);
 }
 
 /** Penanda tab (sessionStorage): id sesi milik tab ini. */
 export function bacaPenandaTab(): string | null {
-  if (typeof window === "undefined") return null;
+  const store = sessionStore();
+  if (!store) return null;
   try {
-    return window.sessionStorage.getItem(KUNCI_TAB_SESI);
+    return store.getItem(KUNCI_TAB_SESI);
   } catch {
     return null;
   }
 }
 
 function tulisPenandaTab(idSesi: string | null) {
-  if (typeof window === "undefined") return;
+  const store = sessionStore();
+  if (!store) return;
   try {
-    if (idSesi) window.sessionStorage.setItem(KUNCI_TAB_SESI, idSesi);
-    else window.sessionStorage.removeItem(KUNCI_TAB_SESI);
+    if (idSesi) store.setItem(KUNCI_TAB_SESI, idSesi);
+    else store.removeItem(KUNCI_TAB_SESI);
   } catch {
     /* abaikan */
   }
@@ -191,13 +289,24 @@ export function mulaiSesiLogin(akun: AkunSesi, ingatSaya: boolean): SesiLogin {
       : null,
   };
 
-  // Kunci lama ditulis persis seperti perilaku sebelumnya.
-  simpanJson(KUNCI_AKUN_AKTIF, {
+  // Identitas tampil: kunci lama ditulis persis seperti sebelumnya.
+  simpanJsonKe(localStore(), KUNCI_AKUN_AKTIF, {
     email: akun.email,
     peran: akun.peran,
     nama: akun.nama,
   });
-  simpanJson(KUNCI_SESI_LOGIN, sesi);
+
+  // Catatan sesi hidup di penyimpanan sesuai jenisnya; catatan di
+  // penyimpanan sebelah dibersihkan agar tidak ada sisa sesi lama.
+  if (ingatSaya) {
+    simpanJsonKe(localStore(), KUNCI_SESI_LOGIN, sesi);
+    hapusDari(sessionStore(), KUNCI_SESI_LOGIN);
+    tulisPenunjuk({ jenis: "ingat", idSesi: sesi.idSesi });
+  } else {
+    simpanJsonKe(sessionStore(), KUNCI_SESI_LOGIN, sesi);
+    hapusDari(localStore(), KUNCI_SESI_LOGIN);
+    tulisPenunjuk({ jenis: "tab", idSesi: sesi.idSesi });
+  }
 
   // Registri satu perangkat: login ini menimpa sesi akun yang lama.
   const registri = bacaRegistriSesiAktif();
@@ -207,18 +316,17 @@ export function mulaiSesiLogin(akun: AkunSesi, ingatSaya: boolean): SesiLogin {
     labelPerangkat: sesi.labelPerangkat,
     pada: sesi.masukPada,
   };
-  simpanJson(KUNCI_SESI_AKTIF, registri);
+  simpanRegistri(registri);
 
   tulisPenandaTab(sesi.idSesi);
 
+  // Riwayat login: tepat satu catatan per login berhasil (V1).
   catatRiwayatLogin({
+    idSesi: sesi.idSesi,
     email: akun.email,
     nama: akun.nama,
     peran: akun.peran,
     pada: sesi.masukPada,
-    jenis: "masuk",
-    labelPerangkat: sesi.labelPerangkat,
-    ingatSaya,
   });
 
   return sesi;
@@ -234,20 +342,30 @@ export type StatusSesiTersimpan =
 
 export function periksaSesiTersimpan(): StatusSesiTersimpan {
   const akun = bacaAkunAktif();
-  const sesi = bacaSesiLogin();
+  const { sesi, dariSesiTab, warisan } = bacaSesiMentah();
   if (!akun && !sesi) return { status: "tidak-ada" };
-  // Sesi warisan: akun-aktif ada tanpa pendamping -> dianggap sah.
-  if (akun && !sesi) return { status: "sah", akun };
-  if (!sesi) return { status: "tidak-ada" };
-  // Pendamping ada tetapi akun-aktif hilang -> sesi tidak utuh.
+  if (!sesi) {
+    // Akun-aktif tanpa catatan sesi: SAH hanya untuk sesi warisan
+    // (sebelum penunjuk ada). Pada skema baru, catatan yang hilang
+    // berarti sesi memang sudah berakhir — akun-aktif saja tidak
+    // menghidupkan sesi.
+    return warisan && akun
+      ? { status: "sah", akun }
+      : { status: "berakhir" };
+  }
   if (!akun) return { status: "berakhir" };
 
   if (sesi.ingatSaya) {
+    // Sesi persisten: hanya kedaluwarsa yang mengakhirinya — tidak
+    // ada penanda tab dalam penilaian ini.
     if (sesi.kedaluwarsa && Date.now() > Date.parse(sesi.kedaluwarsa)) {
       return { status: "berakhir" };
     }
-  } else if (bacaPenandaTab() !== sesi.idSesi) {
-    // Sesi tab: tab ditutup / penanda tidak cocok -> berakhir.
+  } else if (!dariSesiTab && bacaPenandaTab() !== sesi.idSesi) {
+    // Sesi tab WARISAN (catatan di localStorage): penanda tab tetap
+    // menjadi penilai seperti skema lama. Sesi tab skema baru hidup
+    // di sessionStorage — kehadirannya di sana sudah membuktikan
+    // sesi peramban yang sama.
     return { status: "berakhir" };
   }
 
@@ -261,49 +379,42 @@ export function periksaSesiTersimpan(): StatusSesiTersimpan {
 
 /* ---------- Mengakhiri sesi ---------- */
 
-/** Bersihkan kunci sesi lokal (registri & riwayat TIDAK disentuh). */
+/** Bersihkan kunci sesi di KEDUA penyimpanan + penunjuk (registri
+    & riwayat TIDAK disentuh). */
 export function bersihkanSesiLogin(): void {
-  hapusKunci(KUNCI_AKUN_AKTIF);
-  hapusKunci(KUNCI_SESI_LOGIN);
+  hapusDari(localStore(), KUNCI_AKUN_AKTIF);
+  hapusDari(localStore(), KUNCI_SESI_LOGIN);
+  hapusDari(sessionStore(), KUNCI_SESI_LOGIN);
+  tulisPenunjuk(null);
   tulisPenandaTab(null);
 }
 
 /**
- * Akhiri sesi secara resmi: catat riwayat (keluar / keluar-perangkat-lain),
- * lalu bersihkan sesi. Untuk "keluar", entri registri milik sesi ini ikut
- * dihapus; untuk "keluar-perangkat-lain" registri milik sesi yang lebih
- * baru TIDAK disentuh.
- * `potret` = rincian sesi yang diakhiri bila pendamping saat ini sudah
- * tertimpa sesi yang lebih baru (dipakai PenjagaSesi).
+ * Akhiri sesi secara resmi. Untuk "keluar", entri registri milik
+ * sesi ini ikut dihapus; untuk "keluar-perangkat-lain" registri
+ * milik sesi yang lebih baru TIDAK disentuh, dan bila kunci lokal
+ * kini sudah menjadi milik sesi yang lebih baru (penyimpanan
+ * bersama antar tab), kunci itu TIDAK dihapus — cukup penanda tab
+ * ini dilepas. `potret` = rincian sesi yang diakhiri bila catatan
+ * saat ini sudah tertimpa sesi yang lebih baru.
+ *
+ * Peristiwa keluar TIDAK dicatat ke riwayat login (semantik V1:
+ * riwayat hanya memuat login berhasil).
  */
 export function akhiriSesiLogin(
-  jenis: Extract<JenisRiwayatLogin, "keluar" | "keluar-perangkat-lain">,
+  jenis: "keluar" | "keluar-perangkat-lain",
   potret?: SesiLogin | null,
 ): void {
   const sesiSaatIni = bacaSesiLogin();
   const sesi = potret ?? sesiSaatIni;
-  if (sesi) {
-    catatRiwayatLogin({
-      email: sesi.email,
-      nama: sesi.nama,
-      peran: sesi.peran,
-      pada: new Date().toISOString(),
-      jenis,
-      labelPerangkat: sesi.labelPerangkat,
-      ingatSaya: sesi.ingatSaya,
-    });
-    if (jenis === "keluar") {
-      const registri = bacaRegistriSesiAktif();
-      const kunci = sesi.email.trim().toLowerCase();
-      if (registri[kunci]?.idSesi === sesi.idSesi) {
-        delete registri[kunci];
-        simpanJson(KUNCI_SESI_AKTIF, registri);
-      }
+  if (sesi && jenis === "keluar") {
+    const registri = bacaRegistriSesiAktif();
+    const kunci = sesi.email.trim().toLowerCase();
+    if (registri[kunci]?.idSesi === sesi.idSesi) {
+      delete registri[kunci];
+      simpanRegistri(registri);
     }
   }
-  // Terusir oleh sesi yang lebih baru dan kunci lokal kini sudah menjadi
-  // milik sesi baru itu (penyimpanan bersama antar tab): jangan hapus
-  // miliknya — cukup lepaskan penanda tab ini.
   if (
     jenis === "keluar-perangkat-lain" &&
     potret &&
@@ -319,9 +430,10 @@ export function akhiriSesiLogin(
 /* ---------- Catatan sekali tampil di halaman login ---------- */
 
 export function simpanCatatanLogin(teks: string): void {
-  if (typeof window === "undefined") return;
+  const store = sessionStore();
+  if (!store) return;
   try {
-    window.sessionStorage.setItem(KUNCI_CATATAN_LOGIN, teks);
+    store.setItem(KUNCI_CATATAN_LOGIN, teks);
   } catch {
     /* abaikan */
   }
@@ -329,10 +441,11 @@ export function simpanCatatanLogin(teks: string): void {
 
 /** Ambil catatan (sekali baca, langsung dihapus). */
 export function ambilCatatanLogin(): string | null {
-  if (typeof window === "undefined") return null;
+  const store = sessionStore();
+  if (!store) return null;
   try {
-    const teks = window.sessionStorage.getItem(KUNCI_CATATAN_LOGIN);
-    if (teks) window.sessionStorage.removeItem(KUNCI_CATATAN_LOGIN);
+    const teks = store.getItem(KUNCI_CATATAN_LOGIN);
+    if (teks) store.removeItem(KUNCI_CATATAN_LOGIN);
     return teks;
   } catch {
     return null;

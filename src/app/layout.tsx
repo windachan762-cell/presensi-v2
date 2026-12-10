@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { CSS_KRITIS } from "./css-kritis";
+import GerbangMuat from "../components/GerbangMuat";
 import NavProgress from "../components/NavProgress";
 import PenjagaSesi from "../components/PenjagaSesi";
 import PopupHasilGlobal from "../components/PopupHasilGlobal";
@@ -24,6 +26,12 @@ export default function RootLayout({
   return (
     <html lang="id">
       <body>
+        {/* CSS kritis sebaris + gerbang layar muat (perbaikan FOUC
+            muat dingin): cat pertama sudah bergaya penuh walau
+            globals.css belum tiba; gerbang bermerek menutupinya dan
+            terangkat mulus sesudah window load / batas aman. */}
+        <style dangerouslySetInnerHTML={{ __html: CSS_KRITIS }} />
+        <GerbangMuat />
         <NavProgress />
         <PenjagaSesi />
         <PopupHasilGlobal />

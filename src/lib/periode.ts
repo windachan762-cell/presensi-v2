@@ -351,6 +351,55 @@ export function labelPeriode(p: PeriodeGajian): string {
   return p.label;
 }
 
+/* ---------------- Nama berkas unduhan (gajian & slip) ----------------
+   Skema nama berkas unduhan admin & guru diturunkan dari PeriodeGajian
+   yang SAMA dengan isi dokumennya, agar nama dan isi tidak pernah
+   berbeda:
+   - mode bulan   : "<BULAN>-<TAHUN>"            (mis. DESEMBER-2026)
+   - mode 2minggu : "<DD>-<DD>-<BULAN>-<TAHUN>"  satu bulan yang sama
+                    "<DD>-<BULAN>-<DD>-<BULAN>-<TAHUN>" lintas bulan
+                    "<DD>-<BULAN>-<TAHUN>-<DD>-<BULAN>-<TAHUN>" lintas tahun
+   Nama bulan huruf besar Bahasa Indonesia; tanggal dua digit. */
+
+/** Segmen periode untuk nama berkas, dari rentang periode terpusat. */
+export function segmenPeriodeNamaBerkas(p: PeriodeGajian): string {
+  const [y1, m1, d1] = p.dari.split("-").map(Number);
+  const bulan1 = (NAMA_BULAN[m1 - 1] ?? "").toUpperCase();
+  if (p.mode === "bulan") {
+    return `${bulan1}-${y1}`;
+  }
+  const [y2, m2, d2] = p.akhirInklusif.split("-").map(Number);
+  const bulan2 = (NAMA_BULAN[m2 - 1] ?? "").toUpperCase();
+  const dd1 = String(d1).padStart(2, "0");
+  const dd2 = String(d2).padStart(2, "0");
+  if (y1 === y2 && m1 === m2) return `${dd1}-${dd2}-${bulan1}-${y1}`;
+  if (y1 === y2) return `${dd1}-${bulan1}-${dd2}-${bulan2}-${y1}`;
+  return `${dd1}-${bulan1}-${y1}-${dd2}-${bulan2}-${y2}`;
+}
+
+/** Nama berkas ekspor rekapan gajian admin (.xlsx). */
+export function namaBerkasGajian(p: PeriodeGajian): string {
+  return `GAJIAN-PERIODE-${segmenPeriodeNamaBerkas(p)}.xlsx`;
+}
+
+/**
+ * Nama orang untuk nama berkas: huruf besar, spasi menjadi tanda
+ * hubung, karakter yang tidak aman untuk nama berkas dibuang, tanda
+ * hubung ganda diringkas.
+ */
+export function namaOrangNamaBerkas(nama: string): string {
+  return (nama || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Nama berkas slip gaji guru (.pdf): nama guru + segmen periode. */
+export function namaBerkasSlip(namaGuru: string, p: PeriodeGajian): string {
+  const nama = namaOrangNamaBerkas(namaGuru) || "GURU";
+  return `SLIP-GAJI-${nama}-PERIODE-${segmenPeriodeNamaBerkas(p)}.pdf`;
+}
+
 /** Status periode relatif terhadap hari ini (kalender WIB). */
 export function statusPeriode(
   p: PeriodeGajian,

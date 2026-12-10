@@ -135,6 +135,29 @@ async function tanganiStatus() {
   });
 }
 
+/**
+ * IP pemanggil untuk catatan riwayat login (semantik V1: entri
+ * pertama x-forwarded-for, cadangan x-real-ip). Tanpa layanan pihak
+ * ketiga; header dibaca dari permintaan yang masuk ke fungsi ini.
+ * Tidak tersedia → ip null (klien menampilkan '—', tidak mengarang).
+ */
+function tanganiIpGet(req: Request) {
+  const xff = req.headers.get("x-forwarded-for");
+  let ip: string | null = null;
+  if (xff) {
+    const pertama = xff.split(",")[0]?.trim();
+    if (pertama) ip = pertama;
+  }
+  if (!ip) {
+    const real = req.headers.get("x-real-ip")?.trim();
+    if (real) ip = real;
+  }
+  return NextResponse.json(
+    { ok: true, ip },
+    { headers: { "Cache-Control": "no-store" } }
+  );
+}
+
 /* ---------- data domain ---------- */
 
 function definisiDomain(domain: string): DefinisiDomain | null {
@@ -1029,6 +1052,7 @@ type Konteks = { params: { jalur?: string[] } };
 export async function GET(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
   if (j.length === 1 && j[0] === "status") return tanganiStatus();
+  if (j.length === 1 && j[0] === "ip") return tanganiIpGet(req);
   if (j.length === 2 && j[0] === "data") return tanganiDataGet(j[1]);
   if (j.length === 3 && j[0] === "foto" && j[1] === "bukti") return tanganiFotoBuktiGet(j[2]);
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") return tanganiFotoProfilGet(j[2]);

@@ -18,6 +18,7 @@ import {
 } from "../../../lib/dummy";
 import {
   bacaRiwayatLogin,
+  MAKS_TAMPIL_RIWAYAT_LOGIN,
   type EntriRiwayatLogin,
 } from "../../../lib/riwayat-login";
 
@@ -114,7 +115,9 @@ export default function KeamananPage() {
     } catch {
       /* abaikan */
     }
-    setRiwayatSaya(bacaRiwayatLogin(email));
+    // Kartu personal: hanya 5 terbaru yang ditampilkan (semantik
+    // V1); simpanan di perangkat menampung lebih banyak (≤60 hari).
+    setRiwayatSaya(bacaRiwayatLogin(email, MAKS_TAMPIL_RIWAYAT_LOGIN));
     /* Catatan override dikunci oleh email ASLI akun (sebelum ganti). */
     const diubahPada = bacaSandiDiubahPada(
       akunLoginAktif()?.emailAsli ?? email,

@@ -1,5 +1,7 @@
 /* Daftar Riwayat Login — dipakai Pengaturan Guru (Keamanan) & Admin.
-   Baris: ikon jenis, waktu WIB lengkap + label perangkat, lencana jenis. */
+   Baris gaya V1: avatar inisial, nama + lencana "Sesi ini", nama
+   perangkat + pil jenis + penanda "via Aplikasi", peramban · OS,
+   lalu IP utuh (mono, boleh membungkus) · waktu bersahabat. */
 
 .rl-list {
   display: flex;
@@ -23,33 +25,18 @@
   padding-bottom: 2px;
 }
 
-.rl-ikon {
+.rl-avatar {
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-}
-
-.rl-ikon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.rl-ikon-masuk {
+  border-radius: 50%;
   background: #e3f1ea;
   color: #0a5f45;
-}
-
-.rl-ikon-keluar {
-  background: #ecefee;
-  color: #55615a;
-}
-
-.rl-ikon-lain {
-  background: #fdecea;
-  color: #b3261e;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
 }
 
 .rl-teks {
@@ -57,11 +44,64 @@
   min-width: 0;
 }
 
-.rl-waktu {
-  font-weight: 600;
-  font-size: clamp(13.5px, 3.9vw, 15px);
+.rl-baris-nama {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rl-nama {
+  font-weight: 700;
+  font-size: clamp(14px, 4vw, 15.5px);
   color: #14201c;
+  line-height: 1.35;
+}
+
+.rl-pill {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: clamp(10.5px, 3vw, 12px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rl-pill-sesi {
+  background: #0a5f45;
+  color: #ffffff;
+}
+
+.rl-baris-perangkat {
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.rl-perangkat {
+  font-weight: 600;
+  font-size: clamp(13px, 3.8vw, 14.5px);
+  color: #22302a;
   line-height: 1.4;
+}
+
+.rl-jenis {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef3f0;
+  color: #44534d;
+  font-size: clamp(10.5px, 3vw, 12px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rl-via {
+  color: #0a6a4b;
+  font-size: clamp(11.5px, 3.3vw, 13px);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .rl-sub {
@@ -72,29 +112,10 @@
   word-break: break-word;
 }
 
-.rl-pill {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: clamp(11px, 3.1vw, 12.5px);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.rl-pill-masuk {
-  background: #e3f1ea;
-  color: #0a5f45;
-}
-
-.rl-pill-keluar {
-  background: #ecefee;
-  color: #55615a;
-}
-
-.rl-pill-lain {
-  background: #fdecea;
-  color: #b3261e;
+.rl-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: clamp(11.5px, 3.3vw, 13px);
+  overflow-wrap: anywhere;
 }
 
 .rl-kosong {
