@@ -7,6 +7,7 @@ import {
   bacaGuruTerhapus,
   gabungGuru,
 } from "./admin-data";
+import { bacaSnapshotAkunServer } from "./akun-server";
 export const AKUN_DUMMY = {
   nama: "Nabila Windasari, S.Pd.",
   nip: "198504122010011002",
@@ -210,9 +211,40 @@ export function cocokkanLogin(
 
 const KUNCI_AKUN_AKTIF_PROFIL = "presensi-v2:akun-aktif";
 
+/* Sentinel sandi untuk wajah akun yang identitasnya datang dari
+   snapshot server: TIDAK akan pernah cocok dengan masukan apa pun,
+   sehingga jalur verifikasi lokal lama selalu gagal tertutup dan
+   semua aksi keamanan sungguhan dinilai server (Tahap B). */
+const SANDI_SERVER_SENTINEL = " server-tanpa-sandi-lokal ";
+
+function akunDariSnapshot(): AkunDummy | null {
+  const s = bacaSnapshotAkunServer();
+  if (!s) return null;
+  return {
+    nama: s.nama || s.email,
+    nip: s.nip ? s.nip : undefined,
+    email: s.email,
+    emailAsli: s.email,
+    kataSandi: SANDI_SERVER_SENTINEL,
+    peran:
+      s.peran === "pemilik"
+        ? "pemilik"
+        : s.peran === "admin"
+          ? "admin"
+          : "guru",
+  };
+}
+
 /** Akun efektif milik sesi yang sedang login; null bila tak ada sesi. */
 export function akunLoginAktif(): AkunDummy | null {
   if (typeof window === "undefined") return null;
+  /* Pengerasan total 2026-12-10: identitas sesi yang sah datang
+     dari SNAPSHOT SERVER (ditulis GerbangRute/alur masuk dari
+     respons server) — didahulukan dari daftar benih lokal.
+     Fallback lama (akun-aktif → daftar lokal) hanya berjalan di
+     halaman publik sebelum gerbang menulis snapshot. */
+  const snap = akunDariSnapshot();
+  if (snap) return snap;
   try {
     const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF_PROFIL);
     if (!mentah) return null;
@@ -228,7 +260,13 @@ export function akunLoginAktif(): AkunDummy | null {
 export function profilGuruLogin(): AkunDummy {
   const akun = akunLoginAktif();
   if (akun && akun.peran === "guru") return akun;
-  return { ...AKUN_DUMMY, emailAsli: AKUN_DUMMY.email };
+  /* Wajah guru pasangan benih — identitas saja; sandi sentinel
+     (bukan lagi sandi benih mentah). */
+  return {
+    ...AKUN_DUMMY,
+    emailAsli: AKUN_DUMMY.email,
+    kataSandi: SANDI_SERVER_SENTINEL,
+  };
 }
 
 /* ---------- Verifikasi sandi untuk AKSI KEAMANAN (Bagian C) ----------
@@ -306,5 +344,12 @@ export function sesiPunyaHakAdmin(): boolean {
 export function profilAdminLogin(): AkunDummy {
   const akun = akunLoginAktif();
   if (akun && akun.peran !== "guru") return akun;
-  return { ...AKUN_ADMIN, emailAsli: AKUN_ADMIN.email };
+  /* Wajah pemilik pasangan benih — identitas saja; sandi sentinel
+     (bukan lagi sandi benih mentah). Di halaman terproteksi jalur
+     ini tak terjangkau tanpa sesi sah (GerbangRute). */
+  return {
+    ...AKUN_ADMIN,
+    emailAsli: AKUN_ADMIN.email,
+    kataSandi: SANDI_SERVER_SENTINEL,
+  };
 }

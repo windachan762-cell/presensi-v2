@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../components/NamaSekolah";
 import { useRouter } from "next/navigation";
-import { tambahLupaSandi } from "../lib/keamanan";
 import {
+  kirimLupaSandiPublik,
   loginKeServer,
   verifikasiKeServer,
   type AkunServer,
 } from "../lib/auth-klien";
+import { simpanSnapshotAkunServer } from "../lib/akun-server";
 import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
 import { mintaPopupHasil } from "../lib/popup-hasil";
 import { kirimNotif } from "../lib/notifikasi";
@@ -387,6 +388,14 @@ export default function HomePage() {
       idSesi,
       kedaluwarsa,
     );
+    // Snapshot akun server: identitas sesi untuk seluruh halaman
+    // (dummy.ts membacanya; tanpa rahasia).
+    simpanSnapshotAkunServer({
+      email: akun.email,
+      nama: akun.nama,
+      peran: akun.peran,
+      nip: akun.nip ?? "",
+    });
     router.push(akun.peran === "guru" ? "/beranda" : "/admin");
   }
 
@@ -776,19 +785,9 @@ export default function HomePage() {
 
         {wajibCaptcha && konfigCaptcha && (
           <div className="field-group-spaced">
-            {konfigCaptcha.mode === "adaptif" && (
-              <p
-                role="status"
-                style={{
-                  margin: "0 0 8px",
-                  color: "#5b6b66",
-                  fontSize: "clamp(12.5px, 3.6vw, 13.5px)",
-                  lineHeight: 1.5,
-                }}
-              >
-                Untuk keamanan, selesaikan verifikasi berikut.
-              </p>
-            )}
+            {/* Wadah bermerek "Verifikasi Keamanan" dari widget
+                sendiri membawa label + statusnya (pempercantik
+                CAPTCHA 2026-12-10) — paragraf pembantu lama gugur. */}
             <TurnstileWidget
               ref={turnstileRef}
               siteKey={konfigCaptcha.siteKey}
@@ -923,16 +922,15 @@ export default function HomePage() {
                       });
                       return;
                     }
-                    // Satu pengajuan menunggu per email; bila sudah ada,
-                    // pesan sukses yang sama tetap ditampilkan.
-                    if (tambahLupaSandi(email)) {
-                      kirimNotif(
-                        { tipe: "peran", peran: "admin" },
-                        "sandi",
-                        "Pengajuan lupa kata sandi",
-                        `Email: ${email}`
-                      );
-                    }
+                    /* Pengajuan kini dicatat di SERVER lewat endpoint
+                       publik auth/lupa-sandi (pengerasan 2026-12-10):
+                       jalur domain lama mensyaratkan sesi sehingga
+                       pengajuan dari halaman masuk diam-diam gagal.
+                       Server selalu menjawab generik — dedupe &
+                       penahan per IP terjadi di sana; pesan sukses
+                       yang sama selalu ditampilkan di sini. Antrean
+                       Admin Sekolah membacanya dari domain server. */
+                    void kirimLupaSandiPublik(email);
                     setErrorLupa("");
                     setLupaTerkirim(true);
                     mintaPopupHasil({
