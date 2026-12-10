@@ -1,4 +1,5 @@
 "use client";
+import { headerOtorisasi } from "../../../lib/auth-klien";
 
 /* Modul bersama subhalaman Pengaturan Admin.
    Setiap kartu di sini adalah pindahan persis dari halaman Pengaturan
@@ -1114,7 +1115,7 @@ export function KartuFirebase() {
     }
     void (async () => {
       try {
-        const r = await fetch("/api/db/firebase", { cache: "no-store" });
+        const r = await fetch("/api/db/firebase", { cache: "no-store", headers: { ...headerOtorisasi() } });
         if (!r.ok) return;
         const data = (await r.json()) as {
           ok?: boolean;
@@ -1143,7 +1144,7 @@ export function KartuFirebase() {
           // warisan — unggah sekali sebagai migrasi perdana.
           const kirim = await fetch("/api/db/firebase", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...headerOtorisasi() },
             body: JSON.stringify({ serviceAccount: lokalPenuh }),
           });
           if (kirim.ok) {
@@ -1232,7 +1233,7 @@ export function KartuFirebase() {
       try {
         const r = await fetch("/api/db/firebase", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...headerOtorisasi() },
           body: JSON.stringify({ serviceAccount: obj }),
         });
         const data = (await r.json().catch(() => null)) as {
@@ -1287,7 +1288,7 @@ export function KartuFirebase() {
   }
 
   function hapusFb() {
-    void fetch("/api/db/firebase", { method: "DELETE" }).catch(() => {
+    void fetch("/api/db/firebase", { method: "DELETE", headers: { ...headerOtorisasi() } }).catch(() => {
       /* abaikan — penghapusan lokal tetap berjalan */
     });
     try {
