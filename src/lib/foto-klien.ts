@@ -1,4 +1,5 @@
 "use client";
+import { headerOtorisasi } from "./auth-klien";
 
 /* Pembantu KLIEN foto server (Turso lewat route API).
    Semua fungsi GAGAL LEMBUT (mengembalikan null / false): kegagalan
@@ -18,7 +19,7 @@ export async function unggahFotoBukti(
   try {
     const r = await fetch("/api/db/foto/bukti", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ sesiId, dataUrl }),
     });
     if (!r.ok) return null;
@@ -34,7 +35,7 @@ export async function unggahFotoProfil(email: string, dataUrl: string): Promise<
   try {
     const r = await fetch("/api/db/foto/profil", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ email, dataUrl }),
     });
     return r.ok;

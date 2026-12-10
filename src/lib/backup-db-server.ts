@@ -64,10 +64,21 @@ export async function daftarTabelDb(db: Client): Promise<string[]> {
   return ada;
 }
 
+/** Tabel SEMENTARA yang TIDAK PERNAH masuk berkas backup (Migrasi
+    Tahap B): sesi server & tantangan login adalah keadaan hidup —
+    memulihkannya akan menghidupkan sesi lama. Backup mencakup
+    pengguna (hash sandi, secret TOTP, hash kode pemulihan di
+    kode_pemulihan_server) tetapi BUKAN sesi: karena tabel-tabel ini
+    absen dari berkas, pemulihan mengosongkannya (fase pemulihan
+    mengosongkan tabel yang absen) — semua sesi tercabut dan semua
+    pengguna masuk lagi, persis aturan pemulihan Tahap B. */
+export const TABEL_TANPA_BACKUP = ["sesi_server", "tantangan_login", "login_gagal"];
+
 /** Baca SEMUA tabel yang ada menjadi satu berkas backup terstruktur. */
 export async function bacaBackupDb(db: Client): Promise<BerkasBackupDb> {
   const tabel: BerkasBackupDb["tabel"] = {};
   for (const nama of await daftarTabelDb(db)) {
+    if (TABEL_TANPA_BACKUP.includes(nama)) continue;
     const r = await db.execute(`SELECT * FROM "${nama}"`);
     tabel[nama] = r.rows.map((baris) => {
       const o: Record<string, unknown> = {};

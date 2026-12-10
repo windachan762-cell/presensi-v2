@@ -15,7 +15,11 @@
    - Penghitung gagal masih di peramban (localStorage) selama auth
      belum server — penyerang yang membersihkan penyimpanan peramban
      bisa mengulang hitungan; perlindungan sungguhan per akun ada di
-     tahap auth server. Mode "selalu" tidak bergantung penghitung. */
+     tahap auth server. Mode "selalu" tidak bergantung penghitung.
+   TAHAP B: hitungan gagal kini juga ditegakkan SERVER per akun di
+   endpoint login; penghitung peramban hanya petunjuk tampil. */
+
+import { headerOtorisasi } from "./auth-klien";
 
 export type ModeCaptcha = "adaptif" | "selalu";
 
@@ -251,7 +255,10 @@ export async function ambilKonfigCaptchaPublik(): Promise<KonfigCaptchaPublik | 
 
 /** Config untuk panel admin (secret hanya berupa penanda terdaftar). */
 export async function ambilKonfigCaptchaAdmin(): Promise<KonfigCaptchaAdmin> {
-  const r = await fetch("/api/db/captcha/config-admin", { cache: "no-store" });
+  const r = await fetch("/api/db/captcha/config-admin", {
+    cache: "no-store",
+    headers: { ...headerOtorisasi() },
+  });
   if (!r.ok) {
     throw new Error(
       await pesanDariRespons(r, "Gagal membaca pengaturan CAPTCHA di server.")
@@ -278,7 +285,7 @@ export async function simpanKonfigCaptchaAdmin(isi: {
 }): Promise<KonfigCaptchaAdmin> {
   const r = await fetch("/api/db/captcha/config", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headerOtorisasi() },
     body: JSON.stringify(isi),
   });
   if (!r.ok) {
@@ -308,7 +315,7 @@ export async function verifikasiCaptchaDiServer(
   try {
     r = await fetch("/api/db/captcha/verify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({ token }),
     });
   } catch {
