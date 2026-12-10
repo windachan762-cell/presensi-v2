@@ -406,6 +406,38 @@ export function tambahJadwalGuru(
   return baru;
 }
 
+/**
+ * Simpan hasil impor Excel satu jenjang secara ATOMIK (satu kali
+ * tulis): entri baru diberi id unik dan dinormalisasi, lalu daftar
+ * akhir disimpan sekali. Bila `jenjangGanti` diisi (mode Ganti
+ * Semua), seluruh jadwal lama jenjang itu dibuang lebih dulu —
+ * jadwal jenjang sebelah tidak disentuh. Mengembalikan daftar baru.
+ */
+export function simpanImporJadwal(
+  entriBaru: Omit<EntriJadwalGuru, "id">[],
+  jenjangGanti?: "SMP" | "SMA",
+): EntriJadwalGuru[] {
+  const mpj = bacaPengaturanHonor().menitPerJp;
+  const lama = bacaJadwalGuru().filter(
+    (e) => !jenjangGanti || e.jenjang !== jenjangGanti,
+  );
+  const cap = Date.now();
+  const baru = entriBaru.map((e, i) =>
+    normalisasiEntri(
+      {
+        ...e,
+        // Indeks + akhiran acak: banyak entri dalam milidetik yang
+        // sama tidak boleh kembar id-nya.
+        id: `jg-${cap}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+      },
+      mpj,
+    ),
+  );
+  const daftar = [...lama, ...baru];
+  simpanJadwalGuru(daftar);
+  return daftar;
+}
+
 export function ubahJadwalGuru(
   id: string,
   ubahan: Partial<Omit<EntriJadwalGuru, "id">>,

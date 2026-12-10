@@ -171,22 +171,115 @@
   color: #5b6b66;
 }
 
-/* ===== Impor Jadwal dari Excel ===== */
-.jg-impor-langkah {
-  margin: 0 0 16px;
-  padding-left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* ===== Impor Jadwal dari Excel (per jenjang: tab SMP | SMA) ===== */
+.jg-impor-pengantar {
+  margin: 0 0 14px;
   color: #33413c;
   font-size: clamp(13.5px, 3.9vw, 15px);
   line-height: 1.55;
 }
-.jg-impor-langkah strong { color: #0b5345; }
+/* Tab jenjang besar; status tiap tab di baris kecilnya. */
+.jg-impor-tab {
+  display: flex;
+  gap: 4px;
+  background: #f2f4f3;
+  border: 1px solid #dbe7df;
+  border-radius: 14px;
+  padding: 4px;
+}
+.jg-impor-tab-btn {
+  flex: 1 1 0;
+  min-height: 56px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: #5b6b66;
+  font-size: clamp(15px, 4.3vw, 17px);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 6px;
+  transition: background 0.15s ease-out, color 0.15s ease-out;
+}
+.jg-impor-tab-btn small {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(11px, 3.1vw, 12.5px);
+  font-weight: 600;
+}
+.jg-impor-tab-btn.aktif {
+  background: #0d6e5c;
+  color: #fff;
+}
+.jg-impor-panel { margin-top: 14px; }
+/* Mode Tambah / Ganti Semua */
+.jg-impor-mode {
+  display: flex;
+  gap: 12px;
+}
+.jg-impor-mode-btn {
+  flex: 1 1 0;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1.5px solid #d5dcd9;
+  background: #fff;
+  color: #14201c;
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 6px;
+  transition: border-color 0.15s ease-out, color 0.15s ease-out, background 0.15s ease-out;
+}
+.jg-impor-mode-btn.aktif {
+  border-color: #0d6e5c;
+  color: #0b5345;
+  background: #eef7f2;
+}
+.jg-impor-peringatan-ganti {
+  margin: 12px 0 0;
+  background: #fdf3d7;
+  border: 1.5px solid #ecd9a0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #6b5510;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+  line-height: 1.55;
+}
+/* Area unggah besar yang bisa diketuk / diseret berkas ke sini. */
+.jg-impor-dropzone {
+  margin-top: 14px;
+  border: 1.8px dashed #b9cdc2;
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  color: #0b5345;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-height: 96px;
+  justify-content: center;
+  transition: background 0.15s ease-out, border-color 0.15s ease-out;
+}
+.jg-impor-dropzone:hover,
+.jg-impor-dropzone:focus-visible {
+  background: #eef7f2;
+  border-color: #0d6e5c;
+  outline: none;
+}
+.jg-impor-dropzone strong {
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  overflow-wrap: anywhere;
+}
+.jg-impor-dropzone span {
+  font-size: clamp(12px, 3.4vw, 13.5px);
+  color: #5b6b66;
+}
 .jg-impor-aksi {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+  margin-top: 14px;
 }
 .jg-impor-aksi .a-btn { flex: 1 1 200px; }
 /* Input berkas asli: disembunyikan visual, tetap bisa difokuskan. */
@@ -197,85 +290,127 @@
   opacity: 0;
   overflow: hidden;
 }
-.jg-impor-nama-berkas {
-  margin: 12px 0 0;
-  color: #5b6b66;
-  font-size: clamp(13px, 3.7vw, 14.5px);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+/* Banner berkas salah tab + tombol pindah tab. */
+.jg-impor-salah-tab {
+  margin-top: 14px;
+  background: #fdf3d7;
+  border: 1.5px solid #ecd9a0;
+  border-radius: 12px;
+  padding: 14px;
 }
-.jg-impor-ringkasan {
+.jg-impor-salah-tab p {
+  margin: 0 0 12px;
+  color: #6b5510;
+  font-size: clamp(13.5px, 3.9vw, 15px);
+  line-height: 1.55;
+}
+/* Peninjauan: chip ringkasan yang sekaligus saringan status. */
+.jg-impor-tinjau { margin-top: 18px; }
+.jg-impor-tinjau h3 {
   margin: 0;
-  font-size: clamp(14px, 4vw, 15.5px);
-  line-height: 1.6;
-  color: #14201c;
+  font-size: clamp(15px, 4.3vw, 17px);
+  color: #0b5345;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
 }
-.jg-teks-valid { color: #0d6e5c; font-weight: 700; }
-.jg-teks-peringatan { color: #8a6d1a; font-weight: 700; }
-.jg-teks-galat { color: #c81e1e; font-weight: 700; }
+.jg-impor-tinjau h3 span {
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  font-weight: 600;
+  color: #5b6b66;
+}
+.jg-impor-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.jg-impor-chip {
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1.5px solid #d5dcd9;
+  background: #fff;
+  color: #33413c;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  font-weight: 700;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out, color 0.15s ease-out;
+}
+.jg-impor-chip.aktif {
+  border-color: #0d6e5c;
+  background: #d9f5e9;
+  color: #0b5345;
+}
+.jg-impor-chip-valid { color: #0d6e5c; }
+.jg-impor-chip-peringatan { color: #8a6d1a; }
+.jg-impor-chip-galat { color: #c81e1e; }
+.jg-impor-chip-dilewati { color: #6b7a74; }
 .jg-impor-petunjuk-tinjau {
-  margin: 6px 0 0;
+  margin: 12px 0 0;
   color: #5b6b66;
   font-size: clamp(12.5px, 3.6vw, 14px);
   line-height: 1.55;
 }
-/* Audit R13: petunjuk geser tabel — hanya tampil di layar sempit. */
-.jg-impor-petunjuk-geser {
-  display: none;
-  margin: 8px 0 0;
-  color: #5b6b66;
-  font-size: clamp(12px, 3.4vw, 13px);
+/* Daftar kartu baris tinjauan — tanpa gulir menyamping. */
+.jg-impor-daftar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
 }
-@media (max-width: 700px) {
-  .jg-impor-petunjuk-geser { display: block; }
+.jg-impor-kartu {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border: 1.5px solid #e6ede9;
+  border-radius: 14px;
+  padding: 8px 14px 12px 6px;
+  background: #fff;
 }
-/* Tabel tinjau: gulir menyamping di dalam pembungkusnya saja. */
-.jg-impor-bungkus {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  margin: 14px -4px 0;
-  padding: 0 4px;
-}
-.jg-impor-tabel {
-  border-collapse: collapse;
-  width: 100%;
-  min-width: 940px;
-  font-size: clamp(12.5px, 3.6vw, 14px);
-  color: #14201c;
-}
-.jg-impor-tabel th {
-  background: #eef7f2;
-  color: #0b5345;
-  text-align: left;
-  font-weight: 700;
-  padding: 10px 8px;
-  border: 1px solid #dbe7df;
-  white-space: nowrap;
-}
-.jg-impor-tabel td {
-  padding: 8px;
-  border: 1px solid #e6ede9;
-  vertical-align: top;
-  line-height: 1.45;
-}
-.jg-impor-tr-galat { background: #fff7f7; }
-.jg-impor-tr-peringatan { background: #fffdf3; }
+.jg-impor-kartu-galat { background: #fff7f7; border-color: #f3d2d2; }
+.jg-impor-kartu-peringatan { background: #fffdf3; border-color: #f0e3b8; }
+.jg-impor-kartu-dilewati { background: #f4f6f5; border-color: #dde3e0; }
 .jg-impor-centang {
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 48px;
   min-height: 48px;
-  margin: -8px;
   cursor: pointer;
+  flex: none;
 }
 .jg-impor-centang input {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   accent-color: #0d6e5c;
   cursor: pointer;
 }
 .jg-impor-centang input:disabled { cursor: not-allowed; opacity: 0.4; }
+.jg-impor-kartu-isi {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 10px;
+}
+.jg-impor-kartu-atas {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.jg-impor-kartu-atas strong {
+  font-size: clamp(14.5px, 4.1vw, 16px);
+  color: #14201c;
+  overflow-wrap: anywhere;
+}
+.jg-impor-kartu-meta {
+  margin-top: 3px;
+  color: #5b6b66;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .jg-lencana {
   display: inline-block;
   border-radius: 999px;
@@ -283,16 +418,18 @@
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+  flex: none;
 }
 .jg-lencana-valid { background: #d9f5e9; color: #0b5345; }
 .jg-lencana-peringatan { background: #fdf3d7; color: #8a6d1a; }
 .jg-lencana-galat { background: #fde3e3; color: #9b1c1c; }
+.jg-lencana-dilewati { background: #e3e9e6; color: #55645e; }
 .jg-impor-pesan {
-  margin-top: 5px;
-  font-size: clamp(12px, 3.4vw, 13px);
-  line-height: 1.5;
+  margin-top: 6px;
+  font-size: clamp(12px, 3.4vw, 13.5px);
+  line-height: 1.55;
   color: #55645e;
-  min-width: 180px;
+  overflow-wrap: anywhere;
 }
 
 /* Kartu tautan dari Kelola Jadwal (PDF) */
