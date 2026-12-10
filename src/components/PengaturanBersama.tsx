@@ -3,24 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import {
-  akunUntukAksiKeamanan,
-  verifikasiSandiBerjalan,
-} from "../lib/dummy";
 import { mintaPopupHasil, popupBerhasil } from "../lib/popup-hasil";
+import { kelompokkanSecret } from "../lib/totp";
 import {
-  batalkanPendaftaranTotp,
-  bacaCatatanTotp,
-  kelompokkanSecret,
-  konfirmasiPendaftaranTotp,
-  mulaiPendaftaranTotp,
-  nonaktifkan2FAAkun,
-  penyiapan2FABelumSelesai,
-  status2FAAkun,
-  totpTerdaftar,
-  verifikasiMasukTotp,
-  type Status2FAAkun,
-} from "../lib/totp";
+  ambilSayaServer,
+  totpBatalServer,
+  totpKonfirmasiServer,
+  totpMulaiServer,
+  totpNonaktifServer,
+} from "../lib/auth-klien";
 
 /* ---------- Ikon bersama ---------- */
 
@@ -315,17 +306,15 @@ export function Saklar({
 }
 
 /* ---------- Status 2FA bersama (halaman Pengaturan + Keamanan) ----------
-   Status jujur PER AKUN sesi berjalan (lib/totp status2FAAkun,
-   ATURAN FINAL): "aktif" HANYA bila akun ini punya secret
-   autentikator terkonfirmasi — persis keadaan yang menuntut kode
-   saat login. Selain itu "nonaktif", dan login berjalan tanpa kode.
-   Sisa keadaan warisan (saklar lama menyala / penyiapan dimulai
-   tetapi belum selesai) dilaporkan TERPISAH sebagai perluPenyiapan
-   agar kartu menampilkannya sebagai tidak aktif + tawaran
-   menyelesaikan penyiapan, bukan sebagai perlindungan yang aktif.
-   Menyalakan TIDAK langsung aktif — saklar membuka alur pendaftaran
-   kode QR (ModalDaftar2FA). */
+   TAHAP B: keadaan 2FA kini milik SERVER (tabel pengguna di Turso).
+   Status dibaca dari GET /api/db/auth/saya: "aktif" HANYA bila akun
+   punya secret autentikator terkonfirmasi di server — persis
+   keadaan yang menuntut kode saat login (aturan final user). Secret
+   tidak pernah lagi disimpan peramban. Penyiapan/nonaktif/atur
+   ulang semua lewat endpoint server dengan bukti sandi (+ kode
+   berjalan untuk atur ulang & nonaktif). */
 
+export type Status2FAAkun = "aktif" | "nonaktif";
 export type Modal2FA = "nonaktif" | "daftar" | "atur-ulang" | null;
 
 export function useStatus2FA() {
@@ -335,10 +324,12 @@ export function useStatus2FA() {
   const [modal, setModal] = useState<Modal2FA>(null);
 
   const segarkan = useCallback(() => {
-    const akun = akunUntukAksiKeamanan();
-    setStatus(status2FAAkun(akun.email));
-    setPerluPenyiapan(penyiapan2FABelumSelesai(akun.email));
-    setDisiapkanPada(bacaCatatanTotp(akun.email)?.disiapkanPada ?? null);
+    void ambilSayaServer().then((saya) => {
+      if (!saya) return;
+      setStatus(saya.totp.aktif ? "aktif" : "nonaktif");
+      setPerluPenyiapan(false);
+      setDisiapkanPada(saya.totp.sejak);
+    });
   }, []);
 
   useEffect(() => {
@@ -352,9 +343,8 @@ export function useStatus2FA() {
       /* Mematikan 2FA yang benar-benar aktif wajib konfirmasi modal. */
       setModal("nonaktif");
     } else {
-      /* Nonaktif (termasuk keadaan warisan penyiapan belum selesai):
-         saklar tampil MATI dan menekannya membuka/melanjutkan
-         penyiapan autentikator (QR + kode). */
+      /* Nonaktif: saklar tampil MATI dan menekannya membuka
+         penyiapan autentikator (sandi → QR + kode). */
       setModal("daftar");
     }
   }, [status]);
@@ -364,10 +354,9 @@ export function useStatus2FA() {
   const tutupModal = useCallback(() => setModal(null), []);
 
   const konfirmasiNonaktif = useCallback(() => {
-    const akun = akunUntukAksiKeamanan();
-    /* Per akun: secret dibuang + keadaan eksplisit nonaktif dicatat
-       untuk akun/orang ini saja — akun lain tidak berubah. */
-    nonaktifkan2FAAkun(akun.email);
+    /* Penonaktifan sungguhan sudah dilakukan server di dalam modal
+       (sandi + kode terverifikasi server); di sini cukup tutup,
+       segarkan status, dan beri popup hasil. */
     setModal(null);
     segarkan();
     popupBerhasil(
@@ -378,8 +367,6 @@ export function useStatus2FA() {
 
   const selesaiPenyiapan = useCallback(
     (diaturUlang: boolean) => {
-      /* Keadaan aktif per akun sudah ditulis konfirmasiPendaftaranTotp
-         (aktif: true + secret) — tidak ada lagi saklar global. */
       setModal(null);
       segarkan();
       popupBerhasil(
@@ -422,8 +409,8 @@ export function ModalNonaktif2FA({
   const [sandi, setSandi] = useState("");
   const [tampil, setTampil] = useState(false);
   const [error, setError] = useState("");
-  const [perluKode, setPerluKode] = useState(false);
   const [kode, setKode] = useState<string[]>(KOTAK_KOSONG);
+  const [mengirim, setMengirim] = useState(false);
 
   useEffect(() => {
     if (terbuka) {
@@ -431,9 +418,7 @@ export function ModalNonaktif2FA({
       setTampil(false);
       setError("");
       setKode(KOTAK_KOSONG);
-      /* Bila akun punya autentikator terhubung, penonaktifan juga
-         wajib dibuktikan dengan kode yang sedang berjalan. */
-      setPerluKode(totpTerdaftar(akunUntukAksiKeamanan().email));
+      setMengirim(false);
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -454,24 +439,17 @@ export function ModalNonaktif2FA({
 
   if (!terbuka) return null;
 
-  const kirim = () => {
-    /* Verifikasi memakai kredensial EFEKTIF akun yang sedang masuk
-       (resolusi yang sama seperti login), sadar pasangan dua-wajah:
-       keadaan 2FA milik ORANG yang sama pada kedua wajah, jadi sandi
-       admin yang benar TIDAK lagi ditolak saat pemilik menonaktifkan
-       2FA dari mode guru (bug Bagian C1). */
-    if (!verifikasiSandiBerjalan(sandi, true)) {
-      setError("Kata sandi salah.");
+  const kirim = async () => {
+    /* Sandi + kode berjalan diverifikasi SERVER (pasangan dua-wajah
+       diakui server: sandi wajah mana pun dari orang yang sama
+       diterima untuk aksi keamanan). */
+    if (mengirim) return;
+    setMengirim(true);
+    const hasil = await totpNonaktifServer(sandi, kode.join(""));
+    setMengirim(false);
+    if (!hasil.ok) {
+      setError(hasil.pesan ?? "Penonaktifan gagal. Coba lagi.");
       return;
-    }
-    /* Autentikator terhubung → kode berjalan ikut dibuktikan; sesudah
-       konfirmasi, hook menghapus secret akun (konfirmasiNonaktif). */
-    if (perluKode) {
-      const akun = akunUntukAksiKeamanan();
-      if (!verifikasiMasukTotp(akun.email, kode.join(""))) {
-        setError("Kode autentikator salah. Masukkan kode terbaru dari aplikasi autentikator Anda.");
-        return;
-      }
     }
     onKonfirmasi();
   };
@@ -528,30 +506,30 @@ export function ModalNonaktif2FA({
             <EyeIcon terbuka={tampil} />
           </button>
         </div>
-        {perluKode ? (
-          <>
-            <label className="s-field-label" style={{ marginTop: 18 }}>
-              Kode 6 Digit dari Aplikasi Autentikator
-            </label>
-            <KotakOtp
-              nilai={kode}
-              onUbah={(n) => {
-                setKode(n);
-                setError("");
-              }}
-              label="Kode autentikator untuk menonaktifkan 2FA"
-            />
-          </>
-        ) : null}
+
+        <label className="s-field-label" style={{ marginTop: 18 }}>
+          Kode 6 Digit dari Aplikasi Autentikator
+        </label>
+        <KotakOtp
+          nilai={kode}
+          onUbah={(n) => {
+            setKode(n);
+            setError("");
+          }}
+          label="Kode autentikator untuk menonaktifkan 2FA"
+        />
         {error ? (
           <p className="form-error" role="alert">
             {error}
           </p>
         ) : null}
-
-        <button type="button" className="s-btn-danger" onClick={kirim}>
-          <IdCardSmallIcon />
-          Konfirmasi &amp; Nonaktifkan
+        <button
+          type="button"
+          className="s-btn-green"
+          onClick={() => void kirim()}
+          disabled={mengirim}
+        >
+          {mengirim ? "Memverifikasi…" : "Nonaktifkan 2FA"}
         </button>
         <button type="button" className="s-btn-ghost" onClick={onBatal}>
           Batal
@@ -562,12 +540,12 @@ export function ModalNonaktif2FA({
 }
 
 /* ---------- Modal Pendaftaran / Atur Ulang Autentikator (TOTP) ----------
-   Alur 2 langkah (+ verifikasi diri untuk atur ulang):
-   1) Pindai kode QR otpauth:// (atau masukkan kunci manual Base32),
-   2) Masukkan kode 6 digit pertama dari aplikasi → secret
-      terkonfirmasi dan 2FA sungguhan aktif.
-   "Nanti Saja" membatalkan TANPA mengaktifkan: secret tertunda
-   dibuang dan tidak ada status yang berubah. */
+   Alur server: 0) bukti diri (sandi; + kode berjalan untuk atur
+   ulang) → server menerbitkan secret calon, 1) pindai kode QR
+   otpauth:// (atau kunci manual Base32), 2) kode 6 digit pertama →
+   server mengaktifkan + menerbitkan kode pemulihan (tampil sekali
+   di fase selesai). "Nanti Saja" membatalkan di server TANPA
+   mengaktifkan: secret calon dibuang, status tidak berubah. */
 
 type FaseDaftar = "verifikasi" | "qr" | "kode" | "selesai";
 const MAKS_PERCOBAAN_DAFTAR = 5;
@@ -584,7 +562,7 @@ export function ModalDaftar2FA({
   onSelesai: (diaturUlang: boolean) => void;
 }) {
   const router = useRouter();
-  const [fase, setFase] = useState<FaseDaftar>("qr");
+  const [fase, setFase] = useState<FaseDaftar>("verifikasi");
   const [secret, setSecret] = useState("");
   const [qrUrl, setQrUrl] = useState("");
   const [kode, setKode] = useState<string[]>(KOTAK_KOSONG);
@@ -594,24 +572,11 @@ export function ModalDaftar2FA({
   const [error, setError] = useState("");
   const [sisaPercobaan, setSisaPercobaan] = useState(MAKS_PERCOBAAN_DAFTAR);
   const [tersalin, setTersalin] = useState(false);
-  /* Penanda apakah secret tertunda sudah dibuat pada sesi modal ini
-     (agar pembatalan tahu harus membersihkannya). */
+  const [mengirim, setMengirim] = useState(false);
+  const [kodePemulihanBaru, setKodePemulihanBaru] = useState<string[]>([]);
+  /* Penanda apakah secret calon sudah dibuat server pada sesi modal
+     ini (agar pembatalan tahu harus membatalkannya di server). */
   const tertundaDibuat = useRef(false);
-
-  const siapkanPendaftaran = useCallback(() => {
-    const akun = akunUntukAksiKeamanan();
-    const { secret: baru, uri } = mulaiPendaftaranTotp(akun.email);
-    tertundaDibuat.current = true;
-    setSecret(baru);
-    setQrUrl("");
-    QRCode.toDataURL(uri, {
-      width: 232,
-      margin: 1,
-      errorCorrectionLevel: "M",
-    })
-      .then((url) => setQrUrl(url))
-      .catch(() => setQrUrl(""));
-  }, []);
 
   useEffect(() => {
     if (!terbuka) return;
@@ -622,22 +587,21 @@ export function ModalDaftar2FA({
     setTampilSandi(false);
     setSisaPercobaan(MAKS_PERCOBAAN_DAFTAR);
     setTersalin(false);
+    setMengirim(false);
+    setKodePemulihanBaru([]);
+    setSecret("");
+    setQrUrl("");
     tertundaDibuat.current = false;
-    if (mode === "atur-ulang") {
-      setFase("verifikasi");
-    } else {
-      setFase("qr");
-      siapkanPendaftaran();
-    }
+    setFase("verifikasi");
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [terbuka, mode, siapkanPendaftaran]);
+  }, [terbuka, mode]);
 
   const batal = useCallback(() => {
     if (tertundaDibuat.current) {
-      batalkanPendaftaranTotp(akunUntukAksiKeamanan().email);
+      void totpBatalServer();
       tertundaDibuat.current = false;
     }
     onBatal();
@@ -654,32 +618,45 @@ export function ModalDaftar2FA({
 
   if (!terbuka) return null;
 
-  const verifikasiDiri = () => {
-    if (!verifikasiSandiBerjalan(sandi, true)) {
-      setError("Kata sandi salah.");
+  const verifikasiDiri = async () => {
+    if (mengirim) return;
+    setMengirim(true);
+    const hasil = await totpMulaiServer({
+      sandi,
+      kodeLama: mode === "atur-ulang" ? kodeLama.join("") : undefined,
+    });
+    setMengirim(false);
+    if (!hasil.ok || !hasil.secret || !hasil.uri) {
+      setError(hasil.pesan ?? "Verifikasi gagal. Coba lagi.");
       return;
     }
-    const akun = akunUntukAksiKeamanan();
-    if (!verifikasiMasukTotp(akun.email, kodeLama.join(""))) {
-      setError(
-        "Kode autentikator saat ini salah. Masukkan kode terbaru dari aplikasi autentikator Anda.",
-      );
-      return;
-    }
+    tertundaDibuat.current = true;
+    setSecret(hasil.secret);
+    setQrUrl("");
+    QRCode.toDataURL(hasil.uri, {
+      width: 232,
+      margin: 1,
+      errorCorrectionLevel: "M",
+    })
+      .then((url) => setQrUrl(url))
+      .catch(() => setQrUrl(""));
     setError("");
-    siapkanPendaftaran();
     setFase("qr");
   };
 
-  const konfirmasiKode = () => {
-    const akun = akunUntukAksiKeamanan();
+  const konfirmasiKode = async () => {
     const kodeStr = kode.join("");
     if (kodeStr.length < 6) {
       setError("Masukkan 6 digit kode dari aplikasi autentikator.");
       return;
     }
-    if (konfirmasiPendaftaranTotp(akun.email, kodeStr)) {
+    if (mengirim) return;
+    setMengirim(true);
+    const hasil = await totpKonfirmasiServer(kodeStr);
+    setMengirim(false);
+    if (hasil.ok) {
       tertundaDibuat.current = false;
+      setKodePemulihanBaru(hasil.kodePemulihan ?? []);
       setError("");
       setFase("selesai");
       return;
@@ -688,7 +665,7 @@ export function ModalDaftar2FA({
     setSisaPercobaan(sisa);
     setKode(KOTAK_KOSONG);
     if (sisa <= 0) {
-      batalkanPendaftaranTotp(akun.email);
+      void totpBatalServer();
       tertundaDibuat.current = false;
       onBatal();
       mintaPopupHasil({
@@ -702,7 +679,11 @@ export function ModalDaftar2FA({
       });
       return;
     }
-    setError(`Kode salah, coba lagi. Sisa percobaan: ${sisa}.`);
+    setError(
+      hasil.pesan
+        ? `${hasil.pesan} Sisa percobaan: ${sisa}.`
+        : `Kode salah, coba lagi. Sisa percobaan: ${sisa}.`,
+    );
   };
 
   const selesaiKlik = (keKodeCadangan: boolean) => {
@@ -759,9 +740,9 @@ export function ModalDaftar2FA({
         {fase === "verifikasi" ? (
           <>
             <p className="s-modal-text">
-              Untuk mengatur ulang autentikator, buktikan dulu bahwa ini
-              benar Anda: masukkan kata sandi dan kode autentikator yang
-              sedang berjalan.
+              {mode === "atur-ulang"
+                ? "Untuk mengatur ulang autentikator, buktikan dulu bahwa ini benar Anda: masukkan kata sandi dan kode autentikator yang sedang berjalan."
+                : "Untuk menyiapkan autentikator, buktikan dulu bahwa ini benar Anda: masukkan kata sandi akun Anda."}
             </p>
             <label className="s-field-label" htmlFor="s-ulang-sandi">
               Kata Sandi Saat Ini
@@ -792,24 +773,33 @@ export function ModalDaftar2FA({
                 <EyeIcon terbuka={tampilSandi} />
               </button>
             </div>
-            <label className="s-field-label" style={{ marginTop: 18 }}>
-              Kode 6 Digit dari Aplikasi Autentikator
-            </label>
-            <KotakOtp
-              nilai={kodeLama}
-              onUbah={(n) => {
-                setKodeLama(n);
-                setError("");
-              }}
-              label="Kode autentikator saat ini"
-            />
+            {mode === "atur-ulang" ? (
+              <>
+                <label className="s-field-label" style={{ marginTop: 18 }}>
+                  Kode 6 Digit dari Aplikasi Autentikator
+                </label>
+                <KotakOtp
+                  nilai={kodeLama}
+                  onUbah={(n) => {
+                    setKodeLama(n);
+                    setError("");
+                  }}
+                  label="Kode autentikator saat ini"
+                />
+              </>
+            ) : null}
             {error ? (
               <p className="form-error" role="alert">
                 {error}
               </p>
             ) : null}
-            <button type="button" className="s-btn-green" onClick={verifikasiDiri}>
-              Verifikasi &amp; Lanjutkan
+            <button
+              type="button"
+              className="s-btn-green"
+              onClick={() => void verifikasiDiri()}
+              disabled={mengirim}
+            >
+              {mengirim ? "Memverifikasi…" : "Verifikasi & Lanjutkan"}
             </button>
             <button type="button" className="s-btn-ghost" onClick={batal}>
               Batal
@@ -895,10 +885,17 @@ export function ModalDaftar2FA({
                 {error}
               </p>
             ) : null}
-            <button type="button" className="s-btn-green" onClick={konfirmasiKode}>
-              {mode === "atur-ulang"
-                ? "Konfirmasi & Atur Ulang"
-                : "Konfirmasi & Aktifkan"}
+            <button
+              type="button"
+              className="s-btn-green"
+              onClick={() => void konfirmasiKode()}
+              disabled={mengirim}
+            >
+              {mengirim
+                ? "Memverifikasi…"
+                : mode === "atur-ulang"
+                  ? "Konfirmasi & Atur Ulang"
+                  : "Konfirmasi & Aktifkan"}
             </button>
             <button
               type="button"
@@ -920,10 +917,20 @@ export function ModalDaftar2FA({
           <>
             <p className="s-modal-text">
               2FA kini aktif sungguhan: setiap masuk, Anda akan diminta
-              kode 6 digit dari aplikasi autentikator. Simpan kode cadangan
+              kode 6 digit dari aplikasi autentikator. Simpan kode
+              pemulihan di bawah ini — kode ini hanya tampil sekali —
               agar tetap bisa masuk bila ponsel hilang atau aplikasi
               terhapus.
             </p>
+            {kodePemulihanBaru.length > 0 ? (
+              <div className="s-kode-grid">
+                {kodePemulihanBaru.map((k) => (
+                  <div key={k} className="s-kode-box">
+                    <p className="s-kode-teks">{k}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <button
               type="button"
               className="s-btn-green"

@@ -9,9 +9,11 @@ import {
 import {
   akunUntukAksiKeamanan,
   sesiPunyaHakAdmin,
-  simpanKredensialUbah,
-  verifikasiSandiBerjalan,
 } from "../../../lib/dummy";
+import {
+  ubahSandiServer,
+  verifikasiSandiServer,
+} from "../../../lib/auth-klien";
 import { KUNCI_PENGAJUAN_SANDI } from "../../../lib/pengaturan";
 import {
   dorongPengajuanSandi,
@@ -132,7 +134,7 @@ export default function UbahSandiPage() {
     return Math.max(1, s);
   }, [sandiBaru]);
 
-  const ajukan = () => {
+  const ajukan = async () => {
     const gagal = (pesan: string) => {
       setError(pesan);
       mintaPopupHasil({
@@ -143,13 +145,6 @@ export default function UbahSandiPage() {
         pesan,
       });
     };
-    /* Verifikasi sandi lama memakai kredensial EFEKTIF akun yang
-       sedang masuk (resolusi yang sama seperti login) — bukan sandi
-       akun guru bawaan mentah (perbaikan Bagian C1/C2). */
-    if (!verifikasiSandiBerjalan(sandiLama)) {
-      gagal("Kata sandi saat ini salah.");
-      return;
-    }
     if (!syaratPanjang || !syaratKombinasi) {
       gagal("Kata sandi baru belum memenuhi syarat (minimal 8 karakter, kombinasi huruf dan angka).");
       return;
@@ -158,12 +153,18 @@ export default function UbahSandiPage() {
       gagal("Konfirmasi kata sandi baru tidak sama.");
       return;
     }
-    setError("");
+    /* Verifikasi sandi lama kini di SERVER (Tahap B): hash akun di
+       Turso yang menilai, termasuk pengakuan pasangan dua-wajah. */
     if (sebagaiAdmin) {
-      /* Berlaku langsung: sandi baru disimpan sebagai override akun
-         sesi yang berjalan — sama seperti ubah sandi di sisi admin. */
+      /* Berlaku langsung lewat endpoint ubah sandi server — sesi
+         perangkat lain akun ini ikut dicabut server. */
+      const hasil = await ubahSandiServer(sandiLama, sandiBaru);
+      if (!hasil.ok) {
+        gagal(hasil.pesan ?? "Kata sandi saat ini salah.");
+        return;
+      }
+      setError("");
       const akun = akunUntukAksiKeamanan();
-      simpanKredensialUbah(akun.emailAsli, { sandiBaru });
       setTersimpanLangsung(true);
       mintaPopupHasil({
         sukses: true,
@@ -172,6 +173,12 @@ export default function UbahSandiPage() {
       });
       return;
     }
+    const verif = await verifikasiSandiServer(sandiLama);
+    if (!verif.ok) {
+      gagal(verif.pesan ?? "Kata sandi saat ini salah.");
+      return;
+    }
+    setError("");
     try {
       /* Record pengajuan membawa identitas pengaju + sandi usulan:
          antrean admin menampilkan guru yang benar (termasuk guru
@@ -331,7 +338,7 @@ export default function UbahSandiPage() {
             </section>
 
             <div className="s-aksi-bawah">
-              <button type="button" className="s-btn-green" onClick={ajukan}>
+              <button type="button" className="s-btn-green" onClick={() => void ajukan()}>
                 <SaveIcon />
                 {sebagaiAdmin
                   ? "Simpan Kata Sandi Baru"

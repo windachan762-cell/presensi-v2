@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import NamaSekolah from "../components/NamaSekolah";
 import { useRouter } from "next/navigation";
-import {
-  AKUN_DUMMY,
-  akunEfektif,
-  cariAkun,
-  cocokkanLogin,
-} from "../lib/dummy";
 import { tambahLupaSandi } from "../lib/keamanan";
+import {
+  loginKeServer,
+  verifikasiKeServer,
+  type AkunServer,
+} from "../lib/auth-klien";
+import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
 import { mintaPopupHasil } from "../lib/popup-hasil";
 import { kirimNotif } from "../lib/notifikasi";
 import {
@@ -19,16 +19,9 @@ import {
   mulaiSesiLogin,
   periksaSesiTersimpan,
 } from "../lib/sesi-login";
-import { siapkanInfoLogin } from "../lib/riwayat-login";
+import { infoLoginSiap, siapkanInfoLogin } from "../lib/riwayat-login";
 import LoadingScreen from "../components/LoadingScreen";
-import { totpTerdaftar, verifikasiMasukTotp } from "../lib/totp";
-import {
-  MAKS_PERCOBAAN_VERIFIKASI,
-  bacaCatatanKodePemulihan,
-  pakaiKodePemulihan,
-  sisaKodePemulihan,
-  sisaSetelahGagal,
-} from "../lib/kode-pemulihan";
+import { MAKS_PERCOBAAN_VERIFIKASI } from "../lib/kode-pemulihan";
 import {
   ambilKonfigCaptchaPublik,
   bacaPetaGagal,
@@ -37,7 +30,6 @@ import {
   jumlahGagalBerlaku,
   kosongkanGagal,
   kunciAkunGagal,
-  verifikasiCaptchaDiServer,
   type KonfigCaptchaPublik,
 } from "../lib/captcha";
 import TurnstileWidget, {
@@ -259,6 +251,10 @@ export default function HomePage() {
     // agar catatan riwayat login berhasil nanti lengkap (semantik
     // V1) — kegagalan dibiarkan senyap, IP tampil '—'.
     siapkanInfoLogin();
+    // Migrasi kredensial lokal → server (Tahap B): sisa override
+    // sandi/TOTP/kode pemulihan di peramban ini diunggah dengan
+    // bukti sandi; gagal-lembut dan idempoten.
+    void jalankanMigrasiKredensialLokal();
     return () => {
       hidup = false;
     };
@@ -275,26 +271,32 @@ export default function HomePage() {
     setJumlahGagal(jumlahGagalBerlaku(peta, kunci, Date.now()));
   }, [identitas]);
 
+  /* Server adalah penilai CAPTCHA yang sesungguhnya (hitungan
+     gagal per akun di server); penanda ini menyalakan widget
+     sesudah server sekali meminta CAPTCHA pada putaran ini. */
+  const [perluCaptchaServer, setPerluCaptchaServer] = useState(false);
   const wajibCaptcha = konfigCaptcha
-    ? hitungCaptchaWajib(konfigCaptcha, jumlahGagal)
+    ? perluCaptchaServer || hitungCaptchaWajib(konfigCaptcha, jumlahGagal)
     : false;
 
   // Akun yang sedang masuk (guru/admin) — menentukan email di layar
   // 2FA dan tujuan setelah verifikasi berhasil. Keadaan ini HANYA
-  // terisi untuk akun berstatus 2FA aktif sungguhan (secret TOTP
-  // terkonfirmasi): aturan final user — akun lain tidak pernah
-  // sampai ke langkah kode sama sekali.
+  // terisi untuk akun berstatus 2FA aktif sungguhan di SERVER
+  // (secret TOTP terkonfirmasi): aturan final user — akun lain
+  // tidak pernah sampai ke langkah kode sama sekali.
   const [akunAktif, setAkunAktif] = useState<{
     email: string;
     tujuan: string;
     peran: string;
     nama: string;
   }>({
-    email: AKUN_DUMMY.email,
+    email: "",
     tujuan: "/beranda",
-    peran: AKUN_DUMMY.peran,
-    nama: AKUN_DUMMY.nama,
+    peran: "guru",
+    nama: "",
   });
+  /* Token tantangan login server (langkah kode) — bukan token sesi. */
+  const [tokenPending, setTokenPending] = useState("");
   // Mode langkah verifikasi: kode autentikator (6 kotak OTP) atau
   // kode pemulihan (satu isian — kode cadangan dari Pengaturan).
   const [modeVerifikasi, setModeVerifikasi] = useState<
@@ -374,53 +376,40 @@ export default function HomePage() {
     otpRefs.current[Math.min(5, text.length)]?.focus();
   };
 
-  // Buat sesi resmi: menulis kunci akun-aktif (persis seperti
-  // sebelumnya) + pendamping sesi, registri satu perangkat, penanda
-  // tab, dan riwayat masuk.
-  function berhasilMasuk() {
+  // Buat sesi resmi dari jawaban server: token + id sesi server
+  // ditulis ke catatan sesi (semantik Ingat Saya tetap sama),
+  // riwayat login sudah dicatat server pada titik login.
+  function berhasilMasuk(akun: AkunServer, token: string, idSesi: string, kedaluwarsa: string | null) {
     mulaiSesiLogin(
-      {
-        email: akunAktif.email,
-        peran: akunAktif.peran,
-        nama: akunAktif.nama,
-      },
+      { email: akun.email, peran: akun.peran, nama: akun.nama },
       ingatSaya,
+      token,
+      idSesi,
+      kedaluwarsa,
     );
-    router.push(akunAktif.tujuan);
+    router.push(akun.peran === "guru" ? "/beranda" : "/admin");
   }
 
-  /* Satu kegagalan verifikasi — berlaku sama untuk kode autentikator
-     dan kode pemulihan karena penghitung putarannya dipakai bersama.
-     Bila sisa habis, putaran dibatalkan: user wajib memasukkan kata
-     sandi lagi untuk meminta kode baru. */
-  function gagalVerifikasi(pesanSalah: (sisa: number) => string) {
-    const { sisa, putaranHabis } = sisaSetelahGagal(sisaPercobaanOtp);
-    if (putaranHabis) {
-      setSisaPercobaanOtp(MAKS_PERCOBAAN_VERIFIKASI);
-      setOtp(["", "", "", "", "", ""]);
-      setKodePemulihan("");
-      setModeVerifikasi("autentikator");
-      setOtpError("");
-      setKataSandi("");
-      setLoginError(
-        "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
-      );
-      setStep("login");
-    } else {
-      setSisaPercobaanOtp(sisa);
-      setOtpError(pesanSalah(sisa));
-    }
+  /* Putaran verifikasi dibatalkan server (percobaan habis / tantangan
+     gugur): kembali ke langkah sandi dengan pesan jujur. */
+  function batalkanPutaranVerifikasi() {
+    setTokenPending("");
+    setSisaPercobaanOtp(MAKS_PERCOBAAN_VERIFIKASI);
+    setOtp(["", "", "", "", "", ""]);
+    setKodePemulihan("");
+    setModeVerifikasi("autentikator");
+    setOtpError("");
+    setKataSandi("");
+    setLoginError(
+      "Terlalu banyak kode verifikasi yang salah. Masukkan kata sandi lagi untuk meminta kode baru."
+    );
+    setStep("login");
   }
 
   function masukModePemulihan() {
-    const catatan = bacaCatatanKodePemulihan(akunAktif.email);
-    setStatusPemulihan(
-      !catatan
-        ? "belum-ada"
-        : sisaKodePemulihan(catatan) === 0
-          ? "habis"
-          : "ada",
-    );
+    // Status kode pemulihan datang dari jawaban login server
+    // (sisaKodePemulihan): null = belum-ada, 0 = habis, >0 = ada —
+    // sudah tersimpan di statusPemulihan sejak langkah kode dibuka.
     setOtpError("");
     setModeVerifikasi("pemulihan");
   }
@@ -450,57 +439,54 @@ export default function HomePage() {
               kode pemulihan Anda.
             </p>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (modeVerifikasi === "pemulihan") {
-                  const hasil = pakaiKodePemulihan(
-                    akunAktif.email,
-                    kodePemulihan,
-                  );
-                  if (hasil.ok) {
-                    setOtpError("");
+                if (sedangVerifikasi || !tokenPending) return;
+                /* Verifikasi SERVER: kode autentikator / kode
+                   pemulihan dinilai terhadap secret & hash di
+                   server; sisa percobaan juga dari server. Halaman
+                   ini HANYA terpasang untuk akun berstatus 2FA
+                   aktif sungguhan — akun tanpa secret terkonfirmasi
+                   tidak pernah melihat halaman ini (aturan final). */
+                setSedangVerifikasi(true);
+                const hasil = await verifikasiKeServer(
+                  tokenPending,
+                  modeVerifikasi === "pemulihan"
+                    ? { kodePemulihan }
+                    : { kode: otp.join("") },
+                );
+                setSedangVerifikasi(false);
+                if (hasil.ok && hasil.token && hasil.akun) {
+                  setOtpError("");
+                  if (modeVerifikasi === "pemulihan") {
                     // Beri tahu akunnya sendiri: satu kode pemulihan
                     // baru saja terpakai untuk masuk + sisa kodenya.
                     kirimNotif(
-                      { tipe: "nama", nama: akunAktif.nama },
+                      { tipe: "nama", nama: hasil.akun.nama },
                       "sandi",
                       "Kode Pemulihan Dipakai",
-                      `Satu kode pemulihan baru saja dipakai untuk masuk. Sisa kode pemulihan Anda: ${hasil.sisa}. Buat ulang bila hampir habis.`,
+                      `Satu kode pemulihan baru saja dipakai untuk masuk. Sisa kode pemulihan Anda: ${hasil.sisaKodePemulihan ?? 0}. Buat ulang bila hampir habis.`,
                     );
-                    berhasilMasuk();
-                  } else if (hasil.alasan === "salah") {
-                    gagalVerifikasi(
-                      (sisa) =>
-                        `Kode pemulihan salah, coba lagi. Sisa percobaan: ${sisa}.`,
-                    );
-                  } else {
-                    // Keadaan catatan berubah sejak mode dibuka (belum
-                    // ada / sudah habis) — segarkan pesan penjelasnya.
-                    setStatusPemulihan(
-                      hasil.alasan === "habis" ? "habis" : "belum-ada",
-                    );
-                    setOtpError("");
                   }
+                  berhasilMasuk(
+                    hasil.akun,
+                    hasil.token,
+                    hasil.idSesi ?? "",
+                    hasil.kedaluwarsa ?? null,
+                  );
                   return;
                 }
-                /* Halaman ini HANYA terpasang untuk akun berstatus
-                   2FA aktif sungguhan, jadi kode selalu diverifikasi
-                   terhadap secret autentikatornya. Jalur kode bawaan
-                   untuk akun tanpa secret sudah pensiun — akun
-                   seperti itu tidak pernah melihat halaman ini. */
-                const lolos = verifikasiMasukTotp(
-                  akunAktif.email,
-                  otp.join(""),
-                );
-                if (lolos) {
-                  setOtpError("");
-                  berhasilMasuk();
-                } else {
-                  gagalVerifikasi(
-                    (sisa) =>
-                      `Kode autentikator salah, coba lagi. Sisa percobaan: ${sisa}.`,
-                  );
+                const sisa = hasil.sisaPercobaan ?? 0;
+                if (sisa <= 0) {
+                  batalkanPutaranVerifikasi();
+                  return;
                 }
+                setSisaPercobaanOtp(sisa);
+                setOtpError(
+                  modeVerifikasi === "pemulihan"
+                    ? `Kode pemulihan salah, coba lagi. Sisa percobaan: ${sisa}.`
+                    : `Kode autentikator salah, coba lagi. Sisa percobaan: ${sisa}.`,
+                );
               }}
             >
               {modeVerifikasi === "autentikator" ? (
@@ -581,8 +567,8 @@ export default function HomePage() {
               )}
               {(modeVerifikasi === "autentikator" ||
                 statusPemulihan === "ada") && (
-                <button type="submit" className="verify-btn">
-                  Verifikasi &amp; Masuk →
+                <button type="submit" className="verify-btn" disabled={sedangVerifikasi}>
+                  {sedangVerifikasi ? "Memverifikasi…" : "Verifikasi & Masuk →"}
                 </button>
               )}
               <div className="otp-mode-row">
@@ -613,6 +599,7 @@ export default function HomePage() {
               setOtpError("");
               setModeVerifikasi("autentikator");
               setKodePemulihan("");
+              setTokenPending("");
               setStep("login");
             }}
           >
@@ -647,76 +634,64 @@ export default function HomePage() {
           e.preventDefault();
           if (sedangVerifikasi) return;
           const id = identitas.trim();
-          /* Gerbang CAPTCHA: bila config server mewajibkannya (mode
-             selalu, atau ambang gagal adaptif tercapai), token wajib
-             ada dan lolos verifikasi server SEBELUM sandi dinilai.
-             Percobaan yang berhenti di gerbang ini tidak dihitung
-             sebagai gagal sandi. Token sekali pakai — widget selalu
-             direset sesudah satu percobaan verifikasi. */
-          if (wajibCaptcha) {
-            if (!tokenCaptcha) {
-              setLoginError("Selesaikan verifikasi CAPTCHA dulu.");
-              return;
-            }
-            setSedangVerifikasi(true);
-            const hasil = await verifikasiCaptchaDiServer(tokenCaptcha);
-            setSedangVerifikasi(false);
+          /* Login dinilai SERVER (Tahap B): sandi diverifikasi
+             terhadap hash di Turso, CAPTCHA dihormati server
+             (token widget diteruskan; server yang memutuskan wajib
+             tidaknya dari hitungan gagal per akun miliknya), dan
+             langkah kode hanya muncul bila server menjawab
+             perluKode — yaitu akun ber-2FA aktif sungguhan (aturan
+             final user). Token CAPTCHA sekali pakai — widget
+             direset sesudah setiap percobaan. */
+          if (wajibCaptcha && !tokenCaptcha) {
+            setLoginError("Selesaikan verifikasi CAPTCHA dulu.");
+            return;
+          }
+          setSedangVerifikasi(true);
+          const hasil = await loginKeServer({
+            identitas: id,
+            sandi: kataSandi,
+            ingatSaya,
+            info: infoLoginSiap(),
+            tokenCaptcha: tokenCaptcha || undefined,
+          });
+          setSedangVerifikasi(false);
+          if (tokenCaptcha) {
             setTokenCaptcha("");
             turnstileRef.current?.reset();
-            if (hasil.keadaan === "tak-terjangkau") {
-              setLoginError(
-                "Verifikasi tidak dapat dihubungi, periksa koneksi dan coba lagi."
-              );
-              return;
-            }
-            if (hasil.keadaan === "gagal") {
-              setLoginError("Verifikasi CAPTCHA gagal, coba lagi.");
-              return;
-            }
           }
-          // Kredensial efektif: ganti email/sandi yang disimpan panel
-          // langsung berlaku di sini. NIP hanya milik akun guru.
-          const viaNip = akunEfektif().find((a) => a.nip && a.nip === id);
-          const calon = viaNip ?? cariAkun(id);
-          const cocok = calon
-            ? cocokkanLogin(calon.email, kataSandi)
-            : undefined;
-          if (cocok) {
-            // Masuk berhasil: penghitung gagal akun ini dikosongkan
-            // (kunci identitas yang diketik maupun email akunnya).
+          if (hasil.ok && hasil.token && hasil.akun) {
+            // Masuk berhasil: penghitung gagal lokal akun ini
+            // dikosongkan (hitungan server juga dibersihkan server).
             kosongkanGagal(window.localStorage, kunciAkunGagal(id));
-            kosongkanGagal(window.localStorage, kunciAkunGagal(cocok.email));
+            kosongkanGagal(window.localStorage, kunciAkunGagal(hasil.akun.email));
             setJumlahGagal(0);
-            const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
-            /* ATURAN FINAL 2FA (perintah user 2026-12-10): langkah
-               kode HANYA untuk akun berstatus 2FA AKTIF SUNGGUHAN —
-               penyiapan autentikator selesai (totpTerdaftar: secret
-               terkonfirmasi milik akun/orang ini sendiri, resolusi
-               per orang lib/totp). Semua keadaan lain — belum pernah
-               mengaktifkan, sudah dinonaktifkan, warisan saklar lama
-               menyala tanpa penyiapan selesai — LEWATI halaman kode:
-               langsung masuk sesudah sandi. Keputusan diambil
-               SINKRON dari penyimpanan di dalam penangan kirim ini,
-               SEBELUM langkah kode dipasang, jadi akun yang dilewati
-               tidak pernah melihat halaman kode walau sekejap. */
-            if (!totpTerdaftar(cocok.email)) {
-              mulaiSesiLogin(
-                {
-                  email: cocok.email,
-                  peran: cocok.peran,
-                  nama: cocok.nama,
-                },
-                ingatSaya,
-              );
-              router.push(tujuan);
-              return;
-            }
+            setPerluCaptchaServer(false);
+            berhasilMasuk(
+              hasil.akun,
+              hasil.token,
+              hasil.idSesi ?? "",
+              hasil.kedaluwarsa ?? null,
+            );
+            return;
+          }
+          if (hasil.ok && hasil.perluKode && hasil.tokenPending && hasil.akun) {
+            kosongkanGagal(window.localStorage, kunciAkunGagal(id));
+            setJumlahGagal(0);
             setAkunAktif({
-              email: cocok.email,
-              tujuan,
-              peran: cocok.peran,
-              nama: cocok.nama,
+              email: hasil.akun.email,
+              tujuan: hasil.akun.peran === "guru" ? "/beranda" : "/admin",
+              peran: hasil.akun.peran,
+              nama: hasil.akun.nama,
             });
+            setTokenPending(hasil.tokenPending);
+            setStatusPemulihan(
+              hasil.sisaKodePemulihan === null ||
+                hasil.sisaKodePemulihan === undefined
+                ? "belum-ada"
+                : hasil.sisaKodePemulihan === 0
+                  ? "habis"
+                  : "ada",
+            );
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);
             setOtpError("");
@@ -724,17 +699,31 @@ export default function HomePage() {
             setModeVerifikasi("autentikator");
             setKodePemulihan("");
             setStep("otp");
-          } else {
-            // Gagal sandi dicatat per akun (jendela 15 menit) —
-            // mencapai ambang membuat CAPTCHA wajib pada mode adaptif.
-            const jumlah = catatGagal(
-              window.localStorage,
-              kunciAkunGagal(id),
-              Date.now()
-            );
-            setJumlahGagal(jumlah);
-            setLoginError("NIP/Email atau kata sandi salah.");
+            return;
           }
+          if (hasil.perluCaptcha) {
+            setPerluCaptchaServer(true);
+            setLoginError(
+              hasil.pesan ?? "Selesaikan verifikasi CAPTCHA dulu.",
+            );
+            return;
+          }
+          if (hasil.status === 0) {
+            setLoginError(
+              hasil.pesan ??
+                "Tidak dapat terhubung ke server. Periksa koneksi internet Anda.",
+            );
+            return;
+          }
+          // Gagal sandi: hitungan server (per akun) menjadi acuan
+          // tampil; penghitung lokal tetap dicatat sebagai petunjuk.
+          const jumlah = catatGagal(
+            window.localStorage,
+            kunciAkunGagal(id),
+            Date.now()
+          );
+          setJumlahGagal(hasil.jumlahGagal ?? jumlah);
+          setLoginError(hasil.pesan ?? "NIP/Email atau kata sandi salah.");
         }}
       >
         <div>

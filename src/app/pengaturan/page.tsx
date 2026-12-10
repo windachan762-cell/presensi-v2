@@ -11,7 +11,8 @@ import {
 } from "../../components/PengaturanBersama";
 import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
 import AvatarAkun from "../../components/AvatarAkun";
-import { akhiriSesiLogin } from "../../lib/sesi-login";
+import { akhiriSesiLogin, bacaTokenSesi } from "../../lib/sesi-login";
+import { keluarDariServer } from "../../lib/auth-klien";
 import ModeSwitch from "../../components/ModeSwitch";
 import NotifBell from "../../components/NotifBell";
 
@@ -160,7 +161,10 @@ export default function PengaturanPage() {
   useEffect(() => {
     if (!sedangKeluar) return;
     const t = window.setTimeout(() => {
-      // Akhiri sesi resmi: catat riwayat keluar + bersihkan sesi.
+      // Akhiri sesi resmi: cabut sesi di server (Tahap B) +
+      // bersihkan sesi lokal.
+      const tokenKeluar = bacaTokenSesi();
+      if (tokenKeluar) void keluarDariServer(tokenKeluar);
       akhiriSesiLogin("keluar");
       router.push("/");
     }, 900);
