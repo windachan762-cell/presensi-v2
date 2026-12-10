@@ -312,19 +312,56 @@ function gabungNotifikasi(
     if (idLama.has(teks(inc.id))) continue;
     const t = targetNotif(inc);
     const jenis = teks(inc.jenis);
-    // Alur sah guru: beri tahu Admin Sekolah (presensi/piket/izin)
-    // dan notifikasi sandi ke diri sendiri. Selain itu palsu.
-    const sah =
-      (t.tipe === "peran" &&
-        t.peran === "admin" &&
-        (jenis === "presensi" || jenis === "izin")) ||
-      (t.tipe === "nama" && slugMilik(idn, t.nama) && jenis === "sandi");
-    if (!sah) continue;
+    // Alur sah guru: beri tahu Admin Sekolah atas semua yang butuh
+    // persetujuan/info admin (presensi/piket, izin + pembatalannya,
+    // banding, pengajuan ubah sandi, perubahan data) dan notifikasi
+    // sandi ke diri sendiri. Selain itu palsu — guru tidak bisa
+    // membuat notifikasi ke guru lain/semua orang.
+    const JENIS_KE_ADMIN = ["presensi", "izin", "banding", "sandi", "data"];
+    const keAdmin =
+      t.tipe === "peran" && t.peran === "admin" && JENIS_KE_ADMIN.includes(jenis);
+    const keDiri =
+      t.tipe === "nama" && slugMilik(idn, t.nama) && jenis === "sandi";
+    if (!keAdmin && !keDiri) continue;
+    // Anti-duplikat antrean yang sama di sisi server juga.
+    const kunciEntitas = teks(inc.kunciEntitas).slice(0, 200);
+    if (
+      kunciEntitas &&
+      hasil.some(
+        (h) => teks(h.kunciEntitas) === kunciEntitas && !teks(h.selesaiPada),
+      )
+    ) {
+      continue;
+    }
+    const tautanMentah = teks(inc.tautan);
     hasil.unshift({
-      ...inc,
+      id: teks(inc.id),
+      target: t,
+      jenis,
       judul: teks(inc.judul).slice(0, 200),
       isi: teks(inc.isi).slice(0, 1000),
+      pada: teks(inc.pada) || new Date().toISOString(),
       dibacaOleh: [],
+      // Saluran & kategori diturunkan server, bukan klaim klien.
+      saluran: keAdmin ? "admin" : "guru",
+      kategori:
+        jenis === "presensi"
+          ? "presensi"
+          : jenis === "izin"
+            ? "izin"
+            : jenis === "banding"
+              ? "banding"
+              : "sandi-data",
+      // Tautan hanya jalur internal halaman yang dikenal.
+      tautan:
+        /^\/(admin\/(verifikasi|pengajuan|pengajuan-sandi|data)|riwayat|izin|honor|jadwal|pengaturan)$/.test(
+          tautanMentah,
+        )
+          ? tautanMentah
+          : undefined,
+      kunciEntitas: kunciEntitas || undefined,
+      // Penting hanya untuk notifikasi keamanan ke diri sendiri.
+      penting: keDiri && inc.penting === true ? true : undefined,
     });
   }
   // Kotak masuk dibatasi: simpan 200 terbaru menurut waktu kirim.

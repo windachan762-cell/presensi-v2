@@ -35,6 +35,7 @@ interface KeadaanSetelan {
   versiTulis: number;
   dorongBerjalan: boolean;
   dorongMenunggu: { ada: boolean; nilai: unknown };
+  opsiTarik?: OpsiTarikSetelan;
 }
 
 const keadaan = new Map<string, KeadaanSetelan>();
@@ -132,9 +133,33 @@ const JEDA_TARIK_ULANG_MS = 4000;
 
 /** Tarik satu setelan dari server — sekali per sesi peramban. */
 export function tarikSetelanSekali(nama: string, opsi: OpsiTarikSetelan): void {
+  tarikSetelan(nama, opsi, false);
+}
+
+/** Tarik ulang setelan yang penariknya sudah terdaftar (realtime). */
+export function tarikUlangSetelan(nama: string): void {
+  const opsi = state(nama).opsiTarik;
+  if (!opsi) return;
+  tarikSetelan(nama, opsi, true);
+}
+
+export function setelanTerdaftarSinkron(): string[] {
+  return Array.from(keadaan.entries())
+    .filter(([, s]) => s.opsiTarik !== undefined)
+    .map(([n]) => n);
+}
+
+export function setelanAdaDoronganTertunda(nama: string): boolean {
+  const s = keadaan.get(nama);
+  if (!s) return false;
+  return s.dorongBerjalan || s.dorongMenunggu.ada;
+}
+
+function tarikSetelan(nama: string, opsi: OpsiTarikSetelan, paksa: boolean): void {
   if (typeof window === "undefined") return;
   const s = state(nama);
-  if (s.tarikBerjalan || s.tarikSelesai) return;
+  s.opsiTarik = opsi;
+  if (s.tarikBerjalan || (s.tarikSelesai && !paksa)) return;
   if (s.tarikGagalPada && Date.now() - s.tarikGagalPada < JEDA_TARIK_ULANG_MS) {
     return;
   }

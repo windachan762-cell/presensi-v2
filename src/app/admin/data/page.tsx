@@ -8,6 +8,7 @@ import "../admin.css";
 import "./data.css";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
+import AvatarGuru from "../../../components/AvatarGuru";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { formatRp } from "../../../lib/admin";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
@@ -1074,8 +1075,11 @@ export default function DataGuruPage() {
           const penugasan = penugasanDari(mapelGuru, g);
           return (
             <article className="a-card d-guru-kartu" key={g.id}>
-              <span
-                className={
+              <AvatarGuru
+                email={g.email}
+                inisial={g.inisial}
+                nama={g.nama}
+                kelas={
                   "a-avatar" +
                   (!g.aktif
                     ? " a-avatar-abu"
@@ -1085,10 +1089,7 @@ export default function DataGuruPage() {
                         ? " a-avatar-pink"
                         : "")
                 }
-                aria-hidden="true"
-              >
-                {g.inisial}
-              </span>
+              />
               <div className="d-guru-isi">
                 <div className="d-guru-nama-baris">
                   <h3 className="d-guru-nama">{namaTampil(g.nama)}</h3>

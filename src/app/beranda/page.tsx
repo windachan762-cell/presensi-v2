@@ -39,6 +39,8 @@ import { useProfilAkun } from "../../lib/profil-akun";
 import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
 import JamWib from "../../components/JamWib";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
+import { kirimNotif } from "../../lib/notifikasi";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 import "./beranda-sesi.css";
 
 function CapIcon({ size = 30 }: { size?: number }) {
@@ -348,7 +350,11 @@ export default function BerandaPage() {
   useEffect(() => {
     muat();
     const t = setInterval(muat, 30000);
-    return () => clearInterval(t);
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener(EVENT_SINKRON_SERVER, muat);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -393,6 +399,15 @@ export default function BerandaPage() {
       tidakSelesai,
       alasan: alasan.trim() || undefined,
     });
+    if (hasil && (tidakSelesai || (hasil.hasilBeku?.jpHangus ?? 0) > 0)) {
+      kirimNotif(
+        { tipe: "peran", peran: "admin" },
+        "presensi",
+        `Sesi tidak selesai — ${sesi.guruNama}`,
+        `${sesi.mapel} · Kelas ${sesi.kelas ?? "-"} · ${hasil.hasilBeku?.jpHangus ?? 0} JP hangus. Alasan: ${alasan.trim() || "—"}`,
+        { tautan: "/admin/verifikasi", kunciEntitas: `sesi-tidak-selesai:${sesi.id}` }
+      );
+    }
     tutupSheet();
     muat();
     mintaPopupHasil({

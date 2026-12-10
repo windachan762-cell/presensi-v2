@@ -20,6 +20,7 @@ import {
   pastikanSinkronPengajuanSandi,
 } from "../../../lib/admin-lain";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
+import { kirimNotif } from "../../../lib/notifikasi";
 
 function ShieldCheckIcon() {
   return (
@@ -197,6 +198,13 @@ export default function UbahSandiPage() {
       // Migrasi Tahap A: dorong pengajuan ke server agar antrean
       // Admin Sekolah di perangkat lain melihatnya.
       dorongPengajuanSandi();
+      kirimNotif(
+        { tipe: "peran", peran: "admin" },
+        "sandi",
+        `Pengajuan ubah kata sandi — ${akun.nama}`,
+        `${akun.email} mengajukan kata sandi baru dan menunggu persetujuan Admin Sekolah.`,
+        { tautan: "/admin/pengajuan-sandi", kunciEntitas: `pengajuan-sandi:${akun.email.trim().toLowerCase()}` }
+      );
     } catch {
       /* abaikan */
     }

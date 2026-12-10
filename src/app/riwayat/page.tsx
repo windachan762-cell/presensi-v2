@@ -14,6 +14,7 @@ import { NAMA_BULAN, hariIniWIB } from "../../lib/periode";
 import { identitasGuruBerjalan, sesiMilikSlug } from "../../lib/identitas-guru";
 import { slugGuru } from "../../lib/jadwal-guru";
 import NotifBell from "../../components/NotifBell";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 
 /* ---------- Ikon ---------- */
 
@@ -473,16 +474,21 @@ export default function RiwayatPage() {
      sesi contoh guru dummy tidak lagi bocor ke guru dataset.
      Kartu izin hanya tampil bila pengajuan itu milik guru ini. */
   useEffect(() => {
-    const identitas = identitasGuruBerjalan();
-    const izinSaya = bacaIzin();
-    setIzin(
-      izinSaya && slugGuru(izinSaya.guru) === identitas.slug
-        ? izinSaya
-        : null,
-    );
-    setDaftar(
-      bacaSesiGabungan().filter((s) => sesiMilikSlug(s, identitas.slug)),
-    );
+    const muat = () => {
+      const identitas = identitasGuruBerjalan();
+      const izinSaya = bacaIzin();
+      setIzin(
+        izinSaya && slugGuru(izinSaya.guru) === identitas.slug
+          ? izinSaya
+          : null,
+      );
+      setDaftar(
+        bacaSesiGabungan().filter((s) => sesiMilikSlug(s, identitas.slug)),
+      );
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
   function geserBulan(delta: number) {

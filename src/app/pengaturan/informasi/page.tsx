@@ -13,6 +13,7 @@ import {
   useProfilAkun,
 } from "../../../lib/profil-akun";
 import BarisIdentitasGuru from "../../../components/BarisIdentitasGuru";
+import { kirimNotif } from "../../../lib/notifikasi";
 
 /* ---------- Ikon ---------- */
 
@@ -200,14 +201,24 @@ export default function InformasiPage() {
       const hasil = await perkecilFoto(berkas);
       // Satu-satunya jalur tulis foto: lib profil-akun menyimpan ke kunci
       // yang sama + menyiarkan perubahan ke semua permukaan akun.
-      simpanFotoProfil(hasil);
+      const simpan = await simpanFotoProfil(hasil);
       setFoto(hasil);
       setFotoBaru(true);
-      mintaPopupHasil({
-        sukses: true,
-        judul: "Foto Profil Diperbarui",
-        pesan: "Foto profil baru telah tersimpan dan tampil di semua halaman akun.",
-      });
+      mintaPopupHasil(
+        simpan.server
+          ? {
+              sukses: true,
+              judul: "Foto Profil Diperbarui",
+              pesan:
+                "Foto profil baru tersimpan di server dan tampil di semua halaman akun serta perangkat lain.",
+            }
+          : {
+              sukses: false,
+              judul: "Foto Tersimpan di Perangkat Ini Saja",
+              pesan:
+                "Foto profil tersimpan lokal, tetapi unggah ke server belum berhasil — foto belum tampil di perangkat/akun lain. Periksa koneksi lalu coba ganti foto lagi.",
+            }
+      );
     } catch (err) {
       setFotoBaru(false);
       mintaPopupHasil({
@@ -433,6 +444,13 @@ export default function InformasiPage() {
               type="button"
               className="s-btn-brown"
               onClick={() => {
+                kirimNotif(
+                  { tipe: "peran", peran: "admin" },
+                  "data",
+                  `Pengajuan perubahan data — ${profil.nama}`,
+                  `${profil.email} mengajukan perubahan data profil dan menunggu tinjauan Admin Sekolah.`,
+                  { tautan: "/admin/data", kunciEntitas: `perubahan-data:${profil.email.trim().toLowerCase()}` }
+                );
                 setPengajuanTerkirim(true);
                 mintaPopupHasil({
                   sukses: true,

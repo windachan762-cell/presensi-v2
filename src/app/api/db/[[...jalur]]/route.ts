@@ -19,8 +19,12 @@ import {
   ambilFotoProfil,
   uraiDataUrlFoto,
   responsGambar,
-  hapusFotoBuktiKedaluwarsa,
+  hapusFotoProfil,
 } from "../../../../lib/foto-server";
+import {
+  bacaVersiDomain,
+  naikkanVersiDomain,
+} from "../../../../lib/versi-domain-server";
 import {
   bacaBackupDb,
   bersihkanDbUntukReset,
@@ -85,6 +89,7 @@ import {
   nilaiSetelanSah,
   simpanSetelanServer,
 } from "../../../../lib/setelan-server";
+import { jalankanCronServer } from "../../../../lib/cron-server";
 import {
   bacaStatusFirebaseServer,
   hapusFirebaseServer,
@@ -433,10 +438,20 @@ function emailSetelanTtdGuru(nama: string): string | null {
   return email.includes("@") ? email : null;
 }
 
+function emailSetelanNotifPref(nama: string): string | null {
+  if (!nama.startsWith("notif-pref:")) return null;
+  const email = nama.slice("notif-pref:".length).trim().toLowerCase();
+  return email.includes("@") ? email : null;
+}
+
 function bolehSetelan(
   nama: string,
   konteks: KonteksSesi,
 ): boolean {
+  // Preferensi notifikasi HANYA pemiliknya — admin pun tidak boleh
+  // mengubah preferensi akun lain.
+  const emailPref = emailSetelanNotifPref(nama);
+  if (emailPref) return idMilikSesi(konteks.pengguna).has(emailPref);
   if (PERAN_ADMIN.includes(konteks.pengguna.peran)) return true;
   const emailTtd = emailSetelanTtdGuru(nama);
   if (!emailTtd) return false;
@@ -567,7 +582,7 @@ async function tanganiDataGet(domain: string, konteks: KonteksSesi) {
   }
 }
 
-async function tanganiDataPost(
+async function tanganiDataPostInti(
   req: Request,
   domain: string,
   konteks: KonteksSesi,
@@ -711,6 +726,25 @@ async function tanganiDataPost(
       { status: 500 }
     );
   }
+}
+
+/** Pembungkus POST domain: tulisan berhasil menaikkan versi domain
+    agar perangkat lain menarik ulang domain ini (realtime praktis). */
+async function tanganiDataPost(
+  req: Request,
+  domain: string,
+  konteks: KonteksSesi,
+) {
+  const respons = await tanganiDataPostInti(req, domain, konteks);
+  if (respons.status === 200 && tursoTerkonfigurasi()) {
+    try {
+      const db = buatKlienTurso();
+      await naikkanVersiDomain(db, domain);
+    } catch {
+      /* abaikan */
+    }
+  }
+  return respons;
 }
 
 /* ---------- foto bukti ---------- */
@@ -862,6 +896,7 @@ async function tanganiFotoProfilPost(req: Request, konteks: KonteksSesi) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     await simpanFotoProfil(db, email, foto);
+    await naikkanVersiDomain(db, "foto-profil");
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -893,6 +928,47 @@ async function tanganiFotoProfilGet(emailMentah: string) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil foto profil." },
       { status: 500 }
+    );
+  }
+}
+
+/** Hapus foto profil: hanya email milik sesi (termasuk wajah
+    pasangan) atau admin — foto yang dihapus tidak hidup lagi
+    lewat sinkronisasi perangkat lain. */
+async function tanganiFotoProfilDelete(
+  emailMentah: string,
+  konteks: KonteksSesi,
+) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const email = decodeURIComponent(emailMentah).trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    return NextResponse.json(
+      { ok: false, pesan: "Email akun wajib diisi dengan benar." },
+      { status: 400 },
+    );
+  }
+  if (
+    !PERAN_ADMIN.includes(konteks.pengguna.peran) &&
+    !idMilikSesi(konteks.pengguna).has(email)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        pesan: "Anda hanya dapat menghapus foto profil akun Anda sendiri.",
+      },
+      { status: 403 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusFotoProfil(db, email);
+    await naikkanVersiDomain(db, "foto-profil");
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Hapus foto profil gagal." },
+      { status: 500 },
     );
   }
 }
@@ -1065,6 +1141,9 @@ async function tanganiDataDikosongkanGet() {
 /* ---------- cron ---------- */
 
 async function tanganiCron(req: Request) {
+  /* Cadangan manual cron eksternal: Bearer CRON_SECRET menjalankan
+     logika yang SAMA persis dengan endpoint cron-job.org
+     (/api/cron/selesaikan-sesi?kunci=…). Tidak ada cron Vercel. */
   const rahasia = process.env.CRON_SECRET;
   if (!rahasia) {
     return NextResponse.json(
@@ -1085,16 +1164,13 @@ async function tanganiCron(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    const hasil = await hapusFotoBuktiKedaluwarsa(db);
-    return NextResponse.json({
-      ok: true,
-      terhapus: hasil.terhapus,
-      batasIso: hasil.batasIso,
-      aturan: "Foto bukti lebih tua dari 60 hari dihapus; foto profil tidak dihapus.",
+    const ringkasan = await jalankanCronServer(db);
+    return NextResponse.json(ringkasan, {
+      headers: { "Cache-Control": "no-store" },
     });
-  } catch (e) {
+  } catch {
     return NextResponse.json(
-      { ok: false, pesan: e instanceof Error ? e.message : "Pembersihan gagal." },
+      { ok: false, pesan: "Cron gagal dijalankan." },
       { status: 500 }
     );
   }
@@ -1727,9 +1803,13 @@ async function tanganiKontakBantuanPost(req: Request) {
 /* ---------- setelan aplikasi generik (Migrasi Tahap A) ---------- */
 
 async function tanganiSetelanGet(nama: string, konteks: KonteksSesi) {
+  if (emailSetelanNotifPref(nama) !== null && !bolehSetelan(nama, konteks)) {
+    return peranDitolak();
+  }
   if (
     !PERAN_ADMIN.includes(konteks.pengguna.peran) &&
     (nama === "kunci-cron" ||
+      nama === "cron-terakhir" ||
       nama === "ttd-guru" ||
       (emailSetelanTtdGuru(nama) !== null && !bolehSetelan(nama, konteks)))
   ) {
@@ -1786,6 +1866,9 @@ async function tanganiSetelanPost(req: Request, nama: string, konteks: KonteksSe
     const db = buatKlienTurso();
     await pastikanSkema(db);
     await simpanSetelanServer(db, nama, isi.nilai);
+    if (nama !== "versi-domain") {
+      await naikkanVersiDomain(db, `setelan:${nama}`);
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -1808,6 +1891,9 @@ async function tanganiSetelanDelete(nama: string, konteks: KonteksSesi) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     await hapusSetelanServer(db, nama);
+    if (nama !== "versi-domain") {
+      await naikkanVersiDomain(db, `setelan:${nama}`);
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -2886,7 +2972,11 @@ async function tanganiGenerasiGet(req: Request) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     return NextResponse.json(
-      { ok: true, generasi: await bacaGenerasiData(db) },
+      {
+        ok: true,
+        generasi: await bacaGenerasiData(db),
+        versi: await bacaVersiDomain(db),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {
@@ -3090,6 +3180,10 @@ export async function DELETE(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "pedoman") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiPedomanDelete(req);
+  }
+  if (j.length === 3 && j[0] === "foto" && j[1] === "profil") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoProfilDelete(j[2], g.konteks);
   }
   if (j.length === 2 && j[0] === "setelan") {
     const g = await gerbangSesi(req);

@@ -16,6 +16,7 @@ import { periksaSelesaiOtomatis } from "../lib/sesi";
 import { ambilPenandaDikosongkan } from "../lib/data-dikosongkan";
 import { validasiSesiServer } from "../lib/auth-klien";
 import { periksaGenerasiData } from "../lib/sinkron-server";
+import { mulaiSinkronRealtime } from "../lib/sinkron-realtime";
 import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
 
 /**
@@ -82,6 +83,7 @@ export default function PenjagaSesi() {
   useEffect(() => {
     void jalankanMigrasiKredensialLokal();
     void periksaGenerasiData();
+    mulaiSinkronRealtime();
     const saatFokus = () => void periksaGenerasiData();
     window.addEventListener("focus", saatFokus);
     return () => window.removeEventListener("focus", saatFokus);

@@ -195,6 +195,8 @@ export interface PengajuanIzin {
   guru: string;
   /** Keputusan Admin Sekolah atas pengajuan ini. */
   status: StatusIzin;
+  /** ISO waktu pengajuan (pengingat antrean cron); absen pada data lama. */
+  diajukanPada?: string;
 }
 
 /** Id unik pengajuan izin baru. */

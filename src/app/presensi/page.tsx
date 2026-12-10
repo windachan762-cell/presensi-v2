@@ -780,7 +780,8 @@ export default function PresensiPage() {
       { tipe: "peran", peran: "admin" },
       "presensi",
       `Presensi masuk — ${identitas?.nama ?? identitasGuruBerjalan().nama}`,
-      `${entriTerpilih.mapel} · Kelas ${entriTerpilih.kelas} · ${entriTerpilih.jamMulai}–${jamSelesaiRencana} WIB (${entriTerpilih.jp} JP)`
+      `${entriTerpilih.mapel} · Kelas ${entriTerpilih.kelas} · ${entriTerpilih.jamMulai}–${jamSelesaiRencana} WIB (${entriTerpilih.jp} JP)`,
+      { tautan: "/admin/verifikasi", kunciEntitas: `sesi:${sesiBaru.id}` }
     );
     mintaPopupHasil({
       sukses: true,

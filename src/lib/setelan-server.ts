@@ -48,6 +48,11 @@ const VALIDATOR_SETELAN: Record<string, (v: unknown) => boolean> = {
   "notif-setelan": (v) => objekPolos(v) && ukuranJson(v) <= 2_000,
   "notif-terkirim": (v) => Array.isArray(v) && v.length <= 10 && ukuranJson(v) <= 8_000,
   "kunci-cron": (v) => teks(v) && v.length <= 200,
+  // Hasil jalan cron eksternal terakhir (ditulis endpoint cron,
+  // dibaca kartu Cron Eksternal admin).
+  "cron-terakhir": (v) => objekPolos(v) && ukuranJson(v) <= 2_000,
+  // Peta versi per domain (sinkron realtime); hanya ditulis server.
+  "versi-domain": (v) => objekPolos(v) && ukuranJson(v) <= 4_000,
   "paket-turso": (v) => objekPolos(v) && ukuranJson(v) <= 500,
   "kalender-rekap": (v) => objekPolos(v) && ukuranJson(v) <= 20_000,
 };
@@ -62,16 +67,26 @@ export const DAFTAR_SETELAN: string[] = Object.keys(VALIDATOR_SETELAN);
 const POLA_TTD_GURU_AKUN =
   /^ttd-guru:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
+/** Preferensi notifikasi per akun: "notif-pref:<email>".
+    Kepemilikan email ditegakkan gateway. */
+const POLA_NOTIF_PREF_AKUN =
+  /^notif-pref:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
 export function namaSetelanSah(nama: unknown): nama is NamaSetelan {
   return (
     typeof nama === "string" &&
-    (nama in VALIDATOR_SETELAN || POLA_TTD_GURU_AKUN.test(nama))
+    (nama in VALIDATOR_SETELAN ||
+      POLA_TTD_GURU_AKUN.test(nama) ||
+      POLA_NOTIF_PREF_AKUN.test(nama))
   );
 }
 
 export function nilaiSetelanSah(nama: string, nilai: unknown): boolean {
   if (POLA_TTD_GURU_AKUN.test(nama)) {
     return teks(nilai) && nilai.length <= 500_000;
+  }
+  if (POLA_NOTIF_PREF_AKUN.test(nama)) {
+    return objekPolos(nilai) && ukuranJson(nilai) <= 2_000;
   }
   const fn = VALIDATOR_SETELAN[nama];
   return fn ? fn(nilai) : false;

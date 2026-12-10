@@ -9,7 +9,7 @@ export default function CronPage() {
   return (
     <>
       <div className="a-shell">
-        <KepalaSubPengaturan judul="Cron Eksternal" sub="Tugas terjadwal server (pembersihan foto bukti) & persiapan cron eksternal" />
+        <KepalaSubPengaturan judul="Cron Eksternal" sub="Cron eksternal cron-job.org tiap menit: selesai otomatis, pengingat antrean, pembersihan" />
         <div style={{ marginTop: 6 }}>
           <KartuCron />
         </div>
