@@ -3,7 +3,14 @@
    nanti diganti data akun asli dari backend. */
 
 export const KUNCI_FOTO_PROFIL = "presensi-v2:foto-profil";
+/* Basis kunci kontak; baca/tulis kontak kini PER AKUN lewat
+   bacaKontakAkun/simpanKontakAkun di lib/profil-akun (kunci penuh
+   "presensi-v2:kontak:<email-asli akun>") — jangan membaca kunci
+   global ini langsung. */
 export const KUNCI_KONTAK = "presensi-v2:kontak";
+/* Kunci saklar 2FA GLOBAL lama — TIDAK lagi menentukan apa pun.
+   Keadaan 2FA kini per akun di lib/totp; nilai kunci ini hanya dibaca
+   totp sebagai bawaan migrasi untuk tiga akun dummy dasar. */
 export const KUNCI_2FA = "presensi-v2:2fa-aktif";
 export const KUNCI_KODE_CADANGAN = "presensi-v2:kode-cadangan";
 export const KUNCI_PENGAJUAN_SANDI = "presensi-v2:pengajuan-sandi";
@@ -33,52 +40,15 @@ export function bacaFotoProfil(): string | null {
   }
 }
 
-export function bacaKontak(): { wa: string; alamat: string } {
-  try {
-    const mentah = window.localStorage.getItem(KUNCI_KONTAK);
-    if (mentah) {
-      const data = JSON.parse(mentah) as Partial<typeof KONTAK_BAWAAN>;
-      return {
-        wa: typeof data.wa === "string" && data.wa ? data.wa : KONTAK_BAWAAN.wa,
-        alamat:
-          typeof data.alamat === "string" && data.alamat
-            ? data.alamat
-            : KONTAK_BAWAAN.alamat,
-      };
-    }
-  } catch {
-    /* abaikan */
-  }
-  return KONTAK_BAWAAN;
-}
+/* bacaKontak/simpanKontak global lama DIHAPUS: kontak kini per akun
+   (bacaKontakAkun/simpanKontakAkun di lib/profil-akun) agar akun baru
+   tidak mewarisi nomor WA & alamat akun sebelumnya di peramban yang
+   sama. KONTAK_BAWAAN di atas tetap menjadi bawaan milik pasangan
+   pemilik↔guru bawaan saja. */
 
-export function simpanKontak(wa: string, alamat: string) {
-  try {
-    window.localStorage.setItem(KUNCI_KONTAK, JSON.stringify({ wa, alamat }));
-    // Siarkan perubahan profil (nama event sama dengan EVT_PROFIL_BERUBAH
-    // di lib/profil-akun — ditulis literal agar tidak ada impor melingkar).
-    window.dispatchEvent(new Event("presensi-v2:profil-berubah"));
-  } catch {
-    /* abaikan */
-  }
-}
-
-/* Status 2FA: bawaan aktif; hanya berubah lewat saklar + modal sandi. */
-export function bacaStatus2FA(): boolean {
-  try {
-    return window.localStorage.getItem(KUNCI_2FA) !== "nonaktif";
-  } catch {
-    return true;
-  }
-}
-
-export function simpanStatus2FA(aktif: boolean) {
-  try {
-    window.localStorage.setItem(KUNCI_2FA, aktif ? "aktif" : "nonaktif");
-  } catch {
-    /* abaikan */
-  }
-}
+/* bacaStatus2FA/simpanStatus2FA global lama DIHAPUS: keadaan 2FA kini
+   per akun (status2FAAkun/nonaktifkan2FAAkun di lib/totp) agar akun
+   baru tidak mewarisi tuntutan kode 2FA dari saklar bersama. */
 
 export function bacaKodeCadangan(): string[] {
   try {
