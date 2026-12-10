@@ -15,6 +15,32 @@ import {
   dorongKeServer,
   tarikDariServerSekali,
 } from "../../../lib/sinkron-server";
+import {
+  AKUN_ADMIN,
+  AKUN_ADMIN_BIASA,
+  AKUN_DUMMY,
+  akunDariDatasetGuru,
+} from "../../../lib/dummy";
+import {
+  buatPenggunaServer,
+  cabutPenggunaServer,
+} from "../../../lib/auth-klien";
+
+/** Sandi sementara akun admin baru (10 karakter tak ambigu). */
+function buatSandiSementaraAdmin(): string {
+  const abjad = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  let hasil = "";
+  try {
+    const buf = new Uint32Array(10);
+    window.crypto.getRandomValues(buf);
+    for (let i = 0; i < 10; i++) hasil += abjad[buf[i] % abjad.length];
+  } catch {
+    for (let i = 0; i < 10; i++) {
+      hasil += abjad[Math.floor(Math.random() * abjad.length)];
+    }
+  }
+  return hasil;
+}
 
 /* ---------- Ikon ---------- */
 
@@ -196,7 +222,7 @@ export default function KelolaAdminPage() {
   const hakKelola = !sesi || sesi.peran === "pemilik";
   const emailSesi = sesi?.email.toLowerCase() ?? null;
 
-  function tambahAdmin() {
+  async function tambahAdmin() {
     const nama = namaBaru.trim();
     const email = emailBaru.trim().toLowerCase();
     const gagal = (pesan: string) => {
@@ -215,6 +241,28 @@ export default function KelolaAdminPage() {
       gagal("Email ini sudah terdaftar sebagai admin.");
       return;
     }
+    /* TAHAP B: peran admin ditegakkan SERVER dari tabel pengguna.
+       Akun yang sudah dikenal server (akun bawaan / guru dataset)
+       cukup diperbarui perannya. Akun yang benar-benar baru dibuat
+       di server dengan sandi sementara yang ditampilkan SEKALI di
+       popup hasil — tanpa ini akun baru tidak akan pernah bisa
+       masuk (dulu daftar ini hanya catatan tampilan). */
+    const dikenal =
+      email === AKUN_ADMIN.email ||
+      email === AKUN_ADMIN_BIASA.email ||
+      email === AKUN_DUMMY.email ||
+      akunDariDatasetGuru().some((a) => a.emailAsli.toLowerCase() === email);
+    const sandiSementara = dikenal ? undefined : buatSandiSementaraAdmin();
+    const hasilServer = await buatPenggunaServer({
+      email,
+      nama,
+      peran: "admin",
+      sandi: sandiSementara,
+    });
+    if (!hasilServer.ok) {
+      gagal(hasilServer.pesan ?? "Penyimpanan ke server gagal.");
+      return;
+    }
     const daftarBaru: AkunAdmin[] = [...daftar, { nama, email, peran: "admin" }];
     simpanDaftar(daftarBaru);
     setDaftar(daftarBaru);
@@ -225,14 +273,27 @@ export default function KelolaAdminPage() {
     mintaPopupHasil({
       sukses: true,
       judul: "Admin Ditambahkan",
-      pesan: `${nama} (${email}) kini terdaftar sebagai admin.`,
+      pesan: sandiSementara
+        ? `${nama} (${email}) kini terdaftar sebagai admin. Kata sandi sementara akun baru ini: ${sandiSementara} — sampaikan ke yang bersangkutan dan minta segera diganti setelah masuk. Sandi ini hanya tampil sekali.`
+        : `${nama} (${email}) kini terdaftar sebagai admin.`,
     });
   }
 
-  function cabutAdmin() {
+  async function cabutAdmin() {
     if (!targetCabut) return;
     const namaCabut = targetCabut.nama;
     const emailCabut = targetCabut.email;
+    /* Server dulu: peran diturunkan / akun admin-murni dinonaktifkan
+       + sesinya dicabut; daftar tampilan mengikuti sesudahnya. */
+    const hasilServer = await cabutPenggunaServer(emailCabut);
+    if (!hasilServer.ok) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pencabutan Gagal",
+        pesan: hasilServer.pesan ?? "Server menolak pencabutan ini.",
+      });
+      return;
+    }
     const daftarBaru = daftar.filter(
       (a) => a.email.toLowerCase() !== targetCabut.email.toLowerCase()
     );
@@ -381,7 +442,7 @@ export default function KelolaAdminPage() {
               <button
                 type="button"
                 className="a-btn a-btn-hijau a-btn-penuh"
-                onClick={tambahAdmin}
+                onClick={() => void tambahAdmin()}
               >
                 Simpan Admin
               </button>
@@ -418,7 +479,7 @@ export default function KelolaAdminPage() {
               <button
                 type="button"
                 className="a-btn a-btn-merah a-btn-penuh"
-                onClick={cabutAdmin}
+                onClick={() => void cabutAdmin()}
               >
                 Ya, Cabut Admin
               </button>

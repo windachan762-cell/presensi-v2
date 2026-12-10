@@ -16,18 +16,23 @@ import {
   type RiwayatPerAkun,
 } from "../../../lib/riwayat-login";
 import {
-  akunEfektif,
-  cariAkun,
-  simpanKredensialUbah,
-  type AkunDummy,
-} from "../../../lib/dummy";
-import {
-  KUNCI_SANDI_ADMIN_DIUBAH,
   bangunAntrean,
   bacaRiwayatKeamanan,
   formatWaktuIso,
   type EntriRiwayat,
 } from "../../../lib/keamanan";
+import {
+  ambilSayaServer,
+  aturEmailServer,
+  ubahSandiServer,
+} from "../../../lib/auth-klien";
+import { statusMigrasiPerangkatIni } from "../../../lib/migrasi-kredensial";
+
+interface AkunSaya {
+  email: string;
+  nama: string;
+  peran: string;
+}
 
 /* ---------- Ikon ---------- */
 
@@ -69,8 +74,14 @@ export default function KeamananAdminPage() {
   const [riwayatLogin, setRiwayatLogin] = useState<RiwayatPerAkun[]>([]);
   const [muat, setMuat] = useState(true);
 
-  // Akun sesi yang sedang masuk (kredensial efektif, sesudah override).
-  const [akunSaya, setAkunSaya] = useState<AkunDummy | null>(null);
+  // Akun sesi yang sedang masuk (dari server, GET auth/saya).
+  const [akunSaya, setAkunSaya] = useState<AkunSaya | null>(null);
+  // Status migrasi kredensial lokal → server (Tahap B).
+  const [migrasiServer, setMigrasiServer] = useState<{
+    selesai: boolean;
+    pada: string | null;
+  } | null>(null);
+  const [migrasiMenunggu, setMigrasiMenunggu] = useState<string[]>([]);
 
   // Form ganti email saya
   const [emailBaru, setEmailBaru] = useState("");
@@ -89,33 +100,18 @@ export default function KeamananAdminPage() {
     setJumlahAntrean(bangunAntrean().length);
     setRiwayat(bacaRiwayatKeamanan());
     setRiwayatLogin(bacaSemuaRiwayatLogin());
-    setAkunSaya(akunDariSesi() ?? null);
-    setMuat(false);
+    setMigrasiMenunggu(statusMigrasiPerangkatIni().menunggu);
+    void ambilSayaServer().then((saya) => {
+      if (saya) {
+        setAkunSaya(saya.akun);
+        setMigrasiServer(saya.migrasi);
+      }
+      setMuat(false);
+    });
   }, []);
 
-  /** Akun efektif milik sesi yang sedang masuk (bawaan: akun pemilik). */
-  function akunDariSesi(): AkunDummy | undefined {
-    try {
-      const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
-      if (mentah) {
-        const sesi = JSON.parse(mentah) as { email?: string; peran?: string };
-        if (sesi.email) {
-          const viaEmail = cariAkun(sesi.email);
-          if (viaEmail) return viaEmail;
-        }
-        if (sesi.peran) {
-          const viaPeran = akunEfektif().find((a) => a.peran === sesi.peran);
-          if (viaPeran) return viaPeran;
-        }
-      }
-    } catch {
-      /* abaikan */
-    }
-    return akunEfektif().find((a) => a.peran === "pemilik");
-  }
-
-  function ubahEmailSaya() {
-    const akun = akunSaya ?? akunDariSesi();
+  async function ubahEmailSaya() {
+    const akun = akunSaya;
     if (!akun) return;
     const baru = emailBaru.trim().toLowerCase();
     const gagalEmail = (pesan: string) => {
@@ -127,23 +123,19 @@ export default function KeamananAdminPage() {
       gagalEmail("Masukkan alamat email baru yang valid.");
       return;
     }
-    if (sandiUntukEmail !== akun.kataSandi) {
-      gagalEmail("Kata sandi saat ini salah.");
-      return;
-    }
     if (baru === akun.email.toLowerCase()) {
       gagalEmail("Email baru sama dengan email yang sekarang dipakai.");
       return;
     }
-    const terpakai = akunEfektif().find(
-      (a) => a.emailAsli !== akun.emailAsli && a.email.toLowerCase() === baru,
-    );
-    if (terpakai) {
-      gagalEmail("Email itu sudah dipakai akun lain.");
+    /* Server yang menilai: sandi diverifikasi terhadap hash akun,
+       keunikan email ditegakkan di tabel pengguna (khusus pemilik —
+       penegakan diam-diam yang sama seperti sebelumnya). */
+    const hasil = await aturEmailServer(baru, sandiUntukEmail);
+    if (!hasil.ok) {
+      gagalEmail(hasil.pesan ?? "Email gagal diubah.");
       return;
     }
-    simpanKredensialUbah(akun.emailAsli, { emailBaru: baru });
-    // Sesi yang sedang berjalan ikut memakai email baru.
+    // Identitas tampil sesi yang berjalan ikut memakai email baru.
     try {
       const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
       if (mentah) {
@@ -157,7 +149,7 @@ export default function KeamananAdminPage() {
     } catch {
       /* abaikan */
     }
-    setAkunSaya(cariAkun(baru) ?? { ...akun, email: baru });
+    setAkunSaya({ ...akun, email: baru });
     setErrorEmail("");
     setSuksesEmail("Email berubah. Gunakan email baru saat masuk berikutnya.");
     setEmailBaru("");
@@ -169,17 +161,12 @@ export default function KeamananAdminPage() {
     });
   }
 
-  function ubahSandiSaya() {
-    const akun = akunSaya ?? akunDariSesi();
+  async function ubahSandiSaya() {
     const gagalSandi = (pesan: string) => {
       setErrorSandi(pesan);
       setSuksesSandi("");
       mintaPopupHasil({ sukses: false, judul: "Kata Sandi Gagal Diubah", pesan });
     };
-    if (!akun || sandiLama !== akun.kataSandi) {
-      gagalSandi("Kata sandi lama salah.");
-      return;
-    }
     if (sandiBaru.length < 8) {
       gagalSandi("Kata sandi baru minimal 8 karakter.");
       return;
@@ -192,17 +179,13 @@ export default function KeamananAdminPage() {
       gagalSandi("Konfirmasi kata sandi baru tidak sama.");
       return;
     }
-    // Override sandi: langsung berlaku pada login berikutnya.
-    simpanKredensialUbah(akun.emailAsli, { sandiBaru });
-    try {
-      window.localStorage.setItem(
-        KUNCI_SANDI_ADMIN_DIUBAH,
-        JSON.stringify({ pada: new Date().toISOString() }),
-      );
-    } catch {
-      /* abaikan */
+    /* Sandi lama diverifikasi & sandi baru ditulis sebagai hash di
+       server (Tahap B); sesi perangkat lain akun ini dicabut. */
+    const hasil = await ubahSandiServer(sandiLama, sandiBaru);
+    if (!hasil.ok) {
+      gagalSandi(hasil.pesan ?? "Kata sandi lama salah.");
+      return;
     }
-    setAkunSaya({ ...akun, kataSandi: sandiBaru });
     setErrorSandi("");
     setSuksesSandi("Kata sandi Anda berhasil diubah.");
     setSandiLama("");
@@ -322,17 +305,28 @@ export default function KeamananAdminPage() {
         )}
 
         <p className="l-catatan">
-          Catatan tahap frontend: riwayat login tersimpan di peramban
-          ini (per akun, 60 hari) dan alamat IP dibaca dari server saat
-          masuk. Lokasi pada riwayat hanya tercatat bila izin lokasi
-          sudah diberikan di perangkat yang dipakai masuk; tanpa izin,
-          catatan tampil tanpa lokasi. Status Aktif/Tidak Aktif pada
-          tiap catatan menilai sesi pada perangkat/peramban ini — hanya
-          sesi yang sedang dipakai di sini yang berstatus Aktif. Batas
-          satu perangkat saat ini ditegakkan antar tab/jendela pada
-          peramban yang sama; penegakan & riwayat lintas perangkat
-          fisik aktif penuh pada tahap backend.
+          Riwayat login kini dicatat server saat masuk berhasil (per
+          akun, maks. 50 catatan, 60 hari) dan tersinkron ke semua
+          perangkat. Lokasi hanya tercatat bila izin lokasi sudah
+          diberikan di perangkat yang dipakai masuk; tanpa izin,
+          catatan tampil tanpa lokasi. Aturan satu perangkat
+          ditegakkan server lintas perangkat: masuk di perangkat lain
+          mencabut sesi sebelumnya.
         </p>
+
+        <div className="a-judul-seksi">
+          <span>Migrasi Kredensial</span>
+        </div>
+
+        <section className="a-card">
+          <p className="l-catatan" style={{ marginTop: 0 }}>
+            {migrasiServer?.selesai
+              ? "Migrasi kredensial: selesai — sandi, 2FA, dan kode pemulihan akun ini sudah tersimpan di server."
+              : migrasiMenunggu.length > 0
+                ? `Migrasi kredensial: menunggu dari perangkat ini (${migrasiMenunggu.join(", ")}) — sisa kredensial lama di peramban ini belum terunggah ke server; unggahan berjalan otomatis saat aplikasi dimuat dan akan selesai setelah sandi akun terverifikasi server.`
+                : "Migrasi kredensial: selesai dari perangkat ini — tidak ada sisa kredensial lokal yang menunggu diunggah."}
+          </p>
+        </section>
 
         <div className="a-judul-seksi">
           <span>Akun Saya</span>
@@ -390,7 +384,7 @@ export default function KeamananAdminPage() {
               <button
                 type="button"
                 className="a-btn a-btn-hijau a-btn-penuh l-jarak-atas"
-                onClick={ubahEmailSaya}
+                onClick={() => void ubahEmailSaya()}
               >
                 Simpan Email Baru
               </button>
@@ -467,7 +461,7 @@ export default function KeamananAdminPage() {
           <button
             type="button"
             className="a-btn a-btn-hijau a-btn-penuh l-jarak-atas"
-            onClick={ubahSandiSaya}
+            onClick={() => void ubahSandiSaya()}
           >
             Simpan Kata Sandi Baru
           </button>
