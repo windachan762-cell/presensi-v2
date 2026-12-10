@@ -110,6 +110,8 @@ import {
   buatUlangKodePemulihan,
   cabutTokenSesi,
   emailPasangan,
+  EMAIL_BENIH_GURU,
+  EMAIL_BENIH_PEMILIK,
   konfirmasiPenyiapanTotp,
   migrasikanKredensial,
   mulaiPenyiapanTotp,
@@ -315,6 +317,11 @@ const PERAN_PEMILIK = ["pemilik"];
      menyentuh item MILIKNYA (GET tersaring; POST gabung-upsert item
      sendiri — replace-all tidak lagi bisa menghapus item akun
      lain). Admin tetap membaca & mengganti utuh.
+   - mapel-guru: tulisan admin ganti-utuh seperti biasa; sesi guru
+     hanya boleh gabung-upsert item penugasan MILIKNYA SENDIRI
+     (formulir Mapel yang Diampu), divalidasi terhadap katalog
+     mapel. jabatan/jabatan-guru TETAP admin-saja penuh (jabatan
+     berpengaruh ke tunjangan).
    - GET guru/guru-edit untuk non-admin membuang sandiAwal semua
      item KECUALI item email sendiri (kredensial akun lain tidak
      pernah keluar ke sesi guru); GET pengajuan-sandi non-admin
@@ -332,7 +339,6 @@ const DOMAIN_POST_ADMIN = new Set([
   "guru-hapus",
   "admin",
   "mapel",
-  "mapel-guru",
   "jabatan",
   "jabatan-guru",
   "jadwal",
@@ -362,6 +368,96 @@ function idMilikSesi(pengguna: Pengguna): Set<string> {
   const pasangan = emailPasangan(pengguna.email);
   if (pasangan) milik.add(pasangan.trim().toLowerCase());
   return milik;
+}
+
+/** Id item mapel-guru yang MILIK sesi ini. Item domain itu berkunci
+    id record guru dataset (bukan email), jadi kepemilikan diselesaikan
+    lewat dataset di server: record guru/guru-edit yang emailnya email
+    sesi (atau wajah pasangannya), di luar yang terhapus. Cadangan:
+    email sesi sendiri sebagai kunci item (akun yang tidak tercatat di
+    dataset) dan id benih guru bawaan untuk pasangan pemilik↔guru. */
+async function idMapelGuruMilikSesi(
+  db: ReturnType<typeof buatKlienTurso>,
+  pengguna: Pengguna,
+): Promise<Set<string>> {
+  const milik = idMilikSesi(pengguna);
+  const ids = new Set<string>(milik);
+  if (milik.has(EMAIL_BENIH_GURU) || milik.has(EMAIL_BENIH_PEMILIK)) {
+    ids.add("guru-nw");
+  }
+  const terhapus = new Set<string>();
+  for (const domain of ["guru", "guru-edit", "guru-hapus"] as const) {
+    const def = definisiDomain(domain);
+    if (!def) continue;
+    const items = (await bacaDomain(db, def)) as ItemDomain[];
+    for (const it of items) {
+      if (!it || typeof it.id !== "string" || !it.id) continue;
+      if (domain === "guru-hapus") {
+        terhapus.add(it.id);
+        continue;
+      }
+      const emailItem =
+        typeof it.email === "string" ? it.email.trim().toLowerCase() : "";
+      if (emailItem && milik.has(emailItem)) ids.add(it.id);
+    }
+  }
+  terhapus.forEach((id) => ids.delete(id));
+  return ids;
+}
+
+type PenugasanMasuk = { jenjang: "SMP" | "SMA"; mapel: string };
+
+/** Validasi penugasan mapel kiriman sesi guru terhadap katalog mapel
+    server (domain "mapel"). Katalog kosong/belum diatur di server
+    tidak mengunci guru (katalog contoh klien yang dipakai formulir);
+    katalog yang ada ditegakkan penuh. */
+async function validasiPenugasanMapelMasuk(
+  db: ReturnType<typeof buatKlienTurso>,
+  mentah: unknown,
+): Promise<{ ok: true; bersih: PenugasanMasuk[] } | { ok: false; pesan: string }> {
+  if (!Array.isArray(mentah)) {
+    return { ok: false, pesan: "Daftar mata pelajaran tidak sah." };
+  }
+  if (mentah.length > 24) {
+    return { ok: false, pesan: "Terlalu banyak mata pelajaran (maksimal 24)." };
+  }
+  const defKatalog = definisiDomain("mapel");
+  let katalog: { smp: string[]; sma: string[] } = { smp: [], sma: [] };
+  if (defKatalog) {
+    const items = (await bacaDomain(db, defKatalog)) as ItemDomain[];
+    const pertama = items[0];
+    if (pertama) {
+      katalog = {
+        smp: Array.isArray(pertama.smp)
+          ? pertama.smp.filter((x): x is string => typeof x === "string")
+          : [],
+        sma: Array.isArray(pertama.sma)
+          ? pertama.sma.filter((x): x is string => typeof x === "string")
+          : [],
+      };
+    }
+  }
+  const bersih: PenugasanMasuk[] = [];
+  const terlihat = new Set<string>();
+  for (const it of mentah as ItemDomain[]) {
+    const jenjang = it?.jenjang;
+    const mapel = typeof it?.mapel === "string" ? it.mapel.trim() : "";
+    if ((jenjang !== "SMP" && jenjang !== "SMA") || !mapel || mapel.length > 80) {
+      return { ok: false, pesan: "Entri mata pelajaran tidak sah." };
+    }
+    const daftarKatalog = jenjang === "SMP" ? katalog.smp : katalog.sma;
+    if (daftarKatalog.length > 0 && !daftarKatalog.includes(mapel)) {
+      return {
+        ok: false,
+        pesan: `Mata pelajaran ${mapel} ${jenjang} tidak ada di katalog sekolah.`,
+      };
+    }
+    const kunci = `${jenjang}|${mapel}`;
+    if (terlihat.has(kunci)) continue;
+    terlihat.add(kunci);
+    bersih.push({ jenjang, mapel });
+  }
+  return { ok: true, bersih };
 }
 
 function saringDomainUntukNonAdmin(
@@ -547,6 +643,52 @@ async function tanganiDataPost(
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    /* mapel-guru + sesi guru: gabung-upsert item MILIK SENDIRI saja
+       (formulir Mapel yang Diampu), divalidasi terhadap katalog.
+       Item guru lain di server tidak tersentuh; kiriman tanpa item
+       milik sendiri ditolak 403. Tulisan admin tetap ganti-utuh di
+       bawah. */
+    if (domain === "mapel-guru" && !PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      const idsMilik = await idMapelGuruMilikSesi(db, konteks.pengguna);
+      const masukMentah = (data as ItemDomain[]).filter(
+        (it) => typeof it.id === "string" && idsMilik.has(it.id),
+      );
+      if (masukMentah.length === 0) {
+        return NextResponse.json(
+          {
+            ok: false,
+            pesan: "Anda hanya dapat mengubah mata pelajaran milik Anda sendiri.",
+          },
+          { status: 403 }
+        );
+      }
+      if (masukMentah.length > 4) {
+        return NextResponse.json(
+          { ok: false, pesan: "Terlalu banyak item mata pelajaran." },
+          { status: 400 }
+        );
+      }
+      const masuk: ItemDomain[] = [];
+      for (const it of masukMentah) {
+        const hasil = await validasiPenugasanMapelMasuk(db, it.penugasan);
+        if (!hasil.ok) {
+          return NextResponse.json(
+            { ok: false, pesan: hasil.pesan },
+            { status: 400 }
+          );
+        }
+        masuk.push({ id: it.id as string, penugasan: hasil.bersih });
+      }
+      const lama = (await bacaDomain(db, def)) as ItemDomain[];
+      const gabungan = [
+        ...lama.filter(
+          (it) => !(typeof it.id === "string" && idsMilik.has(it.id)),
+        ),
+        ...masuk,
+      ];
+      await gantiDomain(db, def, gabungan);
+      return NextResponse.json({ ok: true, jumlah: gabungan.length });
+    }
     /* Domain gabungan + sesi non-admin: GABUNG item milik sendiri
        saja ke isi server — potongan milik pemanggil diganti oleh
        isi yang dikirim (item asing di isi dibuang), item akun lain

@@ -3203,3 +3203,161 @@
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Baris identitas guru (jabatan + mapel per jenjang) — komponen
+   BarisIdentitasGuru; teks membungkus penuh, tidak berdesakan. */
+.idg-wadah {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(4px, 1.4vw, 6px);
+  margin-top: clamp(8px, 2.4vw, 12px);
+}
+.idg-baris {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  font-size: clamp(13px, 3.8vw, 15.5px);
+  font-weight: 700;
+  line-height: 1.45;
+  padding: clamp(6px, 1.8vw, 8px) clamp(11px, 3.2vw, 15px);
+  border-radius: 999px;
+}
+.idg-baris svg {
+  flex: 0 0 auto;
+}
+.idg-jabatan {
+  background: #d7f2e2;
+  color: #0a5f45;
+}
+.idg-mapel {
+  background: #fde8d2;
+  color: #8a5a17;
+}
+.idg-rapat {
+  margin-top: clamp(6px, 1.8vw, 8px);
+}
+.idg-rapat .idg-baris {
+  font-size: clamp(12.5px, 3.6vw, 15px);
+  padding: clamp(5px, 1.5vw, 7px) clamp(11px, 3.2vw, 15px);
+}
+
+/* Formulir Mapel yang Diampu (Pengaturan Guru → Informasi) */
+.s-mapel-form {
+  background: #ffffff;
+  border: 1px solid #edf1ee;
+  border-radius: clamp(14px, 3.8vw, 18px);
+  box-shadow: 0 3px 14px rgba(20, 30, 25, 0.05);
+  padding: clamp(16px, 4.6vw, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 3vw, 14px);
+}
+.s-mapel-form-note {
+  font-size: clamp(13.5px, 3.9vw, 15.5px);
+  color: #454e57;
+  line-height: 1.55;
+}
+.s-mapel-chip-baris {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.s-mapel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #fde8d2;
+  color: #8a5a17;
+  font-size: clamp(13px, 3.8vw, 15px);
+  font-weight: 700;
+  padding: 6px 6px 6px 13px;
+  border-radius: 999px;
+}
+.s-mapel-chip-jenjang {
+  font-weight: 600;
+  opacity: 0.75;
+}
+.s-mapel-chip-x {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(138, 90, 23, 0.14);
+  color: #8a5a17;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.s-mapel-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: clamp(10px, 3vw, 14px);
+}
+@media (max-width: 430px) {
+  .s-mapel-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.s-mapel-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.s-mapel-form-label {
+  font-size: clamp(13px, 3.8vw, 15px);
+  font-weight: 700;
+  color: #2b2f33;
+}
+.s-mapel-select {
+  width: 100%;
+  min-height: 52px;
+  border: 1.5px solid #dfe7e1;
+  border-radius: 12px;
+  background: #fbfcfb;
+  color: #14171a;
+  font-family: inherit;
+  font-size: clamp(15px, 4.3vw, 17px);
+  padding: 10px 12px;
+}
+.s-mapel-btn-tambah {
+  min-height: 52px;
+  border: 1.5px solid #0a5f45;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0a5f45;
+  font-family: inherit;
+  font-size: clamp(15px, 4.3vw, 17px);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 10px 16px;
+}
+.s-mapel-btn-simpan {
+  min-height: clamp(52px, 13.5vw, 60px);
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(150deg, #0d7354 0%, #0a5f45 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: clamp(16px, 4.6vw, 19px);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 10px 16px;
+}
+.s-mapel-btn-simpan:disabled,
+.s-mapel-btn-tambah:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.s-mapel-form-pesan {
+  font-size: clamp(13.5px, 3.9vw, 15.5px);
+  font-weight: 600;
+  color: #b3261e;
+  line-height: 1.5;
+}

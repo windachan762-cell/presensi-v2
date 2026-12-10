@@ -9,7 +9,8 @@ import {
   Saklar,
   useStatus2FA,
 } from "../../components/PengaturanBersama";
-import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
+import { useProfilAkun } from "../../lib/profil-akun";
+import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
 import LogoSekolah from "../../components/LogoSekolah";
 import AvatarAkun from "../../components/AvatarAkun";
 import { akhiriSesiLogin, bacaTokenSesi } from "../../lib/sesi-login";
@@ -228,12 +229,7 @@ export default function PengaturanPage() {
             <p className="s-profile-nip">
               NIP: {profil.siap ? (profil.nip ?? "—") : "—"}
             </p>
-            {labelPenugasan(profil) && (
-              <span className="s-pill-peach">
-                <ShieldIcon />
-                {labelPenugasan(profil)}
-              </span>
-            )}
+            <BarisIdentitasGuru profil={profil} />
           </div>
         </section>
 

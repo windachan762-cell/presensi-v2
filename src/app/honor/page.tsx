@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AvatarAkun from "../../components/AvatarAkun";
 import LogoSekolah from "../../components/LogoSekolah";
-import { labelPenugasan, useProfilAkun } from "../../lib/profil-akun";
+import { useProfilAkun } from "../../lib/profil-akun";
+import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
 import { identitasGuruBerjalan } from "../../lib/identitas-guru";
 import {
   bacaSesiGabungan,
@@ -49,9 +50,9 @@ import {
 import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import {
-  bacaNamaTtdAdmin,
-  bacaTtdAdmin,
   bacaTtdGuru,
+  penandaTanganMengetahui,
+  tarikTtdSekali,
 } from "../../lib/ttd";
 import { useMetodePembayaran } from "../../components/MetodePembayaran";
 import {
@@ -549,6 +550,9 @@ export default function HonorPage() {
   } | null>(null);
 
   useEffect(() => {
+    /* Tarik setelan TTD sejak halaman dimuat agar cermin siap
+       sebelum slip dibangun (balapan unduh pertama). */
+    tarikTtdSekali();
     const m = bacaModeGajian();
     const j = bacaJangkar();
     const d = daftarPeriode(m, j);
@@ -722,13 +726,12 @@ export default function HonorPage() {
       let ttdAdmin: string | null = null;
       let namaAdmin = "Admin Sekolah";
       try {
-        // Migrasi Tahap A: TTD setelan server, dibaca lewat lib/ttd.
+        // Blok kanan "Mengetahui" = Kepala Sekolah (lib/ttd).
         const g = bacaTtdGuru();
-        const a = bacaTtdAdmin();
-        const n = bacaNamaTtdAdmin();
         if (g && g.startsWith("data:image/")) ttdGuru = g;
-        if (a && a.startsWith("data:image/")) ttdAdmin = a;
-        if (n && n.trim()) namaAdmin = n.trim();
+        const penanda = penandaTanganMengetahui();
+        namaAdmin = penanda.nama;
+        ttdAdmin = penanda.ttd;
       } catch {
         /* abaikan — kolom TTD dikosongkan */
       }
@@ -973,9 +976,7 @@ export default function HonorPage() {
               />
               <div className="h-teacher-text">
                 <p className="h-teacher-name">{profil.nama}</p>
-                {labelPenugasan(profil) && (
-                  <span className="h-teacher-pill">{labelPenugasan(profil)}</span>
-                )}
+                <BarisIdentitasGuru profil={profil} rapat />
               </div>
             </section>
 

@@ -214,3 +214,28 @@ export function pemegangJabatan(
   }
   return null;
 }
+
+/** Normalisasi nama jabatan untuk pencocokan tahan kapital/spasi. */
+export function normalisasiNamaJabatan(nama: string): string {
+  return nama.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Record guru/admin pertama (urutan dataset) yang jabatannya
+ * "Kepala Sekolah" — penanda tangan "Mengetahui" pada slip gaji
+ * (penegasan user 2026-12-10: bukan Admin Sekolah generik).
+ * Null bila belum ada yang ditetapkan berjabatan itu.
+ */
+export function kepalaSekolahDariDataset<T extends { nama: string }>(
+  dataset: T[],
+  katalog: Jabatan[],
+  penugasan: PetaJabatanGuru,
+): T | null {
+  for (const g of dataset) {
+    const jab = jabatanDariSlug(katalog, penugasan, slugDariNama(g.nama));
+    if (jab && normalisasiNamaJabatan(jab.nama) === "kepala sekolah") {
+      return g;
+    }
+  }
+  return null;
+}
