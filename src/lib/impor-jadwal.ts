@@ -1,7 +1,10 @@
 // Impor Jadwal Massal dari Excel — Presensi V2 (tahap frontend).
 //
-// Alur: Admin Sekolah mengunduh template .xlsx (ExcelJS), mengisinya,
-// mengunggah kembali di halaman Atur Jadwal (/admin/jadwal-guru).
+// Alur: Admin Sekolah mengunduh template .xlsx per jenjang (ExcelJS),
+// mengisinya, mengunggah kembali lewat tab SMP/SMA di halaman Atur
+// Jadwal (/admin/jadwal-guru). Jenjang dikunci tab: baris jenjang lain
+// berstatus "dilewati" (tidak ikut tersimpan), sehingga berkas gabungan
+// lama tetap bisa diunggah di kedua tab.
 // Berkas dibaca & divalidasi SUPER TELITI per baris di modul ini —
 // tidak ada data yang disimpan sebelum admin meninjau hasil dan
 // menekan tombol Simpan. Baris yang lolos disimpan lewat lib
@@ -29,6 +32,14 @@ import {
 /* ================= Template ================= */
 
 export const NAMA_BERKAS_TEMPLATE = "Template-Jadwal-Guru.xlsx";
+
+export type JenjangImpor = "SMP" | "SMA";
+export type ModeImpor = "tambah" | "ganti";
+
+/** Nama berkas template: per jenjang bila jenjang disebut. */
+export function namaBerkasTemplate(jenjang?: JenjangImpor): string {
+  return jenjang ? `Template-Jadwal-${jenjang}.xlsx` : NAMA_BERKAS_TEMPLATE;
+}
 
 /** Kolom template PERSIS sesuai urutan ini (baris header sheet Jadwal). */
 export const KOLOM_TEMPLATE = [
@@ -88,7 +99,9 @@ function tulisHeader(ws: ExcelJS.Worksheet, baris: number) {
  * - Sheet "Petunjuk": langkah pengisian & aturan format.
  * - Sheet "Contoh Pengisian": 3 baris contoh terisi.
  */
-export function bangunTemplateImporJadwal(): ExcelJS.Workbook {
+export function bangunTemplateImporJadwal(
+  jenjang?: JenjangImpor,
+): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Presensi V2 — Admin Sekolah";
   wb.created = new Date();
@@ -98,19 +111,22 @@ export function bangunTemplateImporJadwal(): ExcelJS.Workbook {
   pasangLebarKolom(ws);
   ws.mergeCells("A1:H1");
   const judul = ws.getCell("A1");
-  judul.value =
-    "TEMPLATE JADWAL MENGAJAR — isi mulai baris data, jangan mengubah nama kolom";
+  judul.value = jenjang
+    ? `TEMPLATE JADWAL MENGAJAR ${jenjang} — isi mulai baris data, jangan mengubah nama kolom`
+    : "TEMPLATE JADWAL MENGAJAR — isi mulai baris data, jangan mengubah nama kolom";
   judul.font = { bold: true, size: 12, color: { argb: HIJAU_GELAP } };
   judul.alignment = { horizontal: "left", vertical: "middle" };
   ws.getRow(1).height = 26;
 
   tulisHeader(ws, 2);
 
-  // 30 baris kosong bergaris siap isi (baris 3..32).
+  // 30 baris kosong bergaris siap isi (baris 3..32). Template per
+  // jenjang: kolom Jenjang sudah terisi jenjang itu di semua baris data.
   for (let r = 3; r <= 32; r++) {
     for (let c = 1; c <= KOLOM_TEMPLATE.length; c++) {
       ws.getCell(r, c).border = batasTipis;
     }
+    if (jenjang) ws.getCell(r, 4).value = jenjang;
     ws.getRow(r).height = 20;
   }
   // Validasi daftar untuk kolom Hari (A) & Jenjang (D) — baris 3..102
@@ -127,10 +143,12 @@ export function bangunTemplateImporJadwal(): ExcelJS.Workbook {
     ws.getCell(r, 4).dataValidation = {
       type: "list",
       allowBlank: true,
-      formulae: ['"SMP,SMA"'],
+      formulae: [jenjang ? `"${jenjang}"` : '"SMP,SMA"'],
       showErrorMessage: true,
       errorTitle: "Jenjang tidak sah",
-      error: "Pilih jenjang SMP atau SMA.",
+      error: jenjang
+        ? `Template ini khusus jenjang ${jenjang} — kolom Jenjang harus ${jenjang}.`
+        : "Pilih jenjang SMP atau SMA.",
     };
   }
   ws.views = [{ state: "frozen", ySplit: 2, topLeftCell: "A3" }];
@@ -139,18 +157,24 @@ export function bangunTemplateImporJadwal(): ExcelJS.Workbook {
   const petunjuk = wb.addWorksheet("Petunjuk");
   petunjuk.getColumn(1).width = 118;
   const barisPetunjuk = [
-    "PETUNJUK PENGISIAN TEMPLATE JADWAL MENGAJAR",
+    jenjang
+      ? `PETUNJUK PENGISIAN TEMPLATE JADWAL MENGAJAR ${jenjang}`
+      : "PETUNJUK PENGISIAN TEMPLATE JADWAL MENGAJAR",
     "",
     "1. Buka lembar “Jadwal”. Isi data mulai baris 3, di bawah baris judul kolom berwarna hijau.",
     "2. Jangan mengubah nama kolom pada baris judul — sistem membaca data dari nama kolom tersebut.",
     "3. Kolom Hari hanya boleh diisi: Senin, Selasa, Rabu, Kamis, Jumat, atau Sabtu. Tidak ada jadwal hari Minggu.",
     "4. Kolom Nama Guru harus sama dengan nama guru pada menu Data Guru. Gelar boleh ditulis — sistem tetap mengenali nama guru.",
     "5. Kolom Mata Pelajaran mengikuti katalog mapel pada menu Data & Mapel. Mapel di luar katalog tetap boleh disimpan, tetapi akan ditandai sebagai Peringatan saat peninjauan.",
-    "6. Kolom Jenjang hanya boleh diisi SMP atau SMA.",
+    jenjang
+      ? `6. Kolom Jenjang sudah terisi ${jenjang} — jangan diubah. Template ini khusus jadwal ${jenjang}; jadwal jenjang sebelah diisi di template-nya sendiri.`
+      : "6. Kolom Jenjang hanya boleh diisi SMP atau SMA.",
     "7. Kolom Kelas diisi nama kelas, contoh: VII A, 9A, XI IPA 1. Kolom Ruang diisi nama ruang, contoh: R. 1, Ruang 9A (boleh dikosongkan).",
     "8. Kolom Jam Mulai dan Jam Selesai ditulis dengan format 24 jam, contoh 07.00 atau 07:00. Jam Selesai harus setelah Jam Mulai.",
     "9. Jumlah JP TIDAK perlu diisi — dihitung otomatis dari Jam Mulai dan Jam Selesai saat peninjauan.",
-    "10. Simpan berkas dalam format Excel (.xlsx), lalu unggah di aplikasi: menu Admin → Atur Jadwal → Impor Jadwal dari Excel.",
+    jenjang
+      ? `10. Simpan berkas dalam format Excel (.xlsx), lalu unggah di aplikasi: menu Admin → Atur Jadwal → Impor Jadwal dari Excel → tab ${jenjang} → Unggah Berkas ${jenjang}.`
+      : "10. Simpan berkas dalam format Excel (.xlsx), lalu unggah di aplikasi: menu Admin → Atur Jadwal → Impor Jadwal dari Excel.",
     "11. Setelah diunggah, periksa halaman Peninjauan terlebih dahulu. Baris berstatus Galat tidak dapat disimpan — perbaiki di berkas lalu unggah ulang, atau simpan baris yang Valid saja.",
     "12. Lihat lembar “Contoh Pengisian” untuk contoh baris yang benar.",
   ];
@@ -170,11 +194,18 @@ export function bangunTemplateImporJadwal(): ExcelJS.Workbook {
   const contoh = wb.addWorksheet("Contoh Pengisian");
   pasangLebarKolom(contoh);
   tulisHeader(contoh, 1);
-  const barisContoh: string[][] = [
-    ["Senin", "Nabila Windasari, S.Pd.", "Matematika", "SMP", "VII A", "R. 1", "07.00", "08.30"],
-    ["Senin", "Ustadz Ahmad Fauzi, S.Pd", "Matematika", "SMA", "XI IPA 1", "R. 5", "09.00", "10.30"],
-    ["Selasa", "Siti Nurhaliza, M.Pd", "Bahasa Indonesia", "SMP", "VIII B", "R. 2", "07.00", "08.30"],
-  ];
+  const barisContoh: string[][] =
+    jenjang === "SMA"
+      ? [
+          ["Senin", "Ustadz Ahmad Fauzi, S.Pd", "Matematika", "SMA", "XI IPA 1", "R. 5", "09.00", "10.30"],
+          ["Selasa", "Nabila Windasari, S.Pd.", "Matematika", "SMA", "X-1", "R. 4", "07.30", "09.00"],
+          ["Rabu", "Siti Nurhaliza, M.Pd", "Bahasa Indonesia", "SMA", "XII IPS 2", "R. 6", "07.00", "08.30"],
+        ]
+      : [
+          ["Senin", "Nabila Windasari, S.Pd.", "Matematika", "SMP", "VII A", "R. 1", "07.00", "08.30"],
+          ["Senin", "Ustadz Ahmad Fauzi, S.Pd", "Matematika", "SMP", "IX B", "R. 3", "09.00", "10.30"],
+          ["Selasa", "Siti Nurhaliza, M.Pd", "Bahasa Indonesia", "SMP", "VIII B", "R. 2", "07.00", "08.30"],
+        ];
   barisContoh.forEach((nilai, ri) => {
     nilai.forEach((v, ci) => {
       const sel = contoh.getCell(ri + 2, ci + 1);
@@ -460,11 +491,12 @@ export async function bacaBerkasImpor(
       jamMulai: ambil(kol.jamMulai),
       jamSelesai: ambil(kol.jamSelesai),
     };
+    /* Baris yang hanya berisi Jenjang (template per jenjang mengisi
+       kolom itu di semua baris data) dianggap baris kosong. */
     const semuaKosong = [
       mentah.hari,
       mentah.guru,
       mentah.mapel,
-      mentah.jenjang,
       mentah.kelas,
       mentah.ruang,
       mentah.jamMulai,
@@ -478,14 +510,28 @@ export async function bacaBerkasImpor(
 
 /* ================= Validasi per baris ================= */
 
-export type StatusBarisImpor = "valid" | "peringatan" | "galat";
+export type StatusBarisImpor = "valid" | "peringatan" | "galat" | "dilewati";
 
 export interface KonteksImpor {
-  /** Dataset Data Guru: slug hasil slugGuru(nama) + nama resmi. */
-  guru: { slug: string; nama: string }[];
+  /** Dataset Data Guru: slug hasil slugGuru(nama) + nama resmi.
+      jenjangPenugasan (mis. "SMP", "SMA", "SMP/SMA") bila ada dipakai
+      untuk peringatan guru yang belum ditugaskan di jenjang baris. */
+  guru: { slug: string; nama: string; jenjangPenugasan?: string }[];
   katalog: { smp: string[]; sma: string[] };
   jadwalTersimpan: EntriJadwalGuru[];
   menitPerJp: number;
+  /** Jenjang tab yang mengunggah: baris jenjang lain = "dilewati". */
+  jenjangTerkunci?: JenjangImpor;
+  /** "ganti": jadwal tersimpan jenjang terkunci akan dihapus saat
+      simpan, jadi bentrok/duplikat melawannya diabaikan. */
+  mode?: ModeImpor;
+  /** Baris tercentang yang lolos di peninjauan tab jenjang sebelah
+      (belum disimpan) — bentrok melawannya = Galat lintas jenjang. */
+  calonLain?: EntriJadwalGuru[];
+  /** Nomor baris yang dicentang admin. Bila diisi, baris lolos yang
+      TIDAK dicentang tidak menghalangi baris lain (melepas centang
+      bisa menyembuhkan galat bentrok baris sesudahnya). */
+  pilihanNomor?: ReadonlySet<number> | readonly number[];
 }
 
 export interface HasilBarisImpor {
@@ -503,7 +549,7 @@ export interface HasilBarisImpor {
   ruangTampil: string;
   jamTampil: string;
   jpTampil: number | null;
-  /** Entri siap simpan (null bila galat). */
+  /** Entri siap simpan (null bila galat/dilewati). */
   entri: Omit<EntriJadwalGuru, "id"> | null;
 }
 
@@ -531,6 +577,17 @@ function kunciDuplikat(e: {
   ].join("|");
 }
 
+/** Kelas lazim untuk jenjangnya: SMP VII/VIII/IX atau 7/8/9, SMA
+    X/XI/XII atau 10/11/12 (boleh diikuti huruf/ruang, mis. "9A",
+    "XI IPA 1", "X-1"). Kelas generik "SMP"/"SMA" tidak lazim. */
+export function kelasLazim(kelas: string, jenjang: JenjangImpor): boolean {
+  const k = kelas.trim().toUpperCase();
+  if (!k || k === "SMP" || k === "SMA") return false;
+  return jenjang === "SMP"
+    ? /^(VII|VIII|IX|7|8|9)([^0-9]|$)/.test(k)
+    : /^(XII|XI|X|10|11|12)([^0-9]|$)/.test(k);
+}
+
 /**
  * Validasi seluruh baris mentah secara berurutan. Bentrok & duplikat
  * diperiksa melawan jadwal tersimpan DAN baris unggahan sebelumnya
@@ -541,8 +598,21 @@ export function validasiBarisImpor(
   konteks: KonteksImpor,
 ): HasilBarisImpor[] {
   const petaGuru = new Map(konteks.guru.map((g) => [g.slug, g]));
-  // Calon tersimpan: jadwal lama + baris unggahan yang sudah lolos.
-  const calon: EntriJadwalGuru[] = [...konteks.jadwalTersimpan];
+  const pilihan = konteks.pilihanNomor
+    ? new Set(konteks.pilihanNomor)
+    : null;
+  // Calon tersimpan: jadwal lama + calon tab sebelah + baris unggahan
+  // yang sudah lolos. Mode Ganti Semua: jadwal lama jenjang terkunci
+  // tidak ikut, karena akan dihapus saat simpan.
+  const tersimpanRelevan =
+    konteks.mode === "ganti" && konteks.jenjangTerkunci
+      ? konteks.jadwalTersimpan.filter(
+          (e) => e.jenjang !== konteks.jenjangTerkunci,
+        )
+      : konteks.jadwalTersimpan;
+  const calonLain = konteks.calonLain ?? [];
+  const idCalonLain = new Set(calonLain.map((e) => e.id));
+  const calon: EntriJadwalGuru[] = [...tersimpanRelevan, ...calonLain];
   const kunciCalon = new Set(calon.map((e) => kunciDuplikat(e)));
 
   return barisMentah.map((b) => {
@@ -586,6 +656,38 @@ export function validasiBarisImpor(
     const jenjang = jenjangTeks ? normalisasiJenjang(b.jenjang) : null;
     if (jenjangTeks && !jenjang) {
       galat.push(`Jenjang tidak dikenal: “${jenjangTeks}”. Isi SMP atau SMA.`);
+    }
+
+    /* --- Jenjang terkunci tab: baris jenjang lain dilewati --- */
+    if (
+      konteks.jenjangTerkunci &&
+      jenjang &&
+      jenjang !== konteks.jenjangTerkunci
+    ) {
+      const jm = normalisasiJam(b.jamMulai);
+      const js = normalisasiJam(b.jamSelesai);
+      const guruDilewati = guruTeks
+        ? petaGuru.get(slugGuru(guruTeks))
+        : undefined;
+      return {
+        nomor: b.nomor,
+        status: "dilewati" as const,
+        pesan: [
+          `Jenjang ${jenjang} — baris ini dilewati di tab ${konteks.jenjangTerkunci}, unggah lewat tab ${jenjang}.`,
+        ],
+        hariTampil: hari ?? (hariTeks || "—"),
+        guruTampil: guruDilewati ? guruDilewati.nama : guruTeks || "—",
+        mapelTampil: mapelTeks || "—",
+        jenjangTampil: jenjang,
+        kelasTampil: kelasTeks || "—",
+        ruangTampil: ruangTeks || "—",
+        jamTampil: jm && js ? `${jm}–${js}` : "—",
+        jpTampil:
+          jm && js && menitDariJam(js) > menitDariJam(jm)
+            ? hitungJpDariRentang(jm, js, konteks.menitPerJp).jp
+            : null,
+        entri: null,
+      };
     }
 
     /* --- Jam --- */
@@ -654,6 +756,22 @@ export function validasiBarisImpor(
     /* --- Kelas kosong = peringatan --- */
     if (!kelasTeks) {
       peringatan.push("Kolom Kelas kosong — jadwal disimpan tanpa nama kelas.");
+    } else if (jenjang && !kelasLazim(kelasTeks, jenjang)) {
+      peringatan.push(
+        `Kelas “${kelasTeks}” tidak lazim untuk jenjang ${jenjang} (lazimnya ${jenjang === "SMP" ? "VII/VIII/IX" : "X/XI/XII"}) — tetap disimpan apa adanya.`,
+      );
+    }
+
+    /* --- Guru belum ditugaskan di jenjang baris = peringatan --- */
+    if (guruKetemu && jenjang && guruKetemu.jenjangPenugasan) {
+      const penugasan = guruKetemu.jenjangPenugasan
+        .split("/")
+        .map((j) => j.trim().toUpperCase());
+      if (!penugasan.includes(jenjang)) {
+        peringatan.push(
+          `Guru ini di Data Guru ditugaskan jenjang ${guruKetemu.jenjangPenugasan}, belum mencakup ${jenjang} — jadwal tetap disimpan, periksa penugasannya di Data Guru.`,
+        );
+      }
     }
 
     /* --- Duplikat & bentrok (hanya bila identitas baris lengkap) --- */
@@ -683,14 +801,19 @@ export function validasiBarisImpor(
         );
         if (bentrok) {
           galat.push(
-            `Bentrok jam dengan jadwal ${bentrok.mapel} pukul ${bentrok.jamMulai}–${jamSelesaiDari(bentrok, konteks.menitPerJp)} hari ${bentrok.hari} untuk guru ini.`,
+            idCalonLain.has(bentrok.id)
+              ? `Bentrok jam dengan peninjauan ${bentrok.jenjang} yang belum disimpan: ${bentrok.mapel} pukul ${bentrok.jamMulai}–${jamSelesaiDari(bentrok, konteks.menitPerJp)} hari ${bentrok.hari} untuk guru ini. Simpan/batalkan tab ${bentrok.jenjang} dulu, atau lepas centang baris lawannya di tab itu.`
+              : `Bentrok jam dengan jadwal ${bentrok.mapel} pukul ${bentrok.jamMulai}–${jamSelesaiDari(bentrok, konteks.menitPerJp)} hari ${bentrok.hari} untuk guru ini.`,
           );
         }
       }
       if (galat.length === 0) {
         entri = calonEntri;
-        calon.push({ ...calonEntri, id: `impor-${b.nomor}` });
-        kunciCalon.add(kunci);
+        // Baris yang tidak dicentang tidak menghalangi baris lain.
+        if (!pilihan || pilihan.has(b.nomor)) {
+          calon.push({ ...calonEntri, id: `impor-${b.nomor}` });
+          kunciCalon.add(kunci);
+        }
       }
     }
 
