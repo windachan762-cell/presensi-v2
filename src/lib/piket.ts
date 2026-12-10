@@ -6,6 +6,7 @@ import {
   inisialDariNama,
 } from "./admin-data";
 import { bacaJadwalGuru, slugGuru } from "./jadwal-guru";
+import { dataSudahDikosongkan } from "./data-dikosongkan";
 import { profilGuruLogin } from "./dummy";
 
 /* Data contoh terstruktur untuk Form Piket (tahap frontend).
@@ -63,7 +64,10 @@ export const GURU_PIKET: GuruPiket[] = [
  * pola yang sama dengan opsiGuru di halaman Atur Jadwal admin, bukan
  * daftar nama statis. Id guru = slugGuru(nama) agar cocok dengan
  * guruSlug entri jadwal & kunci sesi izin. GURU_PIKET statis hanya
- * cadangan bila kedua sumber kosong.
+ * cadangan bila kedua sumber kosong DAN penanda Reset Total tidak
+ * aktif — sesudah Reset Total daftar harus KOSONG sungguhan (pola
+ * data-dikosongkan yang sama dengan pembaca ber-fallback benih lain),
+ * bukan guru contoh yang tidak nyata.
  */
 export function daftarGuruPiket(): GuruPiket[] {
   const hasil: GuruPiket[] = [];
@@ -96,9 +100,13 @@ export function daftarGuruPiket(): GuruPiket[] {
       });
     }
   } catch {
-    /* sumber tidak terbaca — pakai cadangan statis */
+    /* sumber tidak terbaca — jatuh ke keputusan cadangan di bawah */
   }
-  return hasil.length > 0 ? hasil : GURU_PIKET;
+  if (hasil.length > 0) return hasil;
+  /* Kedua sumber kosong. Penanda Reset Total aktif → kosong
+     sungguhan; tanpa penanda (pemasangan baru) perilaku lama utuh:
+     cadangan statis GURU_PIKET. */
+  return dataSudahDikosongkan() ? [] : GURU_PIKET;
 }
 
 export const TANGGAL_PIKET: string[] = [

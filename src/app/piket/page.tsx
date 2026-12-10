@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  GURU_PIKET,
   penggantiLogin,
   bacaKlaim,
   daftarGuruPiket,
@@ -12,6 +11,7 @@ import {
   simpanTerakhir,
   type GuruPiket,
 } from "../../lib/piket";
+import { EVT_DATA_DIKOSONGKAN } from "../../lib/data-dikosongkan";
 import {
   bacaJadwalGuru,
   jamSelesaiDari,
@@ -309,9 +309,12 @@ export default function PiketPage() {
   /* Seluruh entri Setting Jadwal Guru (sumber sesi yang digantikan). */
   const [entriSemua, setEntriSemua] = useState<EntriJadwalGuru[]>([]);
   /* Daftar guru yang bisa digantikan — dibangun dari dataset Data
-     Guru admin + nama unik Setting Jadwal Guru (bukan nama statis). */
-  const [daftarGuru, setDaftarGuru] = useState<GuruPiket[]>(GURU_PIKET);
-  const [guruId, setGuruId] = useState(GURU_PIKET[0].id);
+     Guru admin + nama unik Setting Jadwal Guru (bukan nama statis).
+     null = belum selesai dibaca dari perangkat ini; [] = selesai
+     dibaca dan memang kosong (mis. sesudah Reset Total) — keadaan
+     kosong yang jujur, BUKAN guru contoh statis. */
+  const [daftarGuru, setDaftarGuru] = useState<GuruPiket[] | null>(null);
+  const [guruId, setGuruId] = useState("");
   /* Menit WIB sekarang — pengaman jam lewat sesi piket. */
   const [menitSekarang, setMenitSekarang] = useState<number | null>(null);
   /* Sesi nyata hari ini — untuk menyembunyikan sesi yang guru aslinya
@@ -353,15 +356,32 @@ export default function PiketPage() {
     setIzin(bacaIzin());
     setLiburAktif(liburBerjalanHariIni());
     setTanggalYmd(sekarangWIB().tanggal);
-    setEntriSemua(bacaJadwalGuru());
-    setDaftarGuru(daftarGuruPiket());
+    /* Jadwal + daftar guru dibaca lewat satu penyegar agar penanda
+       Reset Total yang tiba belakangan (sinkron server oleh
+       PenjagaSesi) ikut menyegarkan halaman ini — pola yang sama
+       dengan halaman Verifikasi: data contoh tidak boleh muncul
+       lagi begitu penanda aktif. guruId diselaraskan ke guru
+       pertama agar kunci klaim selalu memakai guru yang tampil. */
+    const muatDataGuru = () => {
+      setEntriSemua(bacaJadwalGuru());
+      const daftar = daftarGuruPiket();
+      setDaftarGuru(daftar);
+      setGuruId((lama) =>
+        daftar.some((g) => g.id === lama) ? lama : (daftar[0]?.id ?? "")
+      );
+    };
+    muatDataGuru();
+    window.addEventListener(EVT_DATA_DIKOSONGKAN, muatDataGuru);
     setSesiHariIni(bacaSesi());
     /* Jam WIB berjalan: nilai awal + evaluasi ulang tiap 30 detik
        agar sesi yang baru lewat jam selesainya langsung terkunci. */
     const segarkan = () => setMenitSekarang(sekarangWIB().menit);
     segarkan();
     const id = window.setInterval(segarkan, 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(EVT_DATA_DIKOSONGKAN, muatDataGuru);
+    };
   }, []);
 
   /* Modal Info Piket: tutup dengan tombol Escape (audit R9,
@@ -378,16 +398,19 @@ export default function PiketPage() {
   const namaHariIni = namaHariDariYmd(tanggalYmd);
   const labelTanggal = labelTanggalDariYmd(tanggalYmd);
 
+  /* Guru terpilih efektif; null bila daftar belum terbaca atau
+     memang kosong (tidak ada guru yang bisa digantikan). */
   const guru = useMemo(
-    () => daftarGuru.find((g) => g.id === guruId) ?? daftarGuru[0],
+    () => daftarGuru?.find((g) => g.id === guruId) ?? daftarGuru?.[0] ?? null,
     [daftarGuru, guruId]
   );
 
   /* Kotak cari guru yang digantikan (ala repo: ketik nama/mapel). */
   const guruTampil = useMemo(() => {
+    const sumber = daftarGuru ?? [];
     const q = cariGuru.trim().toLowerCase();
-    if (!q) return daftarGuru;
-    return daftarGuru.filter(
+    if (!q) return sumber;
+    return sumber.filter(
       (g) =>
         g.nama.toLowerCase().includes(q) || g.mapel.toLowerCase().includes(q)
     );
@@ -398,15 +421,14 @@ export default function PiketPage() {
      Jadwal-guru adalah satu-satunya sumber — katalog contoh statis
      piket tidak dipakai lagi. Guru tanpa entri hari ini menghasilkan
      daftar kosong (keadaan kosong yang jelas di bawah). */
-  const sesiJadwal = useMemo<EntriJadwalGuru[]>(
-    () =>
-      urutkanJadwal(
-        entriSemua.filter(
-          (e) => e.guruSlug === slugGuru(guru.nama) && e.hari === namaHariIni
-        )
-      ),
-    [entriSemua, guru, namaHariIni]
-  );
+  const sesiJadwal = useMemo<EntriJadwalGuru[]>(() => {
+    if (!guru) return [];
+    return urutkanJadwal(
+      entriSemua.filter(
+        (e) => e.guruSlug === slugGuru(guru.nama) && e.hari === namaHariIni
+      )
+    );
+  }, [entriSemua, guru, namaHariIni]);
 
   type StatusPiket = "bebas" | "saya" | "sendiri" | "lewat" | "nanti";
 
@@ -502,7 +524,8 @@ export default function PiketPage() {
      sesi jadwal, dan sebaliknya. */
   const regulerTerpilih = izinTerpilih ? null : jadwalTerpilih;
   const jumlahTerpilih = regulerTerpilih || izinTerpilih ? 1 : 0;
-  const kosong = sesiJadwal.length === 0 && sesiIzin.length === 0;
+  const kosong =
+    !guru || (sesiJadwal.length === 0 && sesiIzin.length === 0);
 
   function gantiKonteks(g: string) {
     setGuruId(g);
@@ -547,7 +570,7 @@ export default function PiketPage() {
       lokasi: lokasiRef.current ?? null,
       statusVerifikasi: "menunggu",
       hasilBeku,
-      menggantikan: guru.nama,
+      menggantikan: guru?.nama ?? "",
       alasanPiket: alasan.trim(),
       diajukanPada: new Date().toISOString(),
     });
@@ -555,7 +578,7 @@ export default function PiketPage() {
       { tipe: "peran", peran: "admin" },
       "presensi",
       `Presensi piket masuk — ${PENGGANTI.nama}`,
-      `Menggantikan ${guru.nama} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`
+      `Menggantikan ${guru?.nama ?? ""} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`
     );
     return record;
   }
@@ -569,6 +592,12 @@ export default function PiketPage() {
     if (aktif) {
       setError(
         `Masih ada sesi ${aktif.jenis === "piket" ? "piket" : "mengajar"} yang berlangsung (${aktif.mapel} · ${aktif.jamMulai}–${aktif.jamSelesai}). Selesaikan sesi itu dulu sebelum mengklaim piket.`
+      );
+      return;
+    }
+    if (!guru) {
+      setError(
+        "Belum ada guru yang bisa digantikan — data guru masih kosong."
       );
       return;
     }
@@ -819,6 +848,18 @@ export default function PiketPage() {
           <span className="p-label" id="k-guru-label">
             Pilih Guru yang Digantikan
           </span>
+          {daftarGuru === null ? (
+            <p className="k-note" style={{ marginTop: 0 }}>
+              Memuat daftar guru…
+            </p>
+          ) : !guru ? (
+            <p className="k-empty">
+              Belum ada guru yang bisa digantikan — data guru masih
+              kosong. Guru akan tampil di sini setelah ditambahkan oleh
+              Admin Sekolah beserta jadwal mengajarnya.
+            </p>
+          ) : (
+            <>
           <button
             type="button"
             className="k-person-field"
@@ -883,6 +924,8 @@ export default function PiketPage() {
               </div>
             </>
           )}
+            </>
+          )}
         </section>
 
         {liburAktif && (
@@ -909,9 +952,16 @@ export default function PiketPage() {
 
           {sesiJadwal.length === 0 ? (
             <p className="k-empty">
-              Guru ini tidak memiliki jadwal mengajar hari ini
-              {namaHariIni ? ` (${namaHariIni})` : ""} menurut Setting Jadwal
-              Guru Admin Sekolah, jadi tidak ada sesi yang bisa digantikan.
+              {guru ? (
+                <>
+                  Guru ini tidak memiliki jadwal mengajar hari ini
+                  {namaHariIni ? ` (${namaHariIni})` : ""} menurut Setting
+                  Jadwal Guru Admin Sekolah, jadi tidak ada sesi yang bisa
+                  digantikan.
+                </>
+              ) : (
+                "Belum ada guru yang bisa digantikan, jadi belum ada sesi yang bisa dipilih."
+              )}
             </p>
           ) : (
             <div className="k-schedule-list" role="radiogroup" aria-label="Jadwal yang digantikan">
