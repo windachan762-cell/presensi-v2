@@ -11,6 +11,8 @@ import GerbangMuat from "../components/GerbangMuat";
 import GerbangRute from "../components/GerbangRute";
 import { FaviconLogoSekolah } from "../components/LogoSekolah";
 import NavProgress from "../components/NavProgress";
+import PenjagaChunk from "../components/PenjagaChunk";
+import PenjagaChunkSebaris from "../components/PenjagaChunkSebaris";
 import PenjagaSesi from "../components/PenjagaSesi";
 import PopupHasilGlobal from "../components/PopupHasilGlobal";
 
@@ -39,10 +41,14 @@ export default function RootLayout({
             globals.css belum tiba; gerbang bermerek menutupinya dan
             terangkat mulus sesudah window load / batas aman. */}
         <style dangerouslySetInnerHTML={{ __html: CSS_KRITIS }} />
+        {/* Penjaga chunk basi lapis awal: skrip sebaris sebelum
+            chunk mana pun — sesi terbuka saat deploy pulih sendiri. */}
+        <PenjagaChunkSebaris />
         <GerbangMuat />
         {/* Favicon situs mengikuti logo sekolah yang diatur admin. */}
         <FaviconLogoSekolah />
         <NavProgress />
+        <PenjagaChunk />
         <PenjagaSesi />
         <PopupHasilGlobal />
         {/* Gerbang rute: halaman terproteksi tidak dirender sebelum

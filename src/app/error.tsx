@@ -4,14 +4,31 @@
    berakhir di layar putih "Application error" tanpa jalan keluar
    (kejadian 2026-12-11). Pengguna diberi jalan pemulihan yang
    jelas: muat ulang, atau kembali ke halaman masuk. Ini jaring
-   pengaman terakhir — akar masalah tetap diperbaiki di logikanya. */
+   pengaman terakhir — akar masalah tetap diperbaiki di logikanya.
+   Exception persisnya dilaporkan ke server (terbatas, tanpa data
+   pribadi) agar bisa didiagnosis; chunk basi sesudah deploy
+   dimuat ulang otomatis sekali. */
+
+import { useEffect } from "react";
+import {
+  apakahGalatChunk,
+  laporkanErrorKlien,
+  muatUlangSekaliUntukChunk,
+} from "../lib/laporan-error-klien";
 
 export default function GalatGlobal({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    laporkanErrorKlien(error);
+    if (apakahGalatChunk(error)) {
+      muatUlangSekaliUntukChunk();
+    }
+  }, [error]);
   return (
     <main
       style={{

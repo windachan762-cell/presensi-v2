@@ -30,6 +30,7 @@ export const JABATAN_AWAL: Jabatan[] = [
 
 /** Slug stabil dari nama guru — kunci penugasan jabatan & pencocokan riwayat. */
 export function slugDariNama(nama: string): string {
+  if (typeof nama !== "string") return "";
   return nama
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -58,12 +59,28 @@ function simpanJSON(kunci: string, nilai: unknown) {
 // ---------- Sinkronisasi server (Migrasi Tahap A) ----------
 
 function mentahJabatan(): Jabatan[] {
-  const data = bacaJSON<Jabatan[]>(KUNCI_JABATAN);
-  return Array.isArray(data) ? data : [];
+  const data = bacaJSON<unknown>(KUNCI_JABATAN);
+  return Array.isArray(data)
+    ? (data.filter(
+        (j) =>
+          !!j &&
+          typeof j === "object" &&
+          !Array.isArray(j) &&
+          typeof (j as Jabatan).id === "string" &&
+          typeof (j as Jabatan).nama === "string",
+      ) as Jabatan[])
+    : [];
 }
 function mentahPenugasan(): PetaJabatanGuru {
-  const data = bacaJSON<PetaJabatanGuru>(KUNCI_JABATAN_GURU);
-  return data && typeof data === "object" ? data : {};
+  const data = bacaJSON<unknown>(KUNCI_JABATAN_GURU);
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const hasil: PetaJabatanGuru = {};
+  for (const [id, jabatanId] of Object.entries(
+    data as Record<string, unknown>,
+  )) {
+    if (typeof jabatanId === "string") hasil[id] = jabatanId;
+  }
+  return hasil;
 }
 
 function pastikanSinkronJabatan() {
@@ -180,8 +197,10 @@ export type PetaJabatanGuru = Record<string, string>;
 
 export function bacaPenugasanJabatan(): PetaJabatanGuru {
   pastikanSinkronJabatan();
-  const data = bacaJSON<PetaJabatanGuru>(KUNCI_JABATAN_GURU);
-  if (data && typeof data === "object") return data;
+  const data = bacaJSON<unknown>(KUNCI_JABATAN_GURU);
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    return mentahPenugasan();
+  }
   /* Kunci belum pernah ada di perangkat ini: penugasan contoh
      guru bawaan hanya CADANGAN BACA lokal. JANGAN pernah
      menanam/mendorongnya ke server dari sini — profil peramban
