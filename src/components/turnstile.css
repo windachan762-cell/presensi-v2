@@ -1,0 +1,129 @@
+/* Wadah bermerek widget Turnstile di halaman masuk
+   (pempercantik CAPTCHA 2026-12-10). Kerangka berukuran tetap
+   (kepala + badan min 65px) agar formulir tidak bergeser saat
+   widget muncul/selesai; kemunculan diruntuhkan mulus <300ms
+   dengan transform/opacity saja. */
+
+@keyframes ts-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ts-shell {
+  border: 1.5px solid #c7d1ca;
+  border-radius: 12px;
+  background: #f7faf8;
+  padding: 12px 14px 14px;
+  animation: ts-masuk 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ts-shell.ts-berhasil {
+  border-color: #0a5f45;
+  background: #f0f8f4;
+}
+
+.ts-shell.ts-gagal {
+  border-color: #d8a09a;
+  background: #fdf3f1;
+}
+
+.ts-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ts-shield {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: #0a5f45;
+}
+
+.ts-title {
+  font-size: clamp(13.5px, 3.8vw, 15px);
+  font-weight: 700;
+  color: #14171a;
+}
+
+.ts-status {
+  margin-left: auto;
+  font-size: clamp(12px, 3.4vw, 13px);
+  font-weight: 600;
+  color: #5b6b66;
+  white-space: nowrap;
+}
+
+.ts-shell.ts-berhasil .ts-status {
+  color: #0a5f45;
+}
+
+.ts-shell.ts-gagal .ts-status {
+  color: #b3261e;
+}
+
+.ts-body {
+  position: relative;
+  min-height: 65px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Catatan saat memuat melayang di tengah area widget yang masih
+   kosong — tinggi wadah tidak berubah saat widget tiba. */
+.ts-note-melayang {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+.ts-mount {
+  min-height: 65px;
+  display: flex;
+  justify-content: center;
+}
+
+.ts-note {
+  margin: 8px 0 0;
+  font-size: clamp(12.5px, 3.6vw, 13.5px);
+  line-height: 1.5;
+  color: #5b6b66;
+  text-align: center;
+}
+
+.ts-note-gagal {
+  color: #b3261e;
+}
+
+.ts-retry {
+  margin-top: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 10px;
+  border: 1.5px solid #0a5f45;
+  background: #ffffff;
+  color: #0a5f45;
+  font-size: clamp(13.5px, 3.8vw, 15px);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ts-retry:hover {
+  background: #0a5f45;
+  color: #ffffff;
+}

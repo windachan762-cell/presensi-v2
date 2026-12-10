@@ -785,19 +785,9 @@ export default function HomePage() {
 
         {wajibCaptcha && konfigCaptcha && (
           <div className="field-group-spaced">
-            {konfigCaptcha.mode === "adaptif" && (
-              <p
-                role="status"
-                style={{
-                  margin: "0 0 8px",
-                  color: "#5b6b66",
-                  fontSize: "clamp(12.5px, 3.6vw, 13.5px)",
-                  lineHeight: 1.5,
-                }}
-              >
-                Untuk keamanan, selesaikan verifikasi berikut.
-              </p>
-            )}
+            {/* Wadah bermerek "Verifikasi Keamanan" dari widget
+                sendiri membawa label + statusnya (pempercantik
+                CAPTCHA 2026-12-10) — paragraf pembantu lama gugur. */}
             <TurnstileWidget
               ref={turnstileRef}
               siteKey={konfigCaptcha.siteKey}
