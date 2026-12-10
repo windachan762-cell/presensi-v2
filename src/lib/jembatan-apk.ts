@@ -1,0 +1,61 @@
+/* Jembatan APK Presensi (window.PresensiNative) — pembaca kecil
+   tanpa ketergantungan, dipakai registrasi token FCM dan jalur
+   keluar. Di peramban biasa jembatan tidak ada: semua fungsi
+   mengembalikan null dengan diam, tanpa error. */
+
+interface JembatanPresensiNative {
+  getToken?: () => unknown;
+  getDeviceInfo?: () => unknown;
+}
+
+function jembatan(): JembatanPresensiNative | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const j = (window as unknown as { PresensiNative?: unknown })
+      .PresensiNative;
+    if (j && (typeof j === "object" || typeof j === "function")) {
+      return j as JembatanPresensiNative;
+    }
+  } catch {
+    /* abaikan */
+  }
+  return null;
+}
+
+/** true bila halaman berjalan di dalam WebView APK Presensi. */
+export function diDalamApkFcm(): boolean {
+  return jembatan() !== null;
+}
+
+/** Token registrasi FCM perangkat ini dari APK. Token bisa belum
+    siap pada detik pertama aplikasi dibuka (Firebase masih
+    mendaftar) — pemanggil mencoba lagi berkala. */
+export function bacaTokenFcmApk(): string | null {
+  const j = jembatan();
+  if (!j || typeof j.getToken !== "function") return null;
+  try {
+    const t = j.getToken();
+    return typeof t === "string" && t.trim().length >= 20 ? t.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Label perangkat ringkas dari getDeviceInfo APK (untuk daftar
+    perangkat terdaftar di server); kosong bila tidak tersedia. */
+export function labelPerangkatApk(): string {
+  const j = jembatan();
+  if (!j || typeof j.getDeviceInfo !== "function") return "";
+  try {
+    let data: unknown = j.getDeviceInfo();
+    if (typeof data === "string") data = JSON.parse(data);
+    if (!data || typeof data !== "object") return "";
+    const o = data as Record<string, unknown>;
+    const bagian = [o.namaPerangkat, o.model, o.versiAplikasi]
+      .filter((v): v is string => typeof v === "string" && !!v.trim())
+      .map((v) => v.trim());
+    return bagian.join(" · ").slice(0, 200);
+  } catch {
+    return "";
+  }
+}

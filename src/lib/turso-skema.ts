@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "6";
+export const VERSI_SKEMA = "7";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -340,6 +340,19 @@ export const SKEMA_DDL: string[] = [
     data TEXT NOT NULL DEFAULT '[]',
     diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
+  /* Skema v7 (FCM push): token registrasi perangkat APK per akun.
+     Satu baris per token perangkat; token yang sama berpindah akun
+     mengikuti login terakhir di perangkat itu. Token mati
+     (UNREGISTERED dsb.) dibersihkan pengirim server. */
+  `CREATE TABLE IF NOT EXISTS token_fcm (
+    token TEXT PRIMARY KEY,
+    email TEXT NOT NULL DEFAULT '',
+    pengguna_id TEXT NOT NULL DEFAULT '',
+    perangkat TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_token_fcm_email ON token_fcm (email)`,
 ];
 
 /* Kolom tambahan skema v4 (audit 2026-12-09, butir S3): penanda
@@ -362,7 +375,7 @@ export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
 ];
 
 /** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6", "7"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql).
     Dipakai sebagai daftar CADANGAN/pengetahuan aplikasi — enumerasi
@@ -408,4 +421,5 @@ export const TABEL_V2 = [
   "tantangan_login",
   "kode_pemulihan_server",
   "login_gagal",
+  "token_fcm",
 ];
