@@ -1,0 +1,18 @@
+/* Judul halaman tampil UTUH — aturan user: judul/nama tidak pernah
+   dipotong ellipsis (laporan user: "Setting Jadwal Guru" tampil
+   "Setting Jadw…" di layar sempit).
+
+   Berkas ini SENGAJA terpisah dari globals.css dan diimpor SESUDAH
+   globals.css di layout akar: aturan di sini menimpa deklarasi
+   nowrap/ellipsis lama pada kelas judul yang sama (urutan kaskade),
+   tanpa harus mengubah globals.css yang besar. Kelas .l-subheader
+   h1 (header admin) diatur langsung di admin/lain.css. */
+
+.s-header-title,
+.s-subheader-title,
+.z-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}

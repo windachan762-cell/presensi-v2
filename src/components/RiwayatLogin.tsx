@@ -4,22 +4,27 @@ import "./riwayat-login.css";
 import { useEffect, useRef, useState } from "react";
 import {
   formatWaktuWib,
+  kunciEntriRiwayat,
+  tentukanEntriAktif,
   waktuLogin,
   type EntriRiwayatLogin,
 } from "../lib/riwayat-login";
-import { bacaSesiLogin } from "../lib/sesi-login";
+import { bacaSesiLogin, type SesiLogin } from "../lib/sesi-login";
 import { tautanPeta, teksKoordinat } from "../lib/lokasi";
 import { urlSematanPeta, type ProviderPeta } from "../lib/sumber-peta";
 import { useProviderPeta } from "./SumberPeta";
 
 /**
  * Daftar RIWAYAT LOGIN — tampilan menyamai web V1: avatar inisial,
- * nama tebal (+ lencana "Sesi ini" pada sesi yang sedang berjalan),
- * nama perangkat semibold + pil jenis perangkat + penanda
- * "via Aplikasi" untuk WebView APK, baris "{peramban} · {os}", lalu
- * IP utuh (mono, boleh membungkus) · waktu login bersahabat WIB ·
- * kota lokasi bila ada. Hanya login BERHASIL yang tercatat
- * (semantik V1).
+ * nama tebal + lencana status sesi ("Aktif" hijau untuk sesi yang
+ * sedang dipakai di perangkat ini, "Tidak Aktif" redup untuk sesi
+ * lama / sesi akun lain), nama perangkat semibold + pil jenis
+ * perangkat + penanda "via Aplikasi" untuk WebView APK, baris
+ * "{peramban} · {os}", lalu IP utuh (mono, boleh membungkus) ·
+ * waktu login bersahabat WIB · kota lokasi bila ada. Hanya login
+ * BERHASIL yang tercatat (semantik V1). Status aktif dinilai dari
+ * sesi berjalan pada perangkat/peramban ini saja (tentukanEntriAktif
+ * di lib riwayat-login: jalur id sesi + jalur warisan cap waktu).
  *
  * Setiap baris dapat diketuk (target ≥48px) untuk membuka modal
  * DETAIL RIWAYAT LOGIN: label:nilai lengkap termasuk koordinat,
@@ -103,11 +108,11 @@ function BarisDetail({
 
 function DetailRiwayatLogin({
   entri,
-  sesiIni,
+  aktif,
   onTutup,
 }: {
   entri: EntriRiwayatLogin;
-  sesiIni: boolean;
+  aktif: boolean;
   onTutup: () => void;
 }) {
   const info = entri.info;
@@ -171,10 +176,17 @@ function DetailRiwayatLogin({
         <h2 className="rl-detail-judul">Detail Riwayat Login</h2>
         <p className="rl-detail-subjudul">
           {info.namaPerangkat}
-          {sesiIni ? " · sesi yang sedang berjalan" : ""}
+          {aktif ? " · sesi yang sedang berjalan" : ""}
         </p>
 
         <div className="rl-detail-grid">
+          <BarisDetail label="Status Sesi">
+            <span
+              className={`rl-pill ${aktif ? "rl-pill-aktif" : "rl-pill-nonaktif"}`}
+            >
+              {aktif ? "Aktif" : "Tidak Aktif"}
+            </span>
+          </BarisDetail>
           <BarisDetail label="Akun">
             {entri.nama || "—"}
             {entri.email && (
@@ -255,14 +267,19 @@ export default function RiwayatLogin({
   entri: EntriRiwayatLogin[];
   teksKosong?: string;
 }) {
-  /* Id sesi berjalan dibaca sesudah mount (penyimpanan peramban)
-     untuk lencana "Sesi ini" — pola yang sama dengan V1 (baris yang
-     session_id-nya sama dengan sesi pemanggil). */
-  const [idSesiBerjalan, setIdSesiBerjalan] = useState<string | null>(null);
+  /* Sesi berjalan dibaca sesudah mount (penyimpanan peramban) untuk
+     menilai status Aktif tiap entri — id sesi dicocokkan, entri
+     warisan tanpa id dinilai dari cap waktu + akun yang sama. */
+  const [sesiBerjalan, setSesiBerjalan] = useState<SesiLogin | null>(null);
   const [terpilih, setTerpilih] = useState<EntriRiwayatLogin | null>(null);
   useEffect(() => {
-    setIdSesiBerjalan(bacaSesiLogin()?.idSesi ?? null);
+    setSesiBerjalan(bacaSesiLogin());
   }, [entri]);
+
+  const aktifSet = tentukanEntriAktif(entri, sesiBerjalan);
+  const terpilihAktif = terpilih
+    ? aktifSet.has(kunciEntriRiwayat(terpilih))
+    : false;
 
   if (entri.length === 0) {
     return <p className="rl-kosong">{teksKosong}</p>;
@@ -274,7 +291,7 @@ export default function RiwayatLogin({
         const metaPeramban = [info.peramban, info.os]
           .filter(Boolean)
           .join(" · ");
-        const sesiIni = !!idSesiBerjalan && e.idSesi === idSesiBerjalan;
+        const aktif = aktifSet.has(kunciEntriRiwayat(e));
         const kota = e.lokasi?.alamat ? kotaSingkat(e.lokasi.alamat) : "";
         return (
           <button
@@ -290,9 +307,11 @@ export default function RiwayatLogin({
             <span className="rl-teks">
               <span className="rl-baris-nama">
                 <span className="rl-nama">{e.nama || "—"}</span>
-                {sesiIni && (
-                  <span className="rl-pill rl-pill-sesi">Sesi ini</span>
-                )}
+                <span
+                  className={`rl-pill ${aktif ? "rl-pill-aktif" : "rl-pill-nonaktif"}`}
+                >
+                  {aktif ? "Aktif" : "Tidak Aktif"}
+                </span>
               </span>
               <span className="rl-baris-perangkat">
                 <span className="rl-perangkat">{info.namaPerangkat}</span>
@@ -323,7 +342,7 @@ export default function RiwayatLogin({
       {terpilih && (
         <DetailRiwayatLogin
           entri={terpilih}
-          sesiIni={!!idSesiBerjalan && terpilih.idSesi === idSesiBerjalan}
+          aktif={terpilihAktif}
           onTutup={() => setTerpilih(null)}
         />
       )}

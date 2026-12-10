@@ -15,8 +15,11 @@
 //   pil jenis Ponsel/Tablet/Komputer, peramban + OS (dengan versi
 //   mayor), penanda "via Aplikasi" untuk WebView APK, alamat IP
 //   utuh, dan waktu bersahabat ("Hari ini · 07.12").
-// - Lencana "Sesi ini" pada baris milik sesi yang sedang berjalan
-//   (id sesi dicocokkan).
+// - Lencana status pada tiap baris: "Aktif" untuk sesi yang sedang
+//   dipakai di perangkat ini, "Tidak Aktif" untuk lainnya. Aktif
+//   dinilai dari id sesi yang cocok, atau — untuk entri warisan
+//   tanpa id sesi — cap waktu yang cocok dengan waktu masuk sesi
+//   berjalan pada akun yang sama (lihat tentukanEntriAktif).
 // - Entri tersimpan 60 hari lalu terhapus otomatis (dibersihkan
 //   malas saat dibaca/ditulis); simpanan dibatasi 50 per akun,
 //   yang DITAMPILKAN hanya 5 terbaru (kartu personal).
@@ -776,6 +779,73 @@ export function bacaSemuaRiwayatLogin(): RiwayatPerAkun[] {
   if (berubah) simpanPeta(peta);
   hasil.sort((a, b) => Date.parse(b.entri[0].pada) - Date.parse(a.entri[0].pada));
   return hasil;
+}
+
+/* ---------- Status aktif entri (sesi berjalan di perangkat ini) ---------- */
+
+/** Ringkasan sesi yang sedang berjalan di perangkat/peramban ini. */
+export interface SesiBerjalanRingkas {
+  idSesi: string;
+  email: string;
+  /** Waktu masuk sesi berjalan (ISO). */
+  masukPada: string;
+}
+
+/** Kunci identitas satu entri untuk perbandingan status aktif. */
+export function kunciEntriRiwayat(e: EntriRiwayatLoginMentah): string {
+  return `${e.email.trim().toLowerCase()}|${e.pada}|${e.idSesi}`;
+}
+
+/**
+ * Jendela kecocokan jalur warisan: entri lama dicatat oleh kode
+ * sebelum id sesi disimpan — cap waktu entri dan waktu masuk sesi
+ * ditulis dalam interaksi login yang sama, jadi selisihnya detik;
+ * 120 detik memberi ruang aman tanpa menelan login lain (login
+ * berurutan untuk akun yang sama jarang berjarak < 2 menit, dan
+ * hanya kandidat TERDEKAT yang dinyatakan aktif).
+ */
+export const TOLERANSI_AKTIF_WARISAN_MS = 120_000;
+
+/**
+ * Tentukan entri mana yang berstatus AKTIF — sesi yang sedang
+ * dipakai di perangkat/peramban ini:
+ * - Jalur id: idSesi entri sama dengan idSesi sesi berjalan.
+ * - Jalur warisan: entri TANPA id sesi (dicatat sebelum id sesi
+ *   disimpan) dinyatakan aktif bila cap waktunya cocok dengan
+ *   waktu masuk sesi berjalan UNTUK AKUN YANG SAMA — kasus nyata:
+ *   sesi lama yang dipulihkan "Ingat Saya", entrinya tidak membawa
+ *   id. Hanya satu kandidat terdekat dalam toleransi yang aktif.
+ * Semua entri lain (sesi lama, sesi akun lain) → tidak aktif.
+ * Mengembalikan Set kunci entri (lihat kunciEntriRiwayat).
+ */
+export function tentukanEntriAktif(
+  entri: EntriRiwayatLoginMentah[],
+  sesi: SesiBerjalanRingkas | null,
+): Set<string> {
+  const aktif = new Set<string>();
+  if (!sesi || !sesi.idSesi) return aktif;
+  for (const e of entri) {
+    if (e.idSesi && e.idSesi === sesi.idSesi) aktif.add(kunciEntriRiwayat(e));
+  }
+  const tSesi = Date.parse(sesi.masukPada);
+  if (!Number.isNaN(tSesi)) {
+    const emailSesi = sesi.email.trim().toLowerCase();
+    let terdekat: EntriRiwayatLoginMentah | null = null;
+    let selisihTerdekat = Infinity;
+    for (const e of entri) {
+      if (e.idSesi) continue;
+      if (e.email.trim().toLowerCase() !== emailSesi) continue;
+      const t = Date.parse(e.pada);
+      if (Number.isNaN(t)) continue;
+      const selisih = Math.abs(t - tSesi);
+      if (selisih <= TOLERANSI_AKTIF_WARISAN_MS && selisih < selisihTerdekat) {
+        terdekat = e;
+        selisihTerdekat = selisih;
+      }
+    }
+    if (terdekat) aktif.add(kunciEntriRiwayat(terdekat));
+  }
+  return aktif;
 }
 
 /* ---------- Format waktu ---------- */
