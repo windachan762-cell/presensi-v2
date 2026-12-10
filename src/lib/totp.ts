@@ -26,10 +26,20 @@
    {aktif, secret terkonfirmasi, sejak} hidup di catatan akun itu
    sendiri di peta ini, dikunci per ORANG seperti foto/kontak:
    pasangan pemilik↔guru bawaan berbagi satu catatan (satu orang),
-   staf sendiri, setiap guru dataset sendiri. Nilai saklar global
-   lama HANYA menjadi bawaan migrasi untuk tiga akun dummy dasar —
-   akun dataset tidak mewarisinya, dan catatan eksplisit per akun
-   selalu menang atas bawaan itu. */
+   staf sendiri, setiap guru dataset sendiri.
+
+   ATURAN FINAL LOGIN (perintah user 2026-12-10, menggantikan aturan
+   tiga-keadaan sebelumnya): halaman kode verifikasi HANYA muncul
+   bila akun berstatus AKTIF SUNGGUHAN = penyiapan autentikator
+   selesai (secret TOTP terkonfirmasi). Semua keadaan lain — belum
+   pernah mengaktifkan, sudah dinonaktifkan, maupun warisan "saklar
+   lama menyala tetapi penyiapan tidak pernah selesai" — masuk
+   LANGSUNG sesudah sandi tanpa halaman kode sama sekali. Jalur kode
+   bawaan 123456 untuk akun tanpa secret PENSIUN: tidak ada lagi
+   kode bawaan yang diterima di mana pun. Nilai saklar global lama
+   kini hanya dibaca untuk MENGENALI keadaan warisan itu di kartu
+   Keamanan (ditampilkan sebagai tidak aktif + tawaran penyiapan) —
+   ia tidak pernah lagi memutuskan tuntutan kode. */
 
 import { KUNCI_2FA } from "./pengaturan";
 import {
@@ -48,7 +58,13 @@ const DIGIT_KODE = 6;
 /** Jendela toleransi verifikasi: ±1 langkah dari langkah berjalan. */
 export const JENDELA_TOTP = 1;
 
-export type Status2FAAkun = "aktif" | "perlu-penyiapan" | "nonaktif";
+/** Status 2FA final per akun: "aktif" HANYA bila penyiapan
+    autentikator selesai (secret terkonfirmasi); selain itu
+    "nonaktif". Keadaan antara (saklar menyala / penyiapan dimulai
+    tetapi belum selesai) BUKAN status tersendiri — ia dilaporkan
+    terpisah oleh penyiapan2FABelumSelesai() untuk tampilan kartu
+    Keamanan, dan tidak pernah menuntut kode saat login. */
+export type Status2FAAkun = "aktif" | "nonaktif";
 
 export interface CatatanTotp {
   /** Keadaan saklar 2FA akun ini sendiri (eksplisit). Tidak ada
@@ -443,9 +459,11 @@ function adalahAkunDummy(email: string): boolean {
   return EMAIL_ASLI_DUMMY.includes(akun.emailAsli.trim().toLowerCase());
 }
 
-/** Nilai saklar global lama (migrasi saja): "nonaktif" eksplisit =
-    mati; selain itu (termasuk belum pernah ditulis) = menyala —
-    semantik yang sama seperti bacaStatus2FA lama. */
+/** Nilai saklar global lama: "nonaktif" eksplisit = mati; selain
+    itu (termasuk belum pernah ditulis) = menyala — semantik yang
+    sama seperti bacaStatus2FA lama. Kini HANYA dipakai
+    penyiapan2FABelumSelesai() untuk mengenali keadaan warisan di
+    kartu Keamanan; tidak ada jalur login yang membacanya. */
 function saklarGlobalLama(simpan: PenyimpananTotp): boolean {
   try {
     return simpan.getItem(KUNCI_2FA) !== "nonaktif";
@@ -553,8 +571,9 @@ export function verifikasiMasukTotp(
 /**
  * Nonaktifkan 2FA akun ini: secret & secret tertunda dibuang dan
  * keadaan eksplisit {aktif: false} dicatat — catatan eksplisit ini
- * penting agar bawaan migrasi saklar global (untuk akun dummy) tidak
- * menghidupkan lagi 2FA yang baru saja dimatikan. Akun/orang lain
+ * penting agar keadaan warisan saklar global (untuk akun dummy)
+ * tidak lagi ditampilkan sebagai penyiapan yang belum selesai
+ * sesudah akun memang dimatikan dengan sadar. Akun/orang lain
  * tidak disentuh sama sekali.
  */
 export function nonaktifkan2FAAkun(
@@ -569,19 +588,14 @@ export function nonaktifkan2FAAkun(
 }
 
 /**
- * Status 2FA jujur PER AKUN (satu-satunya penentu kewajiban kode saat
- * login dan tampilan saklar di Pengaturan):
- * - punya secret terkonfirmasi        → "aktif" (login: TOTP sungguhan)
- * - catatan eksplisit aktif = false   → "nonaktif" (selalu menang)
- * - catatan eksplisit aktif = true
- *   tanpa secret                      → "perlu-penyiapan" (login: kode lama)
- * - belum ada catatan sama sekali:
- *     akun dummy + saklar global lama menyala → "perlu-penyiapan"
- *       (warisan perilaku lama agar tidak ada akun lama terkunci)
- *     selain itu (semua akun dataset, dan dummy saat saklar lama
- *       mati)                           → "nonaktif" (login langsung
- *       sesudah sandi, TANPA langkah kode — akun baru tidak lagi
- *       mewarisi tuntutan 2FA peramban)
+ * Status 2FA jujur PER AKUN — ATURAN FINAL (satu-satunya penentu
+ * kewajiban kode saat login dan tampilan saklar di Pengaturan):
+ * - punya secret terkonfirmasi → "aktif": login menuntut kode TOTP
+ *   sungguhan dari aplikasi autentikator.
+ * - SEMUA keadaan lain → "nonaktif": login langsung sesudah sandi,
+ *   TANPA halaman kode. Termasuk: belum pernah mengaktifkan, catatan
+ *   eksplisit aktif = false, saklar warisan menyala tanpa secret,
+ *   dan penyiapan yang dimulai tetapi tidak pernah selesai.
  */
 export function status2FAAkun(
   email: string,
@@ -590,13 +604,33 @@ export function status2FAAkun(
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (!simpan) return "nonaktif";
   const catatan = bacaCatatanDariPeta(bacaPeta(simpan), email);
-  if (catatan?.secret) return "aktif";
+  return catatan?.secret ? "aktif" : "nonaktif";
+}
+
+/**
+ * true bila akun ini punya sisa keadaan "pernah dinyalakan/dimulai
+ * tetapi penyiapan autentikator tidak pernah selesai" TANPA secret
+ * terkonfirmasi:
+ * - catatan eksplisit aktif = true tanpa secret, atau
+ * - secret tertunda (penyiapan dimulai, belum dikonfirmasi), atau
+ * - belum ada catatan sama sekali pada akun dummy sementara saklar
+ *   global lama masih menyala (warisan perilaku lama).
+ * Catatan eksplisit aktif = false selalu berarti TIDAK (akun memang
+ * dimatikan dengan sadar). Fungsi ini HANYA untuk tampilan kartu
+ * Keamanan — statusnya tetap "nonaktif" dan login berjalan tanpa
+ * kode; kartu menawarkannya menyelesaikan penyiapan.
+ */
+export function penyiapan2FABelumSelesai(
+  email: string,
+  penyimpanan?: PenyimpananTotp,
+): boolean {
+  const simpan = penyimpanan ?? penyimpananBrowser();
+  if (!simpan) return false;
+  const catatan = bacaCatatanDariPeta(bacaPeta(simpan), email);
+  if (catatan?.secret) return false;
   if (catatan) {
-    if (catatan.aktif === false) return "nonaktif";
-    if (catatan.aktif === true) return "perlu-penyiapan";
+    if (catatan.aktif === false) return false;
+    return catatan.aktif === true || !!catatan.tertunda;
   }
-  if (adalahAkunDummy(email) && saklarGlobalLama(simpan)) {
-    return "perlu-penyiapan";
-  }
-  return "nonaktif";
+  return adalahAkunDummy(email) && saklarGlobalLama(simpan);
 }
