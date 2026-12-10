@@ -40,6 +40,7 @@ import {
 } from "../../../lib/jabatan";
 import {
   ID_CAIR_AWAL,
+  bacaCatatanCair,
   bacaIdCair,
   bacaLabelModeGajian,
   bacaNominalCair,
@@ -50,6 +51,7 @@ import {
 } from "../../../lib/admin-gaji";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import { kirimNotif } from "../../../lib/notifikasi";
+import { bacaMetodePembayaranCermin, labelMetodePembayaran } from "../../../lib/metode-pembayaran";
 import "../admin.css";
 import "./gaji.css";
 
@@ -171,6 +173,11 @@ export default function AdminGajiPage() {
   const [tarifJp, setTarifJp] = useState(100000);
   /** Tunjangan jabatan per id guru gaji (dari dataset Data Guru). */
   const [tunjangan, setTunjangan] = useState<Record<string, number>>({});
+  const [namaJabatan, setNamaJabatan] = useState<Record<string, string>>({});
+  /** Nominal honor per guru dari tarif BEKU sesi (sama dengan slip). */
+  const [nominalSesi, setNominalSesi] = useState<
+    Record<string, { mengajar: number; piket: number }>
+  >({});
   const [filter, setFilter] = useState<Filter>("semua");
   const [modal, setModal] = useState<Modal>(null);
   /** Total penyesuaian (bonus − pengurangan) periode berjalan per id guru. */
@@ -210,10 +217,14 @@ export default function AdminGajiPage() {
     );
     const petaMapel = bacaMapelGuru();
     const semuaSesi = bacaSesiGabungan();
+    const tarifBerjalan = bacaPengaturanHonor().tarifJp;
+    const petaNominalSesi: Record<string, { mengajar: number; piket: number }> = {};
     const dibangun: GuruGaji[] = dataset.map((g) => {
       const slug = slugGuru(g.nama);
       let jp = 0;
       let piket = 0;
+      let nominalMengajar = 0;
+      let nominalPiket = 0;
       for (const s of semuaSesi) {
         if (
           slugGuru(s.guruNama) === slug &&
@@ -221,10 +232,20 @@ export default function AdminGajiPage() {
           s.tanggal >= periode.dari &&
           s.tanggal < periode.sampai
         ) {
-          if (s.jenis === "piket") piket += jpEfektifSesi(s);
-          else jp += jpEfektifSesi(s);
+          const tarifSesi =
+            typeof s.hasilBeku?.tarifJp === "number" && s.hasilBeku.tarifJp > 0
+              ? s.hasilBeku.tarifJp
+              : tarifBerjalan;
+          if (s.jenis === "piket") {
+            piket += jpEfektifSesi(s);
+            nominalPiket += jpEfektifSesi(s) * tarifSesi;
+          } else {
+            jp += jpEfektifSesi(s);
+            nominalMengajar += jpEfektifSesi(s) * tarifSesi;
+          }
         }
       }
+      petaNominalSesi[g.id] = { mengajar: nominalMengajar, piket: nominalPiket };
       const mapelTugas = Array.from(
         new Set(penugasanDari(petaMapel, g).map((p) => p.mapel)),
       );
@@ -241,19 +262,20 @@ export default function AdminGajiPage() {
       };
     });
     setDaftarGaji(dibangun);
+    setNominalSesi(petaNominalSesi);
     /* Aturan tunggal tunjangan (lib/jabatan) — sama dengan
        Honor guru & Rekap DH. */
     const katalogJabatan = bacaJabatan();
     const penugasanJabatan = bacaPenugasanJabatan();
     const petaTunjangan: Record<string, number> = {};
+    const petaNamaJabatan: Record<string, string> = {};
     for (const g of dataset) {
-      petaTunjangan[g.id] = tunjanganJabatanGuru(
-        g,
-        katalogJabatan,
-        penugasanJabatan,
-      ).nominal;
+      const hasil = tunjanganJabatanGuru(g, katalogJabatan, penugasanJabatan);
+      petaTunjangan[g.id] = hasil.nominal;
+      if (hasil.jabatan) petaNamaJabatan[g.id] = hasil.jabatan.nama;
     }
     setTunjangan(petaTunjangan);
+    setNamaJabatan(petaNamaJabatan);
     const peta: Record<string, number> = {};
     const petaEntri: Record<string, PenyesuaianGuru[]> = {};
     for (const g of dataset) {
@@ -314,10 +336,13 @@ export default function AdminGajiPage() {
         s.tanggal >= periode.dari &&
         s.tanggal < periode.sampai
     );
-    const nip =
-      gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()).find(
-        (x) => slugGuru(x.nama) === slug
-      )?.nip ?? "";
+    const recordGuru = gabungGuru(
+      bacaGuruTambahan(),
+      bacaGuruEdit(),
+      bacaGuruTerhapus()
+    ).find((x) => slugGuru(x.nama) === slug);
+    const nip = recordGuru?.nip ?? "";
+    const catatan = bacaCatatanCair(periode.kunci)[g.id];
     return {
       namaGuru: g.nama,
       nip,
@@ -326,6 +351,31 @@ export default function AdminGajiPage() {
       penyesuaian: entriPenyesuaian[g.id] ?? [],
       mode: "periode",
       periode,
+      kodeGuru: g.id,
+      emailGuru: recordGuru?.email,
+      jabatan:
+        namaJabatan[g.id] ??
+        (g.mapel ? `Guru ${g.mapel.split(",")[0].trim()}` : undefined),
+      jenjangPenugasan: g.jenjang.replace("/", " & "),
+      tunjanganJabatan: {
+        nominal: tunjangan[g.id] ?? 0,
+        namaJabatan: namaJabatan[g.id] ?? null,
+      },
+      statusPembayaran: {
+        status: statusCair(g),
+        tanggalCairLabel: catatan?.waktu
+          ? new Intl.DateTimeFormat("id-ID", {
+              timeZone: "Asia/Jakarta",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }).format(new Date(catatan.waktu)) + " WIB"
+          : undefined,
+        metode: bacaMetodePembayaranCermin(),
+      },
     };
   }
 
@@ -336,6 +386,12 @@ export default function AdminGajiPage() {
     try {
       const { unduhSlipPdf } = await import("../../../lib/slip-pdf");
       await unduhSlipPdf(bangunMasukanSlip(g));
+    } catch (e) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Slip Gaji Gagal Dibuat",
+        pesan: e instanceof Error && e.message ? e.message : "Terjadi kesalahan tak terduga.",
+      });
     } finally {
       setMengunduhPdf(false);
     }
@@ -356,6 +412,12 @@ export default function AdminGajiPage() {
           "-"
         ),
       });
+    } catch (e) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Pratinjau Slip Gagal Dibuat",
+        pesan: e instanceof Error && e.message ? e.message : "Terjadi kesalahan tak terduga.",
+      });
     } finally {
       setMenyiapkanPratinjau(false);
     }
@@ -368,7 +430,11 @@ export default function AdminGajiPage() {
    * Honor guru & slip PDF.
    */
   const bersihDasar = (g: GuruGaji) =>
-    (g.jp + g.piket) * tarifJp + (tunjangan[g.id] ?? 0) - g.potongan;
+    (nominalSesi[g.id]
+      ? nominalSesi[g.id].mengajar + nominalSesi[g.id].piket
+      : (g.jp + g.piket) * tarifJp) +
+    (tunjangan[g.id] ?? 0) -
+    g.potongan;
 
   /** Nominal bersih akhir = bersih komponen + penyesuaian periode berjalan. */
   const bersihAkhir = (g: GuruGaji) => bersihDasar(g) + (penyesuaian[g.id] ?? 0);
@@ -797,7 +863,7 @@ export default function AdminGajiPage() {
               <div className="g-slip-baris">
                 <span className="g-slip-label">Honor Mengajar</span>
                 <span className="g-slip-nilai">
-                  {modal.guru.jp} JP × {formatRp(tarifJp)} = {formatRp(modal.guru.jp * tarifJp)}
+                  {modal.guru.jp} JP = {formatRp(nominalSesi[modal.guru.id]?.mengajar ?? modal.guru.jp * tarifJp)}
                 </span>
               </div>
               <div className="g-slip-baris">
@@ -833,6 +899,12 @@ export default function AdminGajiPage() {
                 ) : (
                   <span className="a-pill a-pill-peach">Menunggu</span>
                 )}
+              </div>
+              <div className="g-slip-baris">
+                <span className="g-slip-label">Metode Pembayaran</span>
+                <span className="g-slip-nilai">
+                  {labelMetodePembayaran(bacaMetodePembayaranCermin())}
+                </span>
               </div>
             </div>
             <div className="g-slip-bersih">

@@ -102,6 +102,13 @@ import {
   simpanPenandaDikosongkanServer,
 } from "../../../../lib/data-dikosongkan-server";
 import {
+  DOMAIN_GABUNG_GURU,
+  gabungDomainGuru,
+  saringDomainGuru,
+  slugAkses,
+  type IdentitasAkses,
+} from "../../../../lib/kebijakan-akses-server";
+import {
   aturSandiPengguna,
   bacaGenerasiData,
   batalkanPenyiapanTotp,
@@ -110,8 +117,6 @@ import {
   buatUlangKodePemulihan,
   cabutTokenSesi,
   emailPasangan,
-  EMAIL_BENIH_GURU,
-  EMAIL_BENIH_PEMILIK,
   konfirmasiPenyiapanTotp,
   migrasikanKredensial,
   mulaiPenyiapanTotp,
@@ -317,11 +322,18 @@ const PERAN_PEMILIK = ["pemilik"];
      menyentuh item MILIKNYA (GET tersaring; POST gabung-upsert item
      sendiri — replace-all tidak lagi bisa menghapus item akun
      lain). Admin tetap membaca & mengganti utuh.
-   - mapel-guru: tulisan admin ganti-utuh seperti biasa; sesi guru
-     hanya boleh gabung-upsert item penugasan MILIKNYA SENDIRI
-     (formulir Mapel yang Diampu), divalidasi terhadap katalog
-     mapel. jabatan/jabatan-guru TETAP admin-saja penuh (jabatan
-     berpengaruh ke tunjangan).
+   - mapel-guru: KHUSUS admin/pemilik (perbaikan celah 2026-12-11:
+     guru tidak lagi bisa menambah/mengganti mapelnya sendiri dari
+     profil; penugasan mapel hanya diatur Admin Sekolah).
+     jabatan/jabatan-guru juga admin-saja penuh.
+   - Domain guru (sesi, izin, banding, notifikasi, pengajuan-sandi,
+     piket-klaim): tulisan sesi guru digabungkan ke isi server lewat
+     lib/kebijakan-akses-server — item orang lain tidak pernah
+     berubah/terhapus, field keputusan Admin Sekolah versi server
+     menang, item baru hanya atas nama sendiri. Bacaan sesi guru
+     tersaring ke miliknya (izin Di-ACC guru lain tetap tampil tanpa
+     alasan untuk alur piket; penyesuaian & gaji-cair hanya milik
+     sendiri; data guru lain tanpa email/NIP/tunjangan/peran).
    - GET guru/guru-edit untuk non-admin membuang sandiAwal semua
      item KECUALI item email sendiri (kredensial akun lain tidak
      pernah keluar ke sesi guru); GET pengajuan-sandi non-admin
@@ -339,6 +351,7 @@ const DOMAIN_POST_ADMIN = new Set([
   "guru-hapus",
   "admin",
   "mapel",
+  "mapel-guru",
   "jabatan",
   "jabatan-guru",
   "jadwal",
@@ -353,10 +366,6 @@ const DOMAIN_POST_ADMIN = new Set([
   "lupa-sandi",
 ]);
 const DOMAIN_GABUNG_MILIK = new Set(["kontak", "riwayat-login"]);
-/** Setelan yang GET-nya khusus admin (nilai sensitif); setelan lain
-    boleh dibaca sesi peran apa pun. */
-const SETELAN_GET_ADMIN = new Set(["kunci-cron"]);
-
 type ItemDomain = Record<string, unknown>;
 
 /** Himpunan id item yang "milik" sesi ini pada domain gabungan:
@@ -370,143 +379,69 @@ function idMilikSesi(pengguna: Pengguna): Set<string> {
   return milik;
 }
 
-/** Id item mapel-guru yang MILIK sesi ini. Item domain itu berkunci
-    id record guru dataset (bukan email), jadi kepemilikan diselesaikan
-    lewat dataset di server: record guru/guru-edit yang emailnya email
-    sesi (atau wajah pasangannya), di luar yang terhapus. Cadangan:
-    email sesi sendiri sebagai kunci item (akun yang tidak tercatat di
-    dataset) dan id benih guru bawaan untuk pasangan pemilik↔guru. */
-async function idMapelGuruMilikSesi(
+/** Identitas akses sesi guru untuk kebijakan domain: email (+ wajah
+    pasangan), nama/slug, dan id record dataset miliknya — diselesaikan
+    dari dataset guru di server, bukan klaim klien. */
+async function identitasAksesSesi(
   db: ReturnType<typeof buatKlienTurso>,
   pengguna: Pengguna,
-): Promise<Set<string>> {
-  const milik = idMilikSesi(pengguna);
-  const ids = new Set<string>(milik);
-  if (milik.has(EMAIL_BENIH_GURU) || milik.has(EMAIL_BENIH_PEMILIK)) {
-    ids.add("guru-nw");
+): Promise<IdentitasAkses> {
+  const emails = Array.from(idMilikSesi(pengguna));
+  const nama = new Set<string>();
+  const slug = new Set<string>();
+  const ids = new Set<string>();
+  if (pengguna.nama) {
+    nama.add(pengguna.nama);
+    slug.add(slugAkses(pengguna.nama));
   }
+  if (pengguna.guruId) ids.add(pengguna.guruId);
   const terhapus = new Set<string>();
+  const record = new Map<string, ItemDomain>();
   for (const domain of ["guru", "guru-edit", "guru-hapus"] as const) {
     const def = definisiDomain(domain);
     if (!def) continue;
     const items = (await bacaDomain(db, def)) as ItemDomain[];
     for (const it of items) {
       if (!it || typeof it.id !== "string" || !it.id) continue;
-      if (domain === "guru-hapus") {
-        terhapus.add(it.id);
-        continue;
+      if (domain === "guru-hapus") terhapus.add(it.id);
+      else record.set(it.id, it);
+    }
+  }
+  for (const [id, it] of Array.from(record.entries())) {
+    if (terhapus.has(id)) continue;
+    const emailItem =
+      typeof it.email === "string" ? it.email.trim().toLowerCase() : "";
+    if (emailItem && emails.includes(emailItem)) {
+      ids.add(id);
+      if (typeof it.nama === "string" && it.nama) {
+        nama.add(it.nama);
+        slug.add(slugAkses(it.nama));
       }
-      const emailItem =
-        typeof it.email === "string" ? it.email.trim().toLowerCase() : "";
-      if (emailItem && milik.has(emailItem)) ids.add(it.id);
     }
   }
-  terhapus.forEach((id) => ids.delete(id));
-  return ids;
+  slug.delete("");
+  return { emails, nama: Array.from(nama), slug: Array.from(slug), ids: Array.from(ids) };
 }
 
-type PenugasanMasuk = { jenjang: "SMP" | "SMA"; mapel: string };
-
-/** Validasi penugasan mapel kiriman sesi guru terhadap katalog mapel
-    server (domain "mapel"). Katalog kosong/belum diatur di server
-    tidak mengunci guru (katalog contoh klien yang dipakai formulir);
-    katalog yang ada ditegakkan penuh. */
-async function validasiPenugasanMapelMasuk(
-  db: ReturnType<typeof buatKlienTurso>,
-  mentah: unknown,
-): Promise<{ ok: true; bersih: PenugasanMasuk[] } | { ok: false; pesan: string }> {
-  if (!Array.isArray(mentah)) {
-    return { ok: false, pesan: "Daftar mata pelajaran tidak sah." };
-  }
-  if (mentah.length > 24) {
-    return { ok: false, pesan: "Terlalu banyak mata pelajaran (maksimal 24)." };
-  }
-  const defKatalog = definisiDomain("mapel");
-  let katalog: { smp: string[]; sma: string[] } = { smp: [], sma: [] };
-  if (defKatalog) {
-    const items = (await bacaDomain(db, defKatalog)) as ItemDomain[];
-    const pertama = items[0];
-    if (pertama) {
-      katalog = {
-        smp: Array.isArray(pertama.smp)
-          ? pertama.smp.filter((x): x is string => typeof x === "string")
-          : [],
-        sma: Array.isArray(pertama.sma)
-          ? pertama.sma.filter((x): x is string => typeof x === "string")
-          : [],
-      };
-    }
-  }
-  const bersih: PenugasanMasuk[] = [];
-  const terlihat = new Set<string>();
-  for (const it of mentah as ItemDomain[]) {
-    const jenjang = it?.jenjang;
-    const mapel = typeof it?.mapel === "string" ? it.mapel.trim() : "";
-    if ((jenjang !== "SMP" && jenjang !== "SMA") || !mapel || mapel.length > 80) {
-      return { ok: false, pesan: "Entri mata pelajaran tidak sah." };
-    }
-    const daftarKatalog = jenjang === "SMP" ? katalog.smp : katalog.sma;
-    if (daftarKatalog.length > 0 && !daftarKatalog.includes(mapel)) {
-      return {
-        ok: false,
-        pesan: `Mata pelajaran ${mapel} ${jenjang} tidak ada di katalog sekolah.`,
-      };
-    }
-    const kunci = `${jenjang}|${mapel}`;
-    if (terlihat.has(kunci)) continue;
-    terlihat.add(kunci);
-    bersih.push({ jenjang, mapel });
-  }
-  return { ok: true, bersih };
+/** TTD guru per akun: nama setelan "ttd-guru:<email>" hanya boleh
+    disentuh pemilik email itu (atau admin). Setelan "ttd-guru"
+    global lama kini khusus admin — satu kunci global membuat semua
+    guru saling menimpa TTD. Setelan lain administratif. */
+function emailSetelanTtdGuru(nama: string): string | null {
+  if (!nama.startsWith("ttd-guru:")) return null;
+  const email = nama.slice("ttd-guru:".length).trim().toLowerCase();
+  return email.includes("@") ? email : null;
 }
 
-function saringDomainUntukNonAdmin(
-  domain: string,
-  items: unknown[],
-  pengguna: Pengguna,
-): unknown[] {
-  const email = pengguna.email.trim().toLowerCase();
-  const milik = idMilikSesi(pengguna);
-  switch (domain) {
-    case "guru":
-    case "guru-edit":
-      return items.map((it) => {
-        if (!it || typeof it !== "object") return it;
-        const o = { ...(it as ItemDomain) };
-        const emailItem = typeof o.email === "string" ? o.email.toLowerCase() : "";
-        if (emailItem !== email) delete o.sandiAwal;
-        return o;
-      });
-    case "pengajuan-sandi":
-      return items
-        .filter(
-          (it) =>
-            !!it &&
-            typeof it === "object" &&
-            typeof (it as ItemDomain).email === "string" &&
-            ((it as ItemDomain).email as string).toLowerCase() === email,
-        )
-        .map((it) => {
-          const { sandiBaru: _dibuang, ...sisa } = it as ItemDomain;
-          return sisa;
-        });
-    case "kontak":
-    case "riwayat-login":
-      return items.filter(
-        (it) =>
-          !!it &&
-          typeof it === "object" &&
-          typeof (it as ItemDomain).id === "string" &&
-          milik.has(((it as ItemDomain).id as string).toLowerCase()),
-      );
-    default:
-      return items;
-  }
+function bolehSetelan(
+  nama: string,
+  konteks: KonteksSesi,
+): boolean {
+  if (PERAN_ADMIN.includes(konteks.pengguna.peran)) return true;
+  const emailTtd = emailSetelanTtdGuru(nama);
+  if (!emailTtd) return false;
+  return idMilikSesi(konteks.pengguna).has(emailTtd);
 }
-
-/** Setelan yang boleh ditulis sesi peran apa pun (milik pengguna
-    sendiri); setelan lain adalah administratif (admin/pemilik). */
-const SETELAN_SESI_BEBAS = new Set(["ttd-guru"]);
 
 /** IP pemanggil dari header (semantik yang sama dengan /api/db/ip). */
 function ipDariPermintaan(req: Request): string | null {
@@ -592,10 +527,34 @@ async function tanganiDataGet(domain: string, konteks: KonteksSesi) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     let data = await bacaDomain(db, def);
-    // Sesi non-admin menerima potret tersaring pada domain yang
-    // memuat data akun lain (kebijakan di atas).
+    // Sesi guru menerima potret tersaring miliknya (kebijakan di
+    // lib/kebijakan-akses-server). Sesi admin/pemilik — termasuk
+    // admin yang sedang memakai mode guru — membaca utuh, jadi
+    // cermin admin tidak rusak oleh penyaringan ini.
     if (!PERAN_ADMIN.includes(konteks.pengguna.peran)) {
-      data = saringDomainUntukNonAdmin(domain, data, konteks.pengguna);
+      const idn = await identitasAksesSesi(db, konteks.pengguna);
+      const tambahan: { sesi?: ItemDomain[]; jabatanKepalaIds?: string[] } = {};
+      if (domain === "banding") {
+        const defSesi = definisiDomain("sesi");
+        tambahan.sesi = defSesi
+          ? ((await bacaDomain(db, defSesi)) as ItemDomain[])
+          : [];
+      }
+      if (domain === "jabatan-guru") {
+        const defJabatan = definisiDomain("jabatan");
+        const katalog = defJabatan
+          ? ((await bacaDomain(db, defJabatan)) as ItemDomain[])
+          : [];
+        tambahan.jabatanKepalaIds = katalog
+          .filter(
+            (it) =>
+              typeof it.nama === "string" &&
+              it.nama.trim().toLowerCase() === "kepala sekolah" &&
+              typeof it.id === "string",
+          )
+          .map((it) => it.id as string);
+      }
+      data = saringDomainGuru(domain, data as ItemDomain[], idn, tambahan);
     }
     return NextResponse.json(data, {
       headers: { "Cache-Control": "no-store" },
@@ -643,51 +602,44 @@ async function tanganiDataPost(
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    /* mapel-guru + sesi guru: gabung-upsert item MILIK SENDIRI saja
-       (formulir Mapel yang Diampu), divalidasi terhadap katalog.
-       Item guru lain di server tidak tersentuh; kiriman tanpa item
-       milik sendiri ditolak 403. Tulisan admin tetap ganti-utuh di
-       bawah. */
-    if (domain === "mapel-guru" && !PERAN_ADMIN.includes(konteks.pengguna.peran)) {
-      const idsMilik = await idMapelGuruMilikSesi(db, konteks.pengguna);
-      const masukMentah = (data as ItemDomain[]).filter(
-        (it) => typeof it.id === "string" && idsMilik.has(it.id),
-      );
-      if (masukMentah.length === 0) {
-        return NextResponse.json(
-          {
-            ok: false,
-            pesan: "Anda hanya dapat mengubah mata pelajaran milik Anda sendiri.",
-          },
-          { status: 403 }
-        );
-      }
-      if (masukMentah.length > 4) {
-        return NextResponse.json(
-          { ok: false, pesan: "Terlalu banyak item mata pelajaran." },
-          { status: 400 }
-        );
-      }
-      const masuk: ItemDomain[] = [];
-      for (const it of masukMentah) {
-        const hasil = await validasiPenugasanMapelMasuk(db, it.penugasan);
-        if (!hasil.ok) {
-          return NextResponse.json(
-            { ok: false, pesan: hasil.pesan },
-            { status: 400 }
-          );
-        }
-        masuk.push({ id: it.id as string, penugasan: hasil.bersih });
-      }
+    /* Domain guru + sesi guru: gabungkan tulisan ke isi server
+       lewat kebijakan akses — item orang lain utuh, keputusan
+       Admin Sekolah versi server menang, item baru hanya atas
+       nama sendiri. Admin tetap ganti-utuh di bawah. */
+    if (
+      DOMAIN_GABUNG_GURU.has(domain) &&
+      !PERAN_ADMIN.includes(konteks.pengguna.peran)
+    ) {
+      const idn = await identitasAksesSesi(db, konteks.pengguna);
       const lama = (await bacaDomain(db, def)) as ItemDomain[];
-      const gabungan = [
-        ...lama.filter(
-          (it) => !(typeof it.id === "string" && idsMilik.has(it.id)),
-        ),
-        ...masuk,
-      ];
-      await gantiDomain(db, def, gabungan);
-      return NextResponse.json({ ok: true, jumlah: gabungan.length });
+      const tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[] } = {};
+      if (domain === "banding") {
+        const defSesi = definisiDomain("sesi");
+        tambahan.sesi = defSesi
+          ? ((await bacaDomain(db, defSesi)) as ItemDomain[])
+          : [];
+      }
+      if (domain === "piket-klaim") {
+        const defIzin = definisiDomain("izin");
+        tambahan.izin = defIzin
+          ? ((await bacaDomain(db, defIzin)) as ItemDomain[])
+          : [];
+      }
+      const hasil = gabungDomainGuru(
+        domain,
+        lama,
+        data as ItemDomain[],
+        idn,
+        tambahan,
+      );
+      if (!hasil.ok) {
+        return NextResponse.json(
+          { ok: false, pesan: hasil.pesan },
+          { status: hasil.status },
+        );
+      }
+      await gantiDomain(db, def, hasil.items);
+      return NextResponse.json({ ok: true, jumlah: hasil.items.length });
     }
     /* Domain gabungan + sesi non-admin: GABUNG item milik sendiri
        saja ke isi server — potongan milik pemanggil diganti oleh
@@ -763,7 +715,7 @@ async function tanganiDataPost(
 
 /* ---------- foto bukti ---------- */
 
-async function tanganiFotoBuktiPost(req: Request) {
+async function tanganiFotoBuktiPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) {
     return NextResponse.json(
       { ok: false, pesan: "Database belum terhubung di server." },
@@ -790,6 +742,32 @@ async function tanganiFotoBuktiPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    // Foto hanya untuk sesi milik sendiri. Sesi yang belum tercatat
+    // di server diizinkan (unggah foto berjalan sejajar dengan
+    // dorongan sesi dari form presensi) — foto yatim tidak terhubung
+    // ke sesi siapa pun dan terhapus cron 60 hari.
+    if (!PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      const defSesi = definisiDomain("sesi");
+      const sesi = defSesi
+        ? ((await bacaDomain(db, defSesi)) as ItemDomain[]).find(
+            (it) => it.id === sesiId,
+          )
+        : undefined;
+      if (sesi) {
+        const idn = await identitasAksesSesi(db, konteks.pengguna);
+        const slugPemilik =
+          typeof sesi.guruNama === "string" ? slugAkses(sesi.guruNama) : "";
+        if (!idn.slug.includes(slugPemilik)) {
+          return NextResponse.json(
+            {
+              ok: false,
+              pesan: "Anda hanya dapat mengunggah foto bukti untuk sesi Anda sendiri.",
+            },
+            { status: 403 },
+          );
+        }
+      }
+    }
     const id = await simpanFotoBukti(db, sesiId, foto);
     return NextResponse.json({ ok: true, id });
   } catch (e) {
@@ -800,7 +778,7 @@ async function tanganiFotoBuktiPost(req: Request) {
   }
 }
 
-async function tanganiFotoBuktiGet(id: string) {
+async function tanganiFotoBuktiGet(id: string, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) {
     return NextResponse.json({ ok: false, pesan: "Database belum terhubung." }, { status: 404 });
   }
@@ -808,6 +786,25 @@ async function tanganiFotoBuktiGet(id: string) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     const foto = await ambilFotoBukti(db, decodeURIComponent(id));
+    if (foto && !PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      const defSesi = definisiDomain("sesi");
+      const sesi = defSesi
+        ? ((await bacaDomain(db, defSesi)) as ItemDomain[]).find(
+            (it) => it.id === foto.sesiId,
+          )
+        : undefined;
+      const idn = await identitasAksesSesi(db, konteks.pengguna);
+      const slugPemilik =
+        sesi && typeof sesi.guruNama === "string"
+          ? slugAkses(sesi.guruNama)
+          : "";
+      if (!sesi || !idn.slug.includes(slugPemilik)) {
+        return NextResponse.json(
+          { ok: false, pesan: "Foto bukti tidak ditemukan." },
+          { status: 404 },
+        );
+      }
+    }
     if (!foto) {
       return NextResponse.json(
         { ok: false, pesan: "Foto bukti tidak ditemukan (mungkin sudah terhapus setelah 60 hari)." },
@@ -825,7 +822,7 @@ async function tanganiFotoBuktiGet(id: string) {
 
 /* ---------- foto profil ---------- */
 
-async function tanganiFotoProfilPost(req: Request) {
+async function tanganiFotoProfilPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) {
     return NextResponse.json(
       { ok: false, pesan: "Database belum terhubung di server." },
@@ -847,6 +844,18 @@ async function tanganiFotoProfilPost(req: Request) {
     return NextResponse.json(
       { ok: false, pesan: "Foto tidak sah (format data URL gambar, maks 400 KB)." },
       { status: 400 }
+    );
+  }
+  if (
+    !PERAN_ADMIN.includes(konteks.pengguna.peran) &&
+    !idMilikSesi(konteks.pengguna).has(email)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        pesan: "Anda hanya dapat mengganti foto profil akun Anda sendiri.",
+      },
+      { status: 403 },
     );
   }
   try {
@@ -1717,7 +1726,15 @@ async function tanganiKontakBantuanPost(req: Request) {
 
 /* ---------- setelan aplikasi generik (Migrasi Tahap A) ---------- */
 
-async function tanganiSetelanGet(nama: string) {
+async function tanganiSetelanGet(nama: string, konteks: KonteksSesi) {
+  if (
+    !PERAN_ADMIN.includes(konteks.pengguna.peran) &&
+    (nama === "kunci-cron" ||
+      nama === "ttd-guru" ||
+      (emailSetelanTtdGuru(nama) !== null && !bolehSetelan(nama, konteks)))
+  ) {
+    return peranDitolak();
+  }
   if (!namaSetelanSah(nama)) {
     return NextResponse.json(
       { ok: false, pesan: "Nama setelan tidak dikenal." },
@@ -1741,7 +1758,8 @@ async function tanganiSetelanGet(nama: string) {
   }
 }
 
-async function tanganiSetelanPost(req: Request, nama: string) {
+async function tanganiSetelanPost(req: Request, nama: string, konteks: KonteksSesi) {
+  if (!bolehSetelan(nama, konteks)) return peranDitolak();
   if (!namaSetelanSah(nama)) {
     return NextResponse.json(
       { ok: false, pesan: "Nama setelan tidak dikenal." },
@@ -1777,7 +1795,8 @@ async function tanganiSetelanPost(req: Request, nama: string) {
   }
 }
 
-async function tanganiSetelanDelete(nama: string) {
+async function tanganiSetelanDelete(nama: string, konteks: KonteksSesi) {
+  if (!bolehSetelan(nama, konteks)) return peranDitolak();
   if (!namaSetelanSah(nama)) {
     return NextResponse.json(
       { ok: false, pesan: "Nama setelan tidak dikenal." },
@@ -2924,7 +2943,7 @@ export async function GET(req: Request, { params }: Konteks) {
   }
   if (j.length === 3 && j[0] === "foto" && j[1] === "bukti") {
     const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiFotoBuktiGet(j[2]);
+    return "respons" in g ? g.respons : tanganiFotoBuktiGet(j[2], g.konteks);
   }
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") {
     const g = await gerbangSesi(req);
@@ -2943,11 +2962,8 @@ export async function GET(req: Request, { params }: Konteks) {
     return "respons" in g ? g.respons : tanganiKontakBantuanGet();
   }
   if (j.length === 2 && j[0] === "setelan") {
-    const g = await gerbangSesi(
-      req,
-      SETELAN_GET_ADMIN.has(j[1]) ? PERAN_ADMIN : [],
-    );
-    return "respons" in g ? g.respons : tanganiSetelanGet(j[1]);
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiSetelanGet(j[1], g.konteks);
   }
   if (j.length === 1 && j[0] === "jadwal-pdf") {
     const g = await gerbangSesi(req);
@@ -3006,22 +3022,19 @@ export async function POST(req: Request, { params }: Konteks) {
   }
   if (j.length === 2 && j[0] === "foto" && j[1] === "bukti") {
     const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiFotoBuktiPost(req);
+    return "respons" in g ? g.respons : tanganiFotoBuktiPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "foto" && j[1] === "profil") {
     const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiFotoProfilPost(req);
+    return "respons" in g ? g.respons : tanganiFotoProfilPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "verify") {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiCaptchaVerifyPost(req);
   }
   if (j.length === 2 && j[0] === "setelan") {
-    const g = await gerbangSesi(
-      req,
-      SETELAN_SESI_BEBAS.has(j[1]) ? [] : PERAN_ADMIN,
-    );
-    return "respons" in g ? g.respons : tanganiSetelanPost(req, j[1]);
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiSetelanPost(req, j[1], g.konteks);
   }
   // Administratif (admin/pemilik).
   if (j.length === 2 && j[0] === "auth" && j[1] === "atur-sandi") return tanganiAuthAturSandi(req);
@@ -3079,11 +3092,8 @@ export async function DELETE(req: Request, { params }: Konteks) {
     return "respons" in g ? g.respons : tanganiPedomanDelete(req);
   }
   if (j.length === 2 && j[0] === "setelan") {
-    const g = await gerbangSesi(
-      req,
-      SETELAN_SESI_BEBAS.has(j[1]) ? [] : PERAN_ADMIN,
-    );
-    return "respons" in g ? g.respons : tanganiSetelanDelete(j[1]);
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiSetelanDelete(j[1], g.konteks);
   }
   if (j.length === 1 && j[0] === "firebase") {
     const g = await gerbangSesi(req, PERAN_ADMIN);

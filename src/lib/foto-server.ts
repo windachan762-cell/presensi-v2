@@ -52,6 +52,8 @@ export async function simpanFotoBukti(
 export interface FotoTersimpan {
   base64: string;
   mime: string;
+  /** Sesi pemilik foto bukti (kosong untuk foto profil). */
+  sesiId?: string;
 }
 
 /* CATATAN BENTUK BACA (terbukti di produksi basis data ini, sama
@@ -78,7 +80,11 @@ export async function ambilFotoBukti(db: Client, id: string): Promise<FotoTersim
   const r = await db.execute('SELECT * FROM "foto_bukti"');
   const baris = r.rows.find((x) => String(x.id) === id);
   if (!baris) return null;
-  return { base64: String(baris.data), mime: String(baris.mime) };
+  return {
+    base64: String(baris.data),
+    mime: String(baris.mime),
+    sesiId: String(baris.sesi_id ?? ""),
+  };
 }
 
 /** Simpan/ganti foto profil per email (upsert). Profil tidak kedaluwarsa. */

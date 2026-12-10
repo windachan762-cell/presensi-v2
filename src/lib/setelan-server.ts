@@ -56,11 +56,23 @@ export type NamaSetelan = keyof typeof VALIDATOR_SETELAN;
 
 export const DAFTAR_SETELAN: string[] = Object.keys(VALIDATOR_SETELAN);
 
+/** TTD guru per akun: "ttd-guru:<email>" (satu kunci global lama
+    membuat semua guru saling menimpa TTD). Kepemilikan email
+    ditegakkan gateway, di sini hanya bentuk namanya. */
+const POLA_TTD_GURU_AKUN =
+  /^ttd-guru:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
 export function namaSetelanSah(nama: unknown): nama is NamaSetelan {
-  return typeof nama === "string" && nama in VALIDATOR_SETELAN;
+  return (
+    typeof nama === "string" &&
+    (nama in VALIDATOR_SETELAN || POLA_TTD_GURU_AKUN.test(nama))
+  );
 }
 
 export function nilaiSetelanSah(nama: string, nilai: unknown): boolean {
+  if (POLA_TTD_GURU_AKUN.test(nama)) {
+    return teks(nilai) && nilai.length <= 500_000;
+  }
   const fn = VALIDATOR_SETELAN[nama];
   return fn ? fn(nilai) : false;
 }

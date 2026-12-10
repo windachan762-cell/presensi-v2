@@ -46,7 +46,12 @@ import {
   bacaPenugasanJabatan,
   tunjanganJabatanGuru,
 } from "../../lib/jabatan";
-import type { DataSlip, ModeSlip } from "../../lib/slip-pdf";
+import {
+  adaBelumTermasuk,
+  hitungBelumTermasuk,
+  type DataSlip,
+  type ModeSlip,
+} from "../../lib/slip-pdf";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import {
   bacaTtdGuru,
@@ -452,6 +457,13 @@ function sesiEfektif(
 interface BarisHonor {
   sesi: SesiPresensi;
   jp: number;
+  tarif: number;
+  nominal: number;
+}
+
+interface KelompokJenjang {
+  jp: number;
+  sesi: number;
   nominal: number;
 }
 
@@ -459,6 +471,9 @@ interface HitunganHonor {
   baris: BarisHonor[];
   jpMengajar: number;
   honorMengajar: number;
+  mengajarSmp: KelompokJenjang;
+  mengajarSma: KelompokJenjang;
+  mengajarLain: KelompokJenjang;
   jpPiket: number;
   honorPiket: number;
   tunjanganJabatan: number;
@@ -477,18 +492,45 @@ function hitungHonor(
   tarif: number,
   tunjanganJabatan = 0
 ): HitunganHonor {
+  /* Tarif per sesi: tarif BEKU sesi menang (sama dengan slip admin &
+     Keterangan Gaji) — halaman ini dulu memakai tarif berjalan untuk
+     semua sesi sehingga bisa beda angka dari slip sesudah tarif
+     diubah admin. */
   const baris = sesi.map((s) => {
     const jp = jpEfektifSesi(s);
-    return { sesi: s, jp, nominal: jp * tarif };
+    const tarifSesi =
+      typeof s.hasilBeku?.tarifJp === "number" && s.hasilBeku.tarifJp > 0
+        ? s.hasilBeku.tarifJp
+        : tarif;
+    return { sesi: s, jp, tarif: tarifSesi, nominal: jp * tarifSesi };
   });
   let jpMengajar = 0;
   let jpPiket = 0;
+  let honorMengajar = 0;
+  let honorPiket = 0;
+  const kosong = (): KelompokJenjang => ({ jp: 0, sesi: 0, nominal: 0 });
+  const mengajarSmp = kosong();
+  const mengajarSma = kosong();
+  const mengajarLain = kosong();
   for (const b of baris) {
-    if (b.sesi.jenis === "piket") jpPiket += b.jp;
-    else jpMengajar += b.jp;
+    if (b.sesi.jenis === "piket") {
+      jpPiket += b.jp;
+      honorPiket += b.nominal;
+    } else {
+      jpMengajar += b.jp;
+      honorMengajar += b.nominal;
+      const jenjang = (b.sesi.jenjang ?? "").toUpperCase();
+      const k =
+        jenjang === "SMP"
+          ? mengajarSmp
+          : jenjang === "SMA"
+            ? mengajarSma
+            : mengajarLain;
+      k.jp += b.jp;
+      k.sesi += 1;
+      k.nominal += b.nominal;
+    }
   }
-  const honorMengajar = jpMengajar * tarif;
-  const honorPiket = jpPiket * tarif;
   const bonus = penyesuaian.filter((p) => p.jenis === "bonus");
   const potongan = penyesuaian.filter((p) => p.jenis === "potongan");
   const totalBonus = bonus.reduce((s, p) => s + p.nominal, 0);
@@ -499,6 +541,9 @@ function hitungHonor(
     baris,
     jpMengajar,
     honorMengajar,
+    mengajarSmp,
+    mengajarSma,
+    mengajarLain,
     jpPiket,
     honorPiket,
     tunjanganJabatan,
@@ -556,6 +601,7 @@ export default function HonorPage() {
   const [daftarBulanSlip, setDaftarBulanSlip] = useState<PeriodeGajian[]>([]);
   const [kunciBulanSlip, setKunciBulanSlip] = useState("");
   const [mengunduh, setMengunduh] = useState(false);
+  const [membagikan, setMembagikan] = useState(false);
   const [errorUnduh, setErrorUnduh] = useState("");
   const [menyiapkanPratinjau, setMenyiapkanPratinjau] = useState(false);
   const [pratinjauSlip, setPratinjauSlip] = useState<{
@@ -772,6 +818,12 @@ export default function HonorPage() {
       }
 
       const sesiRange = sesiEfektif(semuaSesi, dari, sampai, guruId);
+      const sesiCakupan = semuaSesi.filter(
+        (s) =>
+          slugGuru(s.guruNama) === guruId &&
+          s.tanggal >= dari &&
+          s.tanggal < sampai
+      );
       const adj = ambilPenyesuaian
         ? bacaPenyesuaianPeriode(guruId, dari, sampai)
         : [];
@@ -796,6 +848,34 @@ export default function HonorPage() {
         /* abaikan — kolom TTD dikosongkan */
       }
 
+      /* Status pembayaran hanya untuk slip periode yang sama dengan
+         periode terpilih (record gaji-cair terikat kunci periode itu);
+         mode lain tidak mengarang status. */
+      const statusPembayaran =
+        periodeSlip && periode && periodeSlip.kunci === periode.kunci && statusCairSaya
+          ? {
+              status: statusCairSaya,
+              tanggalCairLabel: waktuCairTampil ?? undefined,
+              metode: metodePembayaran,
+            }
+          : undefined;
+      let selisihPeriodeLalu: number | null = null;
+      if (modeSlip === "periode" && periodeSebelum) {
+        const hitLalu = hitungHonor(
+          sesiEfektif(semuaSesi, periodeSebelum.dari, periodeSebelum.sampai, guruId),
+          bacaPenyesuaianPeriode(guruId, periodeSebelum.dari, periodeSebelum.sampai),
+          tarif,
+          tunjangan.nominal
+        );
+        selisihPeriodeLalu = hit.totalBersih - hitLalu.totalBersih;
+      }
+      const mapelUtama = Array.from(
+        new Set(profil.penugasan.map((x) => x.mapel))
+      )[0];
+      const jenjangPenugasan = Array.from(
+        new Set(profil.penugasan.map((x) => x.jenjang))
+      ).join(" & ");
+
       const data: DataSlip = {
         mode: modeSlip,
         modeLabel,
@@ -805,6 +885,15 @@ export default function HonorPage() {
         namaGuru: profil.nama,
         nip: profil.nip ?? "-",
         tarif,
+        kodeGuru: idDataset ?? guruId,
+        jabatan:
+          tunjangan.nama ??
+          profil.jabatan ??
+          (mapelUtama ? `Guru ${mapelUtama}` : undefined),
+        jenjangPenugasan: jenjangPenugasan || undefined,
+        statusPembayaran,
+        selisihPeriodeLalu,
+        belumTermasuk: hitungBelumTermasuk(sesiCakupan),
         baris: hit.baris.map((b) => {
           const bagianKet: string[] = [];
           if (b.sesi.jenis === "piket" && b.sesi.menggantikan) {
@@ -822,8 +911,10 @@ export default function HonorPage() {
               : b.sesi.mapel,
             keterangan: bagianKet.join(" "),
             jenis: b.sesi.jenis,
+            jenjang: b.sesi.jenjang,
+            tanggalKey: b.sesi.tanggal,
             jp: b.jp,
-            tarif,
+            tarif: b.tarif,
             jumlah: b.nominal,
           };
         }),
@@ -840,18 +931,29 @@ export default function HonorPage() {
                   }`,
                   arah: "tambah" as const,
                   nominal: hit.tunjanganJabatan,
+                  kategori: "tunjangan" as const,
                 },
               ]
             : []),
           ...hit.bonus.map((p) => ({
-            label: labelPenyesuaian(p),
+            label:
+              p.jenisId === "builtin-tunjangan"
+                ? p.alasan.trim() && p.alasan.trim() !== "Tunjangan Jabatan"
+                  ? `Tunjangan Jabatan — ${p.alasan.trim()}`
+                  : "Tunjangan Jabatan"
+                : labelPenyesuaian(p),
             arah: "tambah" as const,
             nominal: p.nominal,
+            kategori:
+              p.jenisId === "builtin-tunjangan"
+                ? ("tunjangan" as const)
+                : ("bonus" as const),
           })),
           ...hit.potongan.map((p) => ({
             label: labelPenyesuaian(p),
             arah: "kurang" as const,
             nominal: p.nominal,
+            kategori: "potongan" as const,
           })),
         ],
         totalDiterima: hit.totalBersih,
@@ -921,6 +1023,56 @@ export default function HonorPage() {
       setErrorUnduh(`Pratinjau slip gagal dibuat — ${sebab} Coba lagi.`);
     } finally {
       setMenyiapkanPratinjau(false);
+    }
+  }
+
+  /* Bagikan slip PDF lewat Web Share API bila perangkat mendukung
+     berbagi berkas; bila tidak, jatuh ke unduhan biasa. */
+  async function bagikanSlip() {
+    if (!periode || membagikan) return;
+    setMembagikan(true);
+    setErrorUnduh("");
+    try {
+      const data = bangunDataSlip();
+      const { buatBlobSlipPdf, namaBerkasUntukSlip, unduhSlipPdf } =
+        await import("../../lib/slip-pdf");
+      const blob = await buatBlobSlipPdf(data);
+      const berkas = new File([blob], namaBerkasUntukSlip(data), {
+        type: "application/pdf",
+      });
+      const nav = navigator as Navigator & {
+        canShare?: (d: { files: File[] }) => boolean;
+        share?: (d: { files: File[]; title: string; text: string }) => Promise<void>;
+      };
+      if (nav.share && nav.canShare?.({ files: [berkas] })) {
+        await nav.share({
+          files: [berkas],
+          title: `Slip Gaji ${data.namaGuru}`,
+          text: `Slip gaji periode ${data.periodeLabel}`,
+        });
+      } else {
+        await unduhSlipPdf(data);
+        mintaPopupHasil({
+          sukses: true,
+          judul: "Slip Gaji Terunduh",
+          pesan:
+            "Perangkat ini tidak mendukung berbagi berkas, jadi slip diunduh sebagai PDF.",
+        });
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      const sebab =
+        e instanceof Error && e.message
+          ? e.message
+          : "Terjadi kesalahan tak terduga.";
+      setErrorUnduh(`Slip PDF gagal dibagikan — ${sebab} Coba lagi.`);
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Slip Gaji Gagal Dibagikan",
+        pesan: sebab,
+      });
+    } finally {
+      setMembagikan(false);
     }
   }
 
@@ -1099,14 +1251,28 @@ export default function HonorPage() {
                   {formatRp(hitungan.totalPenerimaan)}
                 </span>
               </div>
-              <div className="h-row">
-                <span className="h-row-label">
-                  Honor Mengajar ({hitungan.jpMengajar} JP × {formatRp(tarif)})
-                </span>
-                <span className="h-row-amount">
-                  {formatRp(hitungan.honorMengajar)}
-                </span>
-              </div>
+              {(
+                [
+                  ["Honor Mengajar SMP", hitungan.mengajarSmp],
+                  ["Honor Mengajar SMA", hitungan.mengajarSma],
+                  ["Honor Mengajar", hitungan.mengajarLain],
+                ] as const
+              )
+                .filter(([, k]) => k.sesi > 0)
+                .map(([label, k]) => (
+                  <div className="h-row" key={label}>
+                    <span className="h-row-label">
+                      {label} ({k.jp} JP · {k.sesi} sesi Di-ACC)
+                    </span>
+                    <span className="h-row-amount">{formatRp(k.nominal)}</span>
+                  </div>
+                ))}
+              {hitungan.jpMengajar === 0 && (
+                <div className="h-row">
+                  <span className="h-row-label">Honor Mengajar (0 JP)</span>
+                  <span className="h-row-amount">{formatRp(0)}</span>
+                </div>
+              )}
               <div className="h-row">
                 <span className="h-row-label">
                   Honor Guru Piket ({hitungan.jpPiket} JP × {formatRp(tarif)})
@@ -1183,6 +1349,38 @@ export default function HonorPage() {
                 </div>
               )}
             </section>
+
+            {/* Belum termasuk — sesi yang tidak masuk total, dengan alasannya */}
+            {(() => {
+              const belum = hitungBelumTermasuk(
+                semuaSesi.filter(
+                  (s) =>
+                    slugGuru(s.guruNama) === guruId &&
+                    s.tanggal >= periode.dari &&
+                    s.tanggal < periode.sampai
+                )
+              );
+              if (!adaBelumTermasuk(belum)) return null;
+              const kalimat: string[] = [];
+              if (belum.menungguSesi > 0)
+                kalimat.push(
+                  `${belum.menungguSesi} sesi menunggu verifikasi Admin Sekolah (perkiraan ${belum.menungguJp} JP)`
+                );
+              if (belum.ditolakSesi > 0)
+                kalimat.push(`${belum.ditolakSesi} sesi ditolak verifikasi`);
+              if (belum.jpHangus > 0)
+                kalimat.push(
+                  `${belum.jpHangus} JP hangus dari ${belum.sesiHangus} sesi tidak selesai melewati toleransi`
+                );
+              return (
+                <section className="h-belum-kartu" aria-label="Belum termasuk honor periode ini">
+                  <span className="h-belum-judul">Belum Termasuk Periode Ini</span>
+                  <span className="h-belum-isi">
+                    {kalimat.join("; ")}. Semuanya tidak masuk total di atas.
+                  </span>
+                </section>
+              );
+            })()}
 
             {/* Daftar sesi */}
             <section className="h-card">
@@ -1325,6 +1523,17 @@ export default function HonorPage() {
             >
               <EyeIcon />
               {menyiapkanPratinjau ? "Menyiapkan Pratinjau…" : "Pratinjau Slip"}
+            </button>
+
+            {/* Bagikan slip PDF (Web Share; cadangan unduh) */}
+            <button
+              type="button"
+              className="h-share-btn"
+              onClick={bagikanSlip}
+              disabled={membagikan}
+            >
+              <DownloadIcon />
+              {membagikan ? "Menyiapkan Berkas…" : "Bagikan Slip (PDF)"}
             </button>
           </>
         )}
