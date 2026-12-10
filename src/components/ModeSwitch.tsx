@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import "./mode-switch.css";
+import { peranSesiServer } from "../lib/akun-server";
 
 type Mode = "guru" | "admin";
 
@@ -29,16 +30,11 @@ function ShieldIcon() {
 
 /* ---------- Pembacaan sesi & mode ---------- */
 
+/* Peran dari snapshot sesi SERVER (semua akun admin/pemilik,
+   termasuk yang baru dibuat) — bukan daftar akun lokal. */
 function bacaPeranSesi(): string | null {
   if (typeof window === "undefined") return null;
-  try {
-    const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
-    if (!mentah) return null;
-    const sesi = JSON.parse(mentah) as { peran?: string };
-    return sesi.peran?.trim() ? sesi.peran : null;
-  } catch {
-    return null;
-  }
+  return peranSesiServer();
 }
 
 function bacaMode(pathname: string | null): Mode {

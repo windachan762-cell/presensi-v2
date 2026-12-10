@@ -11,6 +11,7 @@ import {
 } from "../../components/PengaturanBersama";
 import { useProfilAkun } from "../../lib/profil-akun";
 import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
+import JamWib from "../../components/JamWib";
 import LogoSekolah from "../../components/LogoSekolah";
 import AvatarAkun from "../../components/AvatarAkun";
 import { akhiriSesiLogin, bacaTokenSesi } from "../../lib/sesi-login";
@@ -230,6 +231,9 @@ export default function PengaturanPage() {
               NIP: {profil.siap ? (profil.nip ?? "—") : "—"}
             </p>
             <BarisIdentitasGuru profil={profil} />
+            <div className="s-profile-jam">
+              <JamWib />
+            </div>
           </div>
         </section>
 

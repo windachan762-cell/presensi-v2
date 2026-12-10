@@ -716,6 +716,41 @@ async function tanganiDataPost(
       await gantiDomain(db, def, gabungan as ItemDomain[]);
       return NextResponse.json({ ok: true, jumlah: gabungan.length });
     }
+    /* Gerbang eskalasi Peran Akun dataset: record guru dengan
+       peranAkun admin kini benar-benar menjadi akun admin saat
+       login. Hanya PEMILIK yang boleh memberikan hak admin baru
+       (aturan pemilik tunggal); admin biasa yang mengedit data
+       lain tetap lolos selama tidak menambah pemberian admin
+       baru. Pemberian lama yang sudah tersimpan tidak diganggu. */
+    if (
+      (domain === "guru" || domain === "guru-edit") &&
+      konteks.pengguna.peran !== "pemilik"
+    ) {
+      const kunciAdmin = (it: Record<string, unknown>): string[] => {
+        const p = String(it.peranAkun ?? "").trim().toLowerCase();
+        if (p !== "admin" && p !== "pemilik") return [];
+        const kunci: string[] = [];
+        if (typeof it.id === "string" && it.id) kunci.push("id:" + it.id);
+        const email = String(it.email ?? "").trim().toLowerCase();
+        if (email) kunci.push("email:" + email);
+        return kunci;
+      };
+      const lama = (await bacaDomain(db, def)) as Record<string, unknown>[];
+      const pemberianLama = new Set(lama.flatMap(kunciAdmin));
+      const adaBaru = (data as Record<string, unknown>[]).some((it) =>
+        kunciAdmin(it).some((k) => !pemberianLama.has(k)),
+      );
+      if (adaBaru) {
+        return NextResponse.json(
+          {
+            ok: false,
+            pesan:
+              "Hanya pemilik akun yang dapat memberikan Peran Akun Admin kepada guru. Perubahan tidak disimpan.",
+          },
+          { status: 403 }
+        );
+      }
+    }
     await gantiDomain(db, def, data);
     return NextResponse.json({ ok: true, jumlah: data.length });
   } catch (e) {

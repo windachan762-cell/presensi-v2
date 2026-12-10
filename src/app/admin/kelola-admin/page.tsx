@@ -9,6 +9,7 @@ import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
+import { bacaSnapshotAkunServer } from "../../../lib/akun-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   EVENT_SINKRON_SERVER,
@@ -157,6 +158,10 @@ function simpanDaftar(daftar: AkunAdmin[]) {
 }
 
 function bacaSesi(): SesiAkun | null {
+  /* Identitas+peran dari snapshot sesi SERVER; kunci lama hanya
+     cadangan. Admin baru dari server tidak bergantung daftar lokal. */
+  const snap = bacaSnapshotAkunServer();
+  if (snap) return { email: snap.email, peran: snap.peran, nama: snap.nama };
   try {
     const mentah = window.localStorage.getItem(KUNCI_SESI);
     if (!mentah) return null;
@@ -217,9 +222,10 @@ export default function KelolaAdminPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [modalTambah, targetCabut]);
 
-  /* Tanpa sesi tersimpan, halaman diperlakukan sebagai sesi pemilik agar
-     akses langsung tetap dapat diuji sebagai pemilik. */
-  const hakKelola = !sesi || sesi.peran === "pemilik";
+  /* Hanya pemilik yang mengelola admin (ditegakkan juga server).
+     Tanpa snapshot sesi, tidak ada hak kelola — halaman terproteksi
+     selalu punya snapshot dari GerbangRute. */
+  const hakKelola = sesi?.peran === "pemilik";
   const emailSesi = sesi?.email.toLowerCase() ?? null;
 
   async function tambahAdmin() {

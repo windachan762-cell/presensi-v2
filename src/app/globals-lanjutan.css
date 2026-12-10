@@ -3361,3 +3361,32 @@
   color: #b3261e;
   line-height: 1.5;
 }
+
+/* Jam hidup WIB berdetik (komponen JamWib) — pil lembut menyatu
+   kartu; angka tabular agar lebar tidak bergoyang tiap detik. */
+.jam-wib {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e7f4ef;
+  color: #0a5f45;
+  font-size: clamp(12.5px, 3.6vw, 14px);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.jam-wib svg { flex: none; }
+.jam-wib-angka { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.jam-wib-label { font-size: 0.82em; font-weight: 800; letter-spacing: 0.06em; opacity: 0.85; }
+.jam-wib-gelap { background: rgba(255, 255, 255, 0.16); color: #eafff6; }
+/* Baris tanggal + jam kartu sapaan guru */
+.b-date-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.s-profile-jam { margin-top: 10px; }

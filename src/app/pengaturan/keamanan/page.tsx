@@ -11,6 +11,7 @@ import {
   useStatus2FA,
 } from "../../../components/PengaturanBersama";
 import RiwayatLogin from "../../../components/RiwayatLogin";
+import { emailSesiServer } from "../../../lib/akun-server";
 import {
   AKUN_DUMMY,
   akunLoginAktif,
@@ -107,15 +108,8 @@ export default function KeamananPage() {
   useEffect(() => {
     // Riwayat milik akun sesi aktif (bawaan contoh: akun guru).
     let email: string = AKUN_DUMMY.email;
-    try {
-      const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
-      if (mentah) {
-        const sesi = JSON.parse(mentah) as { email?: string };
-        if (sesi.email?.trim()) email = sesi.email;
-      }
-    } catch {
-      /* abaikan */
-    }
+    const emailSnap = emailSesiServer();
+    if (emailSnap) email = emailSnap;
     // Kartu personal: hanya 5 terbaru yang ditampilkan (semantik
     // V1); simpanan di perangkat menampung lebih banyak (≤60 hari).
     setRiwayatSaya(bacaRiwayatLogin(email, MAKS_TAMPIL_RIWAYAT_LOGIN));

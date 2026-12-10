@@ -58,3 +58,36 @@ export function hapusSnapshotAkunServer(): void {
     /* abaikan */
   }
 }
+
+/** Peran sesi dari SNAPSHOT SERVER (ditulis GerbangRute/alur masuk
+    dari respons validasi server) — sumber kebenaran gerbang UI
+    peran (switch mode, menu pemilik, dsb.) untuk SEMUA akun,
+    termasuk admin yang baru dibuat. Kunci lama "akun-aktif" hanya
+    cadangan sebelum snapshot ada; jangan gerbangi UI peran dari
+    daftar akun lokal. */
+export function peranSesiServer(): string | null {
+  const snap = bacaSnapshotAkunServer();
+  if (snap?.peran?.trim()) return snap.peran.trim();
+  try {
+    const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
+    if (!mentah) return null;
+    const sesi = JSON.parse(mentah) as { peran?: string };
+    return sesi.peran?.trim() ? sesi.peran.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Email sesi dari snapshot server (cadangan: kunci lama). */
+export function emailSesiServer(): string | null {
+  const snap = bacaSnapshotAkunServer();
+  if (snap?.email?.trim()) return snap.email.trim();
+  try {
+    const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
+    if (!mentah) return null;
+    const sesi = JSON.parse(mentah) as { email?: string };
+    return sesi.email?.trim() ? sesi.email.trim() : null;
+  } catch {
+    return null;
+  }
+}

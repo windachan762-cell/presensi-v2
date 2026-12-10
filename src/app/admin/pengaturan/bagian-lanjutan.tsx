@@ -19,6 +19,7 @@ import TtdPad from "../../../components/TtdPad";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif as kirimNotifInbox } from "../../../lib/notifikasi";
+import { peranSesiServer } from "../../../lib/akun-server";
 import {
   CATATAN_SUMBER_BATAS,
   PAKET_TURSO,
@@ -1111,11 +1112,7 @@ export function KartuDatabase() {
      ini; tanpa sesi diperlakukan pemilik seperti halaman admin lain. */
   useEffect(() => {
     try {
-      const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF);
-      if (mentah) {
-        const sesi = JSON.parse(mentah) as { peran?: string };
-        if (sesi.peran === "guru") setDiblokir(true);
-      }
+      if (peranSesiServer() === "guru") setDiblokir(true);
       const pilihan = window.localStorage.getItem(KUNCI_PAKET_TURSO);
       if (pilihan) {
         const p = JSON.parse(pilihan) as { paket?: string; kustomGb?: string };

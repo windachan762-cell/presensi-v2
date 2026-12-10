@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AKUN_DUMMY, akunLoginAktif } from "../lib/dummy";
+import { bacaSnapshotAkunServer } from "../lib/akun-server";
 import {
   tandaiDibaca,
   tandaiSemuaDibaca,
@@ -132,9 +133,10 @@ function bacaAkunSesi(): AkunNotif {
   };
   if (typeof window === "undefined") return bawaan;
   try {
+    const snap = bacaSnapshotAkunServer();
     const mentah = window.localStorage.getItem("presensi-v2:akun-aktif");
-    if (!mentah) return bawaan;
-    const sesi = JSON.parse(mentah) as Partial<AkunNotif>;
+    if (!snap && !mentah) return bawaan;
+    const sesi = (snap ?? JSON.parse(mentah as string)) as Partial<AkunNotif>;
     /* Nama target notifikasi = nama AKUN SESI EFEKTIF (F1): diselesaikan
        dari email sesi lewat rantai akun yang sama seperti login
        (dummy/dataset/override), BUKAN nama dummy bawaan — guru dataset
