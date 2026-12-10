@@ -70,7 +70,12 @@ export function bacaKredensialUbah(): PetaKredensialUbah {
     const mentah = window.localStorage.getItem(KUNCI_KREDENSIAL_UBAH);
     if (!mentah) return {};
     const peta = JSON.parse(mentah) as PetaKredensialUbah;
-    return peta && typeof peta === "object" ? peta : {};
+    if (!peta || typeof peta !== "object" || Array.isArray(peta)) return {};
+    const hasil: PetaKredensialUbah = {};
+    for (const [kunci, o] of Object.entries(peta)) {
+      if (o && typeof o === "object" && !Array.isArray(o)) hasil[kunci] = o;
+    }
+    return hasil;
   } catch {
     return {};
   }
@@ -114,8 +119,14 @@ function terapkanOverride(
   if (!o) return akun;
   return {
     ...akun,
-    email: o.emailBaru?.trim() ? o.emailBaru.trim() : akun.email,
-    kataSandi: o.sandiBaru ? o.sandiBaru : akun.kataSandi,
+    email:
+      typeof o.emailBaru === "string" && o.emailBaru.trim()
+        ? o.emailBaru.trim()
+        : akun.email,
+    kataSandi:
+      typeof o.sandiBaru === "string" && o.sandiBaru
+        ? o.sandiBaru
+        : akun.kataSandi,
   };
 }
 

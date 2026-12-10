@@ -89,7 +89,7 @@ function bacaJsonDari(
     const mentah = store.getItem(kunci);
     if (!mentah) return null;
     const data = JSON.parse(mentah) as unknown;
-    return data && typeof data === "object"
+    return data && typeof data === "object" && !Array.isArray(data)
       ? (data as Record<string, unknown>)
       : null;
   } catch {
@@ -197,7 +197,14 @@ function tulisPenunjuk(p: PenunjukSesi | null) {
 function sebagaiSesi(data: Record<string, unknown> | null): SesiLogin | null {
   if (!data) return null;
   const s = data as unknown as SesiLogin;
-  return s.idSesi && s.email ? s : null;
+  // Bentuk rusak (email/id bukan string) = tidak ada sesi, bukan
+  // exception di penjaga sesi/halaman pendaratan.
+  return typeof s.idSesi === "string" &&
+    s.idSesi &&
+    typeof s.email === "string" &&
+    s.email
+    ? s
+    : null;
 }
 
 interface HasilBacaSesi {
@@ -236,7 +243,7 @@ export function bacaAkunAktif(): AkunSesi | null {
   const data = bacaJsonDari(localStore(), KUNCI_AKUN_AKTIF);
   if (!data) return null;
   const a = data as unknown as AkunSesi;
-  return a.email ? a : null;
+  return typeof a.email === "string" && a.email ? a : null;
 }
 
 export function bacaSesiLogin(): SesiLogin | null {

@@ -198,25 +198,53 @@ function simpanJSON(kunci: string, nilai: unknown) {
 // ini; bacaLokal SELALU isi mentah tersimpan (bukan hasil hitungan
 // ber-cadangan contoh), persis pola domain Tahap 1.
 
+/* Cermin rusak/bentuk lama tidak boleh menjatuhkan halaman:
+   item bukan objek dibuang, peta yang ternyata array dianggap
+   kosong, daftar id hanya berisi string. */
+function objekPolos(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
 function mentahTambahan(): GuruAdmin[] {
-  const data = bacaJSON<GuruAdmin[]>(KUNCI_GURU_TAMBAHAN);
-  return Array.isArray(data) ? data : [];
+  const data = bacaJSON<unknown>(KUNCI_GURU_TAMBAHAN);
+  return Array.isArray(data)
+    ? (data.filter(objekPolos) as unknown as GuruAdmin[])
+    : [];
 }
 function mentahEdit(): Record<string, GuruAdmin> {
-  const data = bacaJSON<Record<string, GuruAdmin>>(KUNCI_GURU_EDIT);
-  return data && typeof data === "object" ? data : {};
+  const data = bacaJSON<unknown>(KUNCI_GURU_EDIT);
+  if (!objekPolos(data)) return {};
+  const hasil: Record<string, GuruAdmin> = {};
+  for (const [id, g] of Object.entries(data)) {
+    if (objekPolos(g)) hasil[id] = g as unknown as GuruAdmin;
+  }
+  return hasil;
 }
 function mentahHapus(): string[] {
-  const data = bacaJSON<string[]>(KUNCI_GURU_HAPUS);
-  return Array.isArray(data) ? data : [];
+  const data = bacaJSON<unknown>(KUNCI_GURU_HAPUS);
+  return Array.isArray(data)
+    ? data.filter((x): x is string => typeof x === "string")
+    : [];
 }
 function mentahMapelGuru(): PetaMapelGuru {
-  const data = bacaJSON<PetaMapelGuru>(KUNCI_MAPEL_GURU);
-  return data && typeof data === "object" ? data : {};
+  const data = bacaJSON<unknown>(KUNCI_MAPEL_GURU);
+  if (!objekPolos(data)) return {};
+  const hasil: PetaMapelGuru = {};
+  for (const [id, daftar] of Object.entries(data)) {
+    if (!Array.isArray(daftar)) continue;
+    hasil[id] = daftar.filter(
+      (x): x is PenugasanMapel =>
+        objekPolos(x) &&
+        (x.jenjang === "SMP" || x.jenjang === "SMA") &&
+        typeof x.mapel === "string",
+    );
+  }
+  return hasil;
 }
 function mentahReset(): string[] {
-  const data = bacaJSON<string[]>(KUNCI_RESET_SANDI);
-  return Array.isArray(data) ? data : [];
+  const data = bacaJSON<unknown>(KUNCI_RESET_SANDI);
+  return Array.isArray(data)
+    ? data.filter((x): x is string => typeof x === "string")
+    : [];
 }
 function mentahKatalog(): KatalogMapel | null {
   const data = bacaJSON<KatalogMapel>(KUNCI_MAPEL);
@@ -238,7 +266,12 @@ const itemsKeMapelGuru = (items: unknown[]): PetaMapelGuru => {
   const peta: PetaMapelGuru = {};
   for (const it of items as { id?: unknown; penugasan?: unknown }[]) {
     if (it && typeof it.id === "string" && Array.isArray(it.penugasan)) {
-      peta[it.id] = it.penugasan as PenugasanMapel[];
+      peta[it.id] = it.penugasan.filter(
+        (x): x is PenugasanMapel =>
+          objekPolos(x) &&
+          (x.jenjang === "SMP" || x.jenjang === "SMA") &&
+          typeof x.mapel === "string",
+      );
     }
   }
   return peta;
@@ -348,15 +381,30 @@ export function simpanGuruEdit(peta: Record<string, GuruAdmin>) {
   dorongKeServer("guru-edit", editKeItems(peta));
 }
 
-/** Lengkapi field baru untuk record lama yang tersimpan sebelum perluasan. */
+/** Lengkapi field baru untuk record lama yang tersimpan sebelum
+    perluasan; field teks yang rusak/bukan string menjadi kosong
+    agar pembaca .trim()/.toLowerCase() tidak pernah melempar. */
 function normalisasiGuru(g: GuruAdmin): GuruAdmin {
+  const teks = (v: unknown): string => (typeof v === "string" ? v : "");
   return {
     ...g,
+    id: teks(g.id),
+    nama: teks(g.nama),
+    email: teks(g.email),
+    mapel: teks(g.mapel),
+    inisial: teks(g.inisial),
+    jenjang:
+      g.jenjang === "SMA" || g.jenjang === "SMP/SMA" ? g.jenjang : "SMP",
+    avatar:
+      g.avatar === "peach" || g.avatar === "pink" ? g.avatar : "mint",
     // NIP boleh kosong (permintaan user 2026-12-10); record lama
     // tanpa field NIP dinormalkan menjadi string kosong.
-    nip: typeof g.nip === "string" ? g.nip : "",
+    nip: teks(g.nip),
     aktif: g.aktif !== false,
-    peranAkun: g.peranAkun ?? "guru",
+    peranAkun:
+      g.peranAkun === "admin" || g.peranAkun === "pemilik"
+        ? g.peranAkun
+        : "guru",
     duaFa: g.duaFa === true,
     tunjanganJabatan: Number(g.tunjanganJabatan) || 0,
   };
@@ -416,8 +464,8 @@ function penugasanAwal(): PetaMapelGuru {
 
 export function bacaMapelGuru(): PetaMapelGuru {
   pastikanSinkronDatasetGuru();
-  const data = bacaJSON<PetaMapelGuru>(KUNCI_MAPEL_GURU);
-  if (data && typeof data === "object") return data;
+  const data = bacaJSON<unknown>(KUNCI_MAPEL_GURU);
+  if (objekPolos(data)) return mentahMapelGuru();
   // Penanda dikosongkan: penugasan contoh tidak dibangun lagi.
   return dataSudahDikosongkan() ? {} : penugasanAwal();
 }
@@ -521,7 +569,10 @@ export function bacaKatalogMapel(): KatalogMapel {
     Array.isArray(data.sma) &&
     (data.smp.length > 0 || data.sma.length > 0)
   ) {
-    return data;
+    return {
+      smp: data.smp.filter((x): x is string => typeof x === "string"),
+      sma: data.sma.filter((x): x is string => typeof x === "string"),
+    };
   }
   /* Katalog tersimpan kosong (perangkat baru menarik server yang
      belum pernah diisi): katalog awal menjadi alas agar dropdown
@@ -567,6 +618,7 @@ const KATA_GELAR_DEPAN = ["ustadz", "ustadzah", "ust.", "ust"];
 
 /** Inisial dua huruf dari nama, melewati kata gelar di depan. */
 export function inisialDariNama(nama: string): string {
+  if (typeof nama !== "string" || !nama.trim()) return "?";
   const kata = nama
     .replace(/[.,]/g, " ")
     .split(/\s+/)
