@@ -508,8 +508,8 @@ export function KartuLogo() {
             Ukuran ideal: persegi 512 × 512 piksel · Format PNG atau JPG · Maksimal
             2 MB. Gambar yang diunggah otomatis dipaskan secara utuh (tanpa terpotong)
             ke bingkai persegi oleh aplikasi, jadi gambar lanskap atau potret pun
-            tetap pas. Logo tampil berbentuk lingkaran — pastikan lambang berada di
-            tengah gambar agar tidak terpotong masker lingkarannya.
+            tetap pas. Logo tampil proporsional dalam masker lingkaran — pastikan
+            lambang berada di tengah gambar agar tampil utuh di dalam lingkarannya.
           </p>
           <button
             type="button"

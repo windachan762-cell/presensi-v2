@@ -201,6 +201,8 @@ async function bangunDokumenSlip(
   /* ---------- Kepala surat ---------- */
   /* Logo sekolah dari setelan (lib/logo-sekolah) di kiri kop bila
      admin sudah mengaturnya; tanpa logo, kop teks seperti semula.
+     Gambar digambar PROPORSIONAL (rasio aspek asli terjaga, dipas
+     ke kotak 32×32 tanpa gepeng) memakai dimensi alami gambar.
      Gambar yang gagal digambar TIDAK boleh menggagalkan slip. */
   let geserKop = 0;
   const logoKop = bacaLogoSekolahCermin();
@@ -212,7 +214,15 @@ async function bangunDokumenSlip(
         : null;
     if (formatKop) {
       try {
-        doc.addImage(logoKop, formatKop, x0, y - 2, 32, 32);
+        const dim = await dimensiGambar(logoKop);
+        let wKop = 32;
+        let hKop = 32;
+        if (dim && dim.w > 0 && dim.h > 0) {
+          const skala = Math.min(32 / dim.w, 32 / dim.h);
+          wKop = Math.max(1, Math.round(dim.w * skala * 100) / 100);
+          hKop = Math.max(1, Math.round(dim.h * skala * 100) / 100);
+        }
+        doc.addImage(logoKop, formatKop, x0, y - 2 + (32 - hKop) / 2, wKop, hKop);
         geserKop = 40;
       } catch {
         geserKop = 0;
