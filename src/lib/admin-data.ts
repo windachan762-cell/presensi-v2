@@ -2,7 +2,12 @@
 // (tahap frontend: data contoh dari desain + localStorage perangkat).
 
 import { dataSudahDikosongkan } from "./data-dikosongkan";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  dorongKeServerTunggu,
+  tarikDariServerSekali,
+  type HasilDorongTunggu,
+} from "./sinkron-server";
 
 export type Jenjang = "SMP" | "SMA" | "SMP/SMA";
 export type WarnaAvatar = "mint" | "peach" | "pink";
@@ -380,6 +385,35 @@ export function bacaMapelGuru(): PetaMapelGuru {
 export function simpanMapelGuru(peta: PetaMapelGuru) {
   simpanJSON(KUNCI_MAPEL_GURU, peta);
   dorongKeServer("mapel-guru", mapelGuruKeItems(peta));
+}
+
+/**
+ * Simpan penugasan mapel MILIK SENDIRI dari formulir guru (Mapel
+ * yang Diampu) dan tunggu konfirmasi server — dasar popup jujur.
+ * Domain servernya sama persis dengan admin (mapel-guru, sumber
+ * tunggal). Sesi guru mengirim HANYA item miliknya; gateway
+ * menggabungkannya (gabung-milik) tanpa menyentuh item guru lain.
+ * Sesi admin/pemilik (mode guru) mengirim peta utuh seperti alur
+ * admin, karena gateway memperlakukan tulisan admin sebagai
+ * ganti-utuh — mengirim satu item saja akan menghapus guru lain.
+ * Cermin lokal diperbarui lebih dulu; bila server menolak, cermin
+ * dikembalikan ke keadaan semula agar tampilan tidak berbohong.
+ */
+export async function simpanMapelGuruSendiri(
+  idItem: string,
+  penugasan: PenugasanMapel[],
+  sebagaiAdmin: boolean,
+): Promise<HasilDorongTunggu> {
+  const petaLama = bacaMapelGuru();
+  const petaBaru: PetaMapelGuru = { ...petaLama, [idItem]: penugasan };
+  simpanJSON(KUNCI_MAPEL_GURU, petaBaru);
+  const hasil = sebagaiAdmin
+    ? await dorongKeServerTunggu("mapel-guru", mapelGuruKeItems(petaBaru))
+    : await dorongKeServerTunggu("mapel-guru", [{ id: idItem, penugasan }]);
+  if (!hasil.ok) {
+    simpanJSON(KUNCI_MAPEL_GURU, petaLama);
+  }
+  return hasil;
 }
 
 /** Penugasan mapel seorang guru; guru baru tanpa catatan memakai field warisannya. */

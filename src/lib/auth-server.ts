@@ -397,7 +397,7 @@ export async function pastikanPenggunaBenih(db: Client): Promise<void> {
         email,
         nip: String(g.nip ?? ""),
         nama: String(g.nama ?? email),
-        peran: "guru",
+        peran: peranDariDataset(g),
         sandiHash: await hashSandi(sandiAwal),
         aktif: g.aktif !== false,
         guruId,
@@ -407,6 +407,16 @@ export async function pastikanPenggunaBenih(db: Client): Promise<void> {
   } catch {
     /* tabel guru belum ada — benih akun bawaan tetap berlaku */
   }
+}
+
+/** Peran akun dari record dataset guru: "admin" pada Peran Akun
+    dataset berarti akun admin sungguhan (switch mode + akses Admin
+    Sekolah). "pemilik" pada dataset DIBATASI menjadi admin —
+    pemilik hanya lahir dari benih/Kelola Admin pemilik, tidak
+    pernah dari record dataset. */
+function peranDariDataset(g: Record<string, unknown>): string {
+  const p = String(g.peranAkun ?? "").trim().toLowerCase();
+  return p === "admin" || p === "pemilik" ? "admin" : "guru";
 }
 
 /**
@@ -436,12 +446,28 @@ async function sediakanDariDataset(
       const sandiAwal = String(g.sandiAwal ?? "");
       if (!email || !sandiAwal.trim() || g.aktif === false) return null;
       const sudahAda = await penggunaDariEmail(db, email);
-      if (sudahAda) return sudahAda;
+      if (sudahAda) {
+        /* Dataset kini menandai Peran Akun admin tetapi akun server
+           masih guru (dibuat sebelum penandaan / sebelum perbaikan
+           ini): naikkan ke admin agar switch mode & akses Admin
+           Sekolah berlaku. Penurunan TIDAK dilakukan di sini —
+           admin dari Kelola Admin yang record datasetnya guru
+           tidak boleh kehilangan akses; pencabutan lewat Kelola
+           Admin + Peran Akun dataset dikembalikan ke guru. */
+        if (sudahAda.peran === "guru" && peranDariDataset(g) === "admin") {
+          await db.execute({
+            sql: "UPDATE pengguna SET peran = 'admin', diubah_pada = datetime('now') WHERE id = ?",
+            args: [sudahAda.id],
+          });
+          return (await penggunaDariId(db, sudahAda.id)) as Pengguna;
+        }
+        return sudahAda;
+      }
       return sisipPengguna(db, {
         email,
         nip,
         nama: String(g.nama ?? email),
-        peran: "guru",
+        peran: peranDariDataset(g),
         sandiHash: await hashSandi(sandiAwal),
         aktif: true,
         guruId: String(g.id ?? ""),
@@ -920,6 +946,15 @@ export async function prosesLoginSandi(
     };
   }
   if (kunciGagal) await kosongkanGagalServer(db, kunciGagal);
+
+  /* Sinkron Peran Akun dataset sesudah sandi terbukti: akun server
+     yang masih guru tetapi record datasetnya kini Peran Akun admin
+     dinaikkan menjadi admin (switch mode + akses Admin Sekolah).
+     Hanya naik, tidak pernah turun di jalur ini. */
+  if (pengguna.peran === "guru") {
+    const tersinkron = await sediakanDariDataset(db, pengguna.email);
+    if (tersinkron) pengguna = tersinkron;
+  }
 
   // Aturan final user: langkah kode HANYA bila TOTP aktif sungguhan
   // (secret terkonfirmasi). Selain itu langsung terbitkan sesi.
