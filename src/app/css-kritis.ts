@@ -51,6 +51,9 @@ button,input{font-family:inherit}
 .login-footer{margin-top:clamp(24px,6.5vw,38px);text-align:center}
 .login-footer .line1{font-size:clamp(14px,3.9vw,17px);color:#31373d}
 .login-footer .line2{margin-top:clamp(6px,1.8vw,9px);font-size:clamp(13px,3.7vw,16px);color:#5b656d}
+.login-footer .line2 a{color:inherit;text-decoration:none;display:inline-block;padding:6px 10px;margin:-6px -10px;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.login-footer .line2 a:hover{color:#0a5f45;text-decoration:underline;text-underline-offset:3px}
+.login-footer .line2 a:focus-visible{outline:2px solid #0a5f45;outline-offset:2px}
 .otp-page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 .otp-wrap{width:100%;max-width:480px;margin:0 auto;padding:clamp(10px,3vw,14px) clamp(10px,3vw,14px) 0}
 .otp-card{background:#fff;border:1px solid #edf1ee;border-radius:12px;box-shadow:0 3px 14px rgba(20,30,25,.05);padding:clamp(20px,5.6vw,28px) clamp(16px,5.2vw,26px) clamp(22px,6vw,30px)}
