@@ -19,8 +19,8 @@
   padding: 10px 0 12px;
 }
 .a-header .a-logo {
-  width: clamp(40px, 11vw, 48px);
-  height: clamp(40px, 11vw, 48px);
+  width: clamp(38px, 10vw, 52px);
+  height: clamp(38px, 10vw, 52px);
   border-radius: 12px;
   background: #d9f5e9;
   color: #0d6e5c;

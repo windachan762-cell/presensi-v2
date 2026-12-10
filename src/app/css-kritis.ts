@@ -21,8 +21,8 @@ html,body{max-width:100%;overflow-x:hidden}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#14171a;background:radial-gradient(120% 55% at 88% 0%,rgba(206,238,226,.85) 0%,rgba(206,238,226,0) 55%),radial-gradient(75% 45% at 0% 100%,rgba(247,240,224,.8) 0%,rgba(247,240,224,0) 55%),linear-gradient(180deg,#f4f8f6 0%,#f7f8f6 100%);min-height:100vh;min-height:100dvh;-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit}
 .login-wrap{width:100%;max-width:560px;margin:0 auto;padding:clamp(28px,8dvh,140px) clamp(20px,4.3vw,28px) 48px;display:flex;flex-direction:column;align-items:center}
-.logo-box{width:clamp(50px,13vw,92px);height:clamp(50px,13vw,92px);border-radius:clamp(14px,3.4vw,22px);background:linear-gradient(150deg,#0d7354 0%,#0a5f45 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 20px 34px rgba(10,95,69,.28)}
-.logo-box svg{width:clamp(27px,6.9vw,46px);height:clamp(27px,6.9vw,46px)}
+.logo-box{width:clamp(68px,16vw,168px);height:clamp(68px,16vw,168px);border-radius:clamp(14px,3.4vw,22px);background:linear-gradient(150deg,#0d7354 0%,#0a5f45 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 20px 34px rgba(10,95,69,.28)}
+.logo-box svg{width:56%;height:56%}
 .login-title{margin-top:clamp(16px,4.6vw,30px);font-size:clamp(26px,7.2vw,34px);font-weight:800;letter-spacing:-.5px;color:#101215;text-align:center}
 .login-subtitle{margin-top:clamp(6px,1.8vw,10px);font-size:clamp(15px,4.1vw,19px);color:#454e57;text-align:center}
 .login-card{margin-top:clamp(24px,6.5vw,46px);width:100%;background:#fff;border:1px solid #edf1ee;border-radius:16px;box-shadow:0 3px 14px rgba(20,30,25,.05);padding:clamp(22px,5.6vw,38px) clamp(18px,5vw,34px) clamp(26px,6.2vw,42px)}
@@ -73,9 +73,9 @@ button,input{font-family:inherit}
 .otp-footer{margin-top:auto;padding:clamp(18px,5vw,22px) 12px calc(clamp(20px,6vw,26px) + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:center;gap:8px;color:#59636c;font-size:clamp(12.5px,3.5vw,13.5px);text-align:center}
 .otp-footer svg{flex:0 0 auto;color:#0a6a4b}
 .ls-layar{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
-.ls-logo-img,.ls-logo-tahan{width:76px;height:76px;flex:none;animation:ls-denyut 1400ms ease-in-out infinite}
-.ls-logo-img{border-radius:50%;object-fit:contain;display:block}
-.ls-logo-tahan{border-radius:50%;border:2px solid rgba(10,95,69,.22);box-sizing:border-box}
+.ls-logo-wadah{position:relative;width:clamp(60px,12vw,140px);height:clamp(60px,12vw,140px);flex:none;animation:ls-denyut 1400ms ease-in-out infinite}
+.ls-logo-tahan{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(10,95,69,.22);box-sizing:border-box}
+.ls-logo-img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:contain;display:block;transition:opacity 150ms ease-out}
 @keyframes ls-denyut{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.88}}
 .ls-putar{width:26px;height:26px;border-radius:50%;border:3px solid rgba(10,95,69,.2);border-top-color:#0a5f45;box-sizing:border-box;animation:ls-putar 750ms linear infinite}
 @keyframes ls-putar{to{transform:rotate(360deg)}}
@@ -92,5 +92,5 @@ button,input{font-family:inherit}
 @media (max-width:380px){.login-wrap{padding-left:16px;padding-right:16px}.login-title{font-size:25px;letter-spacing:-.3px}.login-card{padding:20px 16px 24px}.field{padding:0 10px}.eye-btn{margin-right:-8px}.otp-wrap{padding:8px 8px 0}}
 #gerbang-muat{animation:gm-sembunyi .3s ease-out 4s forwards}
 @keyframes gm-sembunyi{to{opacity:0;visibility:hidden}}
-@media (prefers-reduced-motion:reduce){.ls-logo-img,.ls-logo-tahan,.ls-putar,.np-putar{animation:none}.np-bilah{transition:none}.np-bilah.np-tampil .np-bilah-isi{animation:none;transform:scaleX(.85)}.np-chip{transition:none;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ls-logo-wadah,.ls-putar,.np-putar{animation:none}.ls-logo-img{transition:none}.np-bilah{transition:none}.np-bilah.np-tampil .np-bilah-isi{animation:none;transform:scaleX(.85)}.np-chip{transition:none;transform:translate(-50%,0)}}
 `;

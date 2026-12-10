@@ -267,8 +267,8 @@
 /* Pratinjau logo */
 .l-logo-baris { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .l-logo-kotak {
-  width: 76px;
-  height: 76px;
+  width: clamp(64px, 16vw, 96px);
+  height: clamp(64px, 16vw, 96px);
   border-radius: 16px;
   background: #d9f5e9;
   color: #0d6e5c;

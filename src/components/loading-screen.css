@@ -14,24 +14,38 @@
   padding: 24px;
 }
 
-.ls-logo-img,
-.ls-logo-tahan {
-  width: 76px;
-  height: 76px;
+/* Wadah logo layar muat: ukuran CAIR mengikuti lebar viewport
+   (membesar/mengecil mengikuti perangkat), persegi, berdenyut
+   halus. Penahan lingkaran kosong selalu di belakang; gambar logo
+   (endpoint bytes /api/db/logo-sekolah/img) menutupinya sesudah
+   termuat — ikon topi tidak dipakai di layar muat. Nilai WAJIB
+   sama dengan blok ls-* di css-kritis.ts & gaya sebaris
+   GerbangMuat. */
+.ls-logo-wadah {
+  position: relative;
+  width: clamp(60px, 12vw, 140px);
+  height: clamp(60px, 12vw, 140px);
   flex: none;
   animation: ls-denyut 1400ms ease-in-out infinite;
 }
 
-.ls-logo-img {
-  border-radius: 50%;
-  object-fit: contain;
-  display: block;
-}
-
 .ls-logo-tahan {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
   border: 2px solid rgba(10, 95, 69, 0.22);
   box-sizing: border-box;
+}
+
+.ls-logo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: contain;
+  display: block;
+  transition: opacity 150ms ease-out;
 }
 
 @keyframes ls-denyut {
@@ -69,9 +83,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ls-logo-img,
-  .ls-logo-tahan,
+  .ls-logo-wadah,
   .ls-putar {
     animation: none;
+  }
+  .ls-logo-img {
+    transition: none;
   }
 }
