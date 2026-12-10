@@ -111,6 +111,18 @@ export async function verifikasiKeServer(
   return { ...(data as unknown as HasilLoginServer), status };
 }
 
+/** Pengajuan lupa sandi dari halaman masuk (endpoint publik
+    POST /api/db/auth/lupa-sandi). Server selalu menjawab generik;
+    fungsi ini tidak membedakan hasil apa pun — pemanggil selalu
+    menampilkan pesan sukses yang sama. */
+export async function kirimLupaSandiPublik(email: string): Promise<void> {
+  await panggil("/auth/lupa-sandi", {
+    method: "POST",
+    token: null,
+    body: { email },
+  });
+}
+
 /** Validasi token sesi ke server (dipakai PenjagaSesi). */
 export async function validasiSesiServer(
   token: string,

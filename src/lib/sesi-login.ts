@@ -400,6 +400,11 @@ export function bersihkanSesiLogin(): void {
   hapusDari(localStore(), KUNCI_AKUN_AKTIF);
   hapusDari(localStore(), KUNCI_SESI_LOGIN);
   hapusDari(sessionStore(), KUNCI_SESI_LOGIN);
+  // Snapshot akun server (kunci yang sama dengan KUNCI_AKUN_SERVER
+  // di lib/akun-server.ts — ditulis literal di sini agar modul
+  // sesi tetap mandiri tanpa impor baru).
+  hapusDari(localStore(), "presensi-v2:akun-server");
+  hapusDari(sessionStore(), "presensi-v2:akun-server");
   tulisPenunjuk(null);
   tulisPenandaTab(null);
 }

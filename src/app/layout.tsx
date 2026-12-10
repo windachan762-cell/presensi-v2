@@ -8,6 +8,7 @@ import "./globals-lanjutan.css";
 import "./judul-utuh.css";
 import { CSS_KRITIS } from "./css-kritis";
 import GerbangMuat from "../components/GerbangMuat";
+import GerbangRute from "../components/GerbangRute";
 import NavProgress from "../components/NavProgress";
 import PenjagaSesi from "../components/PenjagaSesi";
 import PopupHasilGlobal from "../components/PopupHasilGlobal";
@@ -41,7 +42,9 @@ export default function RootLayout({
         <NavProgress />
         <PenjagaSesi />
         <PopupHasilGlobal />
-        {children}
+        {/* Gerbang rute: halaman terproteksi tidak dirender sebelum
+            sesi divalidasi server (pengerasan total 2026-12-10). */}
+        <GerbangRute>{children}</GerbangRute>
       </body>
     </html>
   );

@@ -24,6 +24,7 @@ import {
 import type { Client } from "@libsql/client";
 import { bacaKonfigCaptcha, verifikasiTokenTurnstile } from "./captcha-server";
 import { konfigCaptchaPublikDari } from "./captcha";
+import { DEFINISI_DOMAIN, bacaDomain, gantiDomain } from "./data-server";
 
 function scryptAsync(
   sandi: string,
@@ -493,6 +494,36 @@ async function kosongkanGagalServer(db: Client, kunci: string): Promise<void> {
   await db.execute({ sql: "DELETE FROM login_gagal WHERE kunci = ?", args: [kunci] });
 }
 
+/* ---------- Penahan per IP & hash boneka anti-timing
+   (pengerasan keamanan total 2026-12-10) ----------
+   Kegagalan login kini juga dihitung per alamat IP (kunci
+   "ip:<ip>" pada tabel yang sama): IP yang gagal >= ambang ikut
+   memicu kewajiban CAPTCHA, dan IP yang gagal >= batas keras
+   ditahan total selama jendela berjalan — kecuali CAPTCHA yang
+   sah sudah lolos pada percobaan itu (manusia terbukti tidak
+   ditahan oleh alamat bersama). Keberhasilan TIDAK membersihkan
+   penghitung IP (meluruh sendiri oleh jendela 15 menit) agar
+   penyerang tidak bisa mengatur ulang hitungan dengan satu login
+   sah miliknya. */
+export const AMBANG_GAGAL_IP_CAPTCHA = 3;
+export const BATAS_GAGAL_IP_KERAS = 20;
+
+/* Hash boneka: login dengan identitas tak dikenal / akun tanpa
+   hash tetap membayar SATU verifikasi scrypt penuh terhadap hash
+   ini, sehingga waktu respons tidak membocorkan keberadaan akun
+   (anti user-enumeration lewat timing). */
+let janjiHashBoneka: Promise<string> | null = null;
+function hashBoneka(): Promise<string> {
+  if (!janjiHashBoneka) {
+    janjiHashBoneka = hashSandi("bukan-sandi-siapa-pun-presensi-v2");
+  }
+  return janjiHashBoneka;
+}
+
+async function verifikasiBoneka(sandi: string): Promise<void> {
+  await verifikasiHashSandi(sandi, await hashBoneka());
+}
+
 /* ---------- Riwayat login dicatat SERVER ---------- */
 
 export interface InfoPerangkatLogin {
@@ -808,14 +839,21 @@ export async function prosesLoginSandi(
   await pastikanPenggunaBenih(db);
   const identitas = (masukan.identitas ?? "").trim();
   const kunciGagal = identitas.toLowerCase();
+  const kunciIp = masukan.ip ? `ip:${masukan.ip}` : "";
 
   // CAPTCHA dihormati server: config dari setelan server; hitungan
-  // gagal per akun kini di server (bukan peramban lagi).
+  // gagal per akun kini di server (bukan peramban lagi). Kegagalan
+  // per IP ikut menimbang: alamat yang sering gagal memicu CAPTCHA
+  // lebih dini walau berganti-ganti akun.
   const konfig = konfigCaptchaPublikDari(await bacaKonfigCaptcha(db));
   const gagal = await bacaGagal(db, kunciGagal);
+  const gagalIp = kunciIp ? await bacaGagal(db, kunciIp) : [];
   const captchaWajib =
     konfig.aktif &&
-    (konfig.mode === "selalu" || gagal.length >= AMBANG_GAGAL_CAPTCHA_SERVER);
+    (konfig.mode === "selalu" ||
+      gagal.length >= AMBANG_GAGAL_CAPTCHA_SERVER ||
+      gagalIp.length >= AMBANG_GAGAL_IP_CAPTCHA);
+  let captchaLolos = false;
   if (captchaWajib) {
     if (!masukan.tokenCaptcha) {
       return {
@@ -838,23 +876,47 @@ export async function prosesLoginSandi(
         pesan: "Verifikasi CAPTCHA gagal, coba lagi.",
       };
     }
+    captchaLolos = true;
+  }
+
+  /* Penahan keras per IP: alamat dengan kegagalan >= batas dalam
+     jendela berjalan ditolak TANPA memeriksa sandi — kecuali
+     CAPTCHA yang sah baru saja lolos pada percobaan ini. Verifikasi
+     boneka tetap dijalankan agar waktu respons seragam. */
+  if (gagalIp.length >= BATAS_GAGAL_IP_KERAS && !captchaLolos) {
+    await verifikasiBoneka(masukan.sandi ?? "");
+    return {
+      ok: false,
+      pesan: PESAN_SANDI_SALAH,
+      jumlahGagal: gagal.length,
+      perluCaptcha: konfig.aktif ? true : undefined,
+    };
   }
 
   let pengguna = await cariPengguna(db, identitas);
   if (!pengguna) pengguna = await sediakanDariDataset(db, identitas);
   if (!pengguna || !pengguna.aktif || !pengguna.sandiHash) {
+    // Anti-timing: identitas tak dikenal membayar verifikasi
+    // scrypt penuh yang sama seperti sandi salah pada akun nyata.
+    await verifikasiBoneka(masukan.sandi ?? "");
     const jumlah = kunciGagal ? await catatGagalServer(db, kunciGagal) : 0;
+    if (kunciIp) await catatGagalServer(db, kunciIp);
     return { ok: false, pesan: PESAN_SANDI_SALAH, jumlahGagal: jumlah };
   }
   const cocok = await verifikasiHashSandi(masukan.sandi ?? "", pengguna.sandiHash);
   if (!cocok) {
     const jumlah = await catatGagalServer(db, kunciGagal);
+    const jumlahIp = kunciIp ? await catatGagalServer(db, kunciIp) : 0;
     return {
       ok: false,
       pesan: PESAN_SANDI_SALAH,
       jumlahGagal: jumlah,
       perluCaptcha:
-        konfig.aktif && jumlah >= AMBANG_GAGAL_CAPTCHA_SERVER ? true : undefined,
+        konfig.aktif &&
+        (jumlah >= AMBANG_GAGAL_CAPTCHA_SERVER ||
+          jumlahIp >= AMBANG_GAGAL_IP_CAPTCHA)
+          ? true
+          : undefined,
     };
   }
   if (kunciGagal) await kosongkanGagalServer(db, kunciGagal);
@@ -898,6 +960,48 @@ export async function prosesLoginSandi(
     idSesi: sesi.id,
     kedaluwarsa: sesi.kedaluwarsa,
   };
+}
+
+/* ---------- Pengajuan lupa sandi PUBLIK (halaman masuk) ----------
+   Endpoint publik POST /api/db/auth/lupa-sandi: record DITAMBAH ke
+   domain lupa-sandi di server (bukan replace-all — jalur domain
+   biasa mensyaratkan sesi dan sejak pengerasan ini GET/POST domain
+   lupa-sandi khusus admin). Pemanggil TIDAK pernah tahu hasilnya:
+   route selalu menjawab generik ok:true — keberadaan akun, status
+   antrean, dedupe, dan penahanan tidak bocor. Dedupe: satu
+   pengajuan "menunggu" per email. Penahan: maks BATAS_LUPA_PER_IP
+   pengajuan per IP per jendela gagal (15 menit) dicatat pada tabel
+   login_gagal dengan kunci "ip-lupa:<ip>"; kelebihan pengajuan
+   dibuang diam-diam dengan jawaban yang sama. */
+export const BATAS_LUPA_PER_IP = 5;
+
+export async function prosesLupaSandiPublik(
+  db: Client,
+  emailMentah: string,
+  ip: string | null,
+): Promise<{ ok: true }> {
+  const email = (emailMentah ?? "").trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: true };
+  const kunciIp = ip ? `ip-lupa:${ip}` : "";
+  if (kunciIp) {
+    const sudah = await bacaGagal(db, kunciIp);
+    if (sudah.length >= BATAS_LUPA_PER_IP) return { ok: true };
+    await catatGagalServer(db, kunciIp);
+  }
+  const def = DEFINISI_DOMAIN["lupa-sandi"];
+  const items = (await bacaDomain(db, def)) as Record<string, unknown>[];
+  const sudahMenunggu = items.some(
+    (p) =>
+      typeof p.email === "string" &&
+      p.email.toLowerCase() === email &&
+      p.status === "menunggu",
+  );
+  if (!sudahMenunggu) {
+    const pada = new Date().toISOString();
+    items.push({ id: `${email}|${pada}`, email, pada, status: "menunggu" });
+    await gantiDomain(db, def, items);
+  }
+  return { ok: true };
 }
 
 export interface HasilVerifikasiKode {

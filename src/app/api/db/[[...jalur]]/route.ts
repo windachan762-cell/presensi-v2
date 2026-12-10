@@ -119,6 +119,7 @@ import {
   pasangKodePemulihanDariDaftar,
   penggunaDariEmail,
   prosesLoginSandi,
+  prosesLupaSandiPublik,
   prosesVerifikasiKode,
   sesudahPulihkanDb,
   sisaKodePemulihanServer,
@@ -291,6 +292,113 @@ async function gerbangSesi(
 const PERAN_ADMIN = ["admin", "pemilik"];
 const PERAN_PEMILIK = ["pemilik"];
 
+/* ---------- Peta kebijakan domain (pengerasan keamanan total
+   2026-12-10) ----------
+   Sesudah Tahap B semua jalur data mensyaratkan sesi, tetapi peran
+   tidak dibedakan per domain — sesi guru bisa membaca MENULIS
+   domain administratif dan membaca kredensial dataset. Kini:
+   - DOMAIN_GET_ADMIN: bacaan khusus admin/pemilik.
+   - DOMAIN_POST_ADMIN: tulisan khusus admin/pemilik (domain yang
+     memang hanya ditulis alur admin). lupa-sandi ikut di sini:
+     sesudah endpoint publik auth/lupa-sandi ada, satu-satunya
+     penulis sah domain ini adalah keputusan admin.
+   - Domain gabungan (kontak, riwayat-login): sesi non-admin hanya
+     menyentuh item MILIKNYA (GET tersaring; POST gabung-upsert item
+     sendiri — replace-all tidak lagi bisa menghapus item akun
+     lain). Admin tetap membaca & mengganti utuh.
+   - GET guru/guru-edit untuk non-admin membuang sandiAwal semua
+     item KECUALI item email sendiri (kredensial akun lain tidak
+     pernah keluar ke sesi guru); GET pengajuan-sandi non-admin
+     hanya record email sendiri dan sandiBaru selalu dibuang. */
+const DOMAIN_GET_ADMIN = new Set([
+  "admin",
+  "lupa-sandi",
+  "riwayat-keamanan",
+  "pengajuan-contoh",
+  "verifikasi-contoh",
+]);
+const DOMAIN_POST_ADMIN = new Set([
+  "guru",
+  "guru-edit",
+  "guru-hapus",
+  "admin",
+  "mapel",
+  "mapel-guru",
+  "jabatan",
+  "jabatan-guru",
+  "jadwal",
+  "libur",
+  "katalog-penyesuaian",
+  "penyesuaian",
+  "gaji-cair",
+  "reset-sandi",
+  "riwayat-keamanan",
+  "pengajuan-contoh",
+  "verifikasi-contoh",
+  "lupa-sandi",
+]);
+const DOMAIN_GABUNG_MILIK = new Set(["kontak", "riwayat-login"]);
+/** Setelan yang GET-nya khusus admin (nilai sensitif); setelan lain
+    boleh dibaca sesi peran apa pun. */
+const SETELAN_GET_ADMIN = new Set(["kunci-cron"]);
+
+type ItemDomain = Record<string, unknown>;
+
+/** Himpunan id item yang "milik" sesi ini pada domain gabungan:
+    email akun sendiri + email wajah pasangannya (pasangan benih
+    pemilik↔guru adalah satu orang — item kontak/riwayat mereka
+    memang disimpan atas kedua email itu). */
+function idMilikSesi(pengguna: Pengguna): Set<string> {
+  const milik = new Set<string>([pengguna.email.trim().toLowerCase()]);
+  const pasangan = emailPasangan(pengguna.email);
+  if (pasangan) milik.add(pasangan.trim().toLowerCase());
+  return milik;
+}
+
+function saringDomainUntukNonAdmin(
+  domain: string,
+  items: unknown[],
+  pengguna: Pengguna,
+): unknown[] {
+  const email = pengguna.email.trim().toLowerCase();
+  const milik = idMilikSesi(pengguna);
+  switch (domain) {
+    case "guru":
+    case "guru-edit":
+      return items.map((it) => {
+        if (!it || typeof it !== "object") return it;
+        const o = { ...(it as ItemDomain) };
+        const emailItem = typeof o.email === "string" ? o.email.toLowerCase() : "";
+        if (emailItem !== email) delete o.sandiAwal;
+        return o;
+      });
+    case "pengajuan-sandi":
+      return items
+        .filter(
+          (it) =>
+            !!it &&
+            typeof it === "object" &&
+            typeof (it as ItemDomain).email === "string" &&
+            ((it as ItemDomain).email as string).toLowerCase() === email,
+        )
+        .map((it) => {
+          const { sandiBaru: _dibuang, ...sisa } = it as ItemDomain;
+          return sisa;
+        });
+    case "kontak":
+    case "riwayat-login":
+      return items.filter(
+        (it) =>
+          !!it &&
+          typeof it === "object" &&
+          typeof (it as ItemDomain).id === "string" &&
+          milik.has(((it as ItemDomain).id as string).toLowerCase()),
+      );
+    default:
+      return items;
+  }
+}
+
 /** Setelan yang boleh ditulis sesi peran apa pun (milik pengguna
     sendiri); setelan lain adalah administratif (admin/pemilik). */
 const SETELAN_SESI_BEBAS = new Set(["ttd-guru"]);
@@ -366,7 +474,7 @@ function belumTerhubung() {
   );
 }
 
-async function tanganiDataGet(domain: string) {
+async function tanganiDataGet(domain: string, konteks: KonteksSesi) {
   const def = definisiDomain(domain);
   if (!def) {
     return NextResponse.json(
@@ -378,7 +486,12 @@ async function tanganiDataGet(domain: string) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    const data = await bacaDomain(db, def);
+    let data = await bacaDomain(db, def);
+    // Sesi non-admin menerima potret tersaring pada domain yang
+    // memuat data akun lain (kebijakan di atas).
+    if (!PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      data = saringDomainUntukNonAdmin(domain, data, konteks.pengguna);
+    }
     return NextResponse.json(data, {
       headers: { "Cache-Control": "no-store" },
     });
@@ -390,7 +503,11 @@ async function tanganiDataGet(domain: string) {
   }
 }
 
-async function tanganiDataPost(req: Request, domain: string) {
+async function tanganiDataPost(
+  req: Request,
+  domain: string,
+  konteks: KonteksSesi,
+) {
   const def = definisiDomain(domain);
   if (!def) {
     return NextResponse.json(
@@ -421,6 +538,33 @@ async function tanganiDataPost(req: Request, domain: string) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    /* Domain gabungan + sesi non-admin: GABUNG item milik sendiri
+       saja ke isi server — potongan milik pemanggil diganti oleh
+       isi yang dikirim (item asing di isi dibuang), item akun lain
+       di server TIDAK tersentuh. Replace-all penuh hanya untuk
+       admin/pemilik. */
+    if (
+      DOMAIN_GABUNG_MILIK.has(domain) &&
+      !PERAN_ADMIN.includes(konteks.pengguna.peran)
+    ) {
+      const milik = idMilikSesi(konteks.pengguna);
+      const idTeks = (it: { id?: unknown }): string | null =>
+        typeof it.id === "string" ? it.id.toLowerCase() : null;
+      const lama = (await bacaDomain(db, def)) as { id?: unknown }[];
+      const masuk = (data as { id?: unknown }[]).filter((it) => {
+        const id = idTeks(it);
+        return id !== null && milik.has(id);
+      });
+      const gabungan = [
+        ...lama.filter((it) => {
+          const id = idTeks(it);
+          return id === null || !milik.has(id);
+        }),
+        ...masuk,
+      ];
+      await gantiDomain(db, def, gabungan as ItemDomain[]);
+      return NextResponse.json({ ok: true, jumlah: gabungan.length });
+    }
     await gantiDomain(db, def, data);
     return NextResponse.json({ ok: true, jumlah: data.length });
   } catch (e) {
@@ -1769,6 +1913,29 @@ async function tanganiAuthLogin(req: Request) {
   }
 }
 
+/* Pengajuan lupa sandi dari halaman masuk (PUBLIK, tanpa sesi):
+   record ditambah di server oleh prosesLupaSandiPublik; jawaban
+   SELALU generik { ok: true } — keberadaan akun, dedupe, dan
+   penahan per IP tidak pernah bocor ke pemanggil. Inilah perbaikan
+   alur lupa sandi halaman login yang sejak Tahap B diam-diam
+   gagal (dorongan domain biasa kini mensyaratkan sesi). */
+async function tanganiAuthLupaSandiPublik(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  const email = isi ? teksIsi(isi, "email") : "";
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await prosesLupaSandiPublik(db, email, ipDariPermintaan(req));
+  } catch {
+    /* tetap generik — kegagalan server tidak dibedakan untuk publik */
+  }
+  return NextResponse.json(
+    { ok: true },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 async function tanganiAuthVerifikasi(req: Request) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   const isi = await bacaJsonIsi(req);
@@ -2463,18 +2630,20 @@ function jalurTidakDikenal() {
 
 type Konteks = { params: { jalur?: string[] } };
 
-/* Penegakan Tahap B: daftar publik TANPA sesi hanya status, ip,
-   config-publik captcha, nama-sekolah (GET), sumber-peta (GET),
-   metode-pembayaran (GET), data-dikosongkan (GET) + endpoint masuk
-   auth (login/verifikasi/migrasi — gerbangnya bukti kredensial) dan
+/* Penegakan Tahap B + pengerasan total 2026-12-10: daftar publik
+   TANPA sesi hanya ip, config-publik captcha, nama-sekolah (GET),
+   sumber-peta (GET), metode-pembayaran (GET), data-dikosongkan
+   (GET) + endpoint masuk auth (login/verifikasi/migrasi/
+   lupa-sandi — gerbangnya bukti kredensial / jawaban generik) dan
    cron/reset-operator (gerbang CRON_SECRET). Semua jalur lain
-   mensyaratkan sesi sah; tulis administratif mensyaratkan peran
-   admin/pemilik (pemilik untuk kelola pengguna & ganti email). */
+   mensyaratkan sesi sah; status kini sesi admin; backup/pulihkan/
+   reset khusus PEMILIK; domain data dibedakan per peran lewat
+   peta kebijakan DOMAIN_GET_ADMIN / DOMAIN_POST_ADMIN /
+   DOMAIN_GABUNG_MILIK di atas. */
 
 export async function GET(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
   // Publik (tanpa sesi).
-  if (j.length === 1 && j[0] === "status") return tanganiStatus();
   if (j.length === 1 && j[0] === "ip") return tanganiIpGet(req);
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-publik") return tanganiCaptchaPublikGet();
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
@@ -2486,8 +2655,11 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "auth" && j[1] === "saya") return tanganiAuthSaya(req);
   if (j.length === 1 && j[0] === "generasi") return tanganiGenerasiGet(req);
   if (j.length === 2 && j[0] === "data") {
-    const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiDataGet(j[1]);
+    const g = await gerbangSesi(
+      req,
+      DOMAIN_GET_ADMIN.has(j[1]) ? PERAN_ADMIN : [],
+    );
+    return "respons" in g ? g.respons : tanganiDataGet(j[1], g.konteks);
   }
   if (j.length === 3 && j[0] === "foto" && j[1] === "bukti") {
     const g = await gerbangSesi(req);
@@ -2510,7 +2682,10 @@ export async function GET(req: Request, { params }: Konteks) {
     return "respons" in g ? g.respons : tanganiKontakBantuanGet();
   }
   if (j.length === 2 && j[0] === "setelan") {
-    const g = await gerbangSesi(req);
+    const g = await gerbangSesi(
+      req,
+      SETELAN_GET_ADMIN.has(j[1]) ? PERAN_ADMIN : [],
+    );
     return "respons" in g ? g.respons : tanganiSetelanGet(j[1]);
   }
   if (j.length === 1 && j[0] === "jadwal-pdf") {
@@ -2522,8 +2697,13 @@ export async function GET(req: Request, { params }: Konteks) {
     return "respons" in g ? g.respons : tanganiJadwalPdfFileGet(req);
   }
   // Administratif (admin/pemilik).
-  if (j.length === 1 && j[0] === "backup") {
+  if (j.length === 1 && j[0] === "status") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiStatus();
+  }
+  // Pemilik saja: backup memuat hash sandi & secret TOTP.
+  if (j.length === 1 && j[0] === "backup") {
+    const g = await gerbangSesi(req, PERAN_PEMILIK);
     return "respons" in g ? g.respons : tanganiBackupGet();
   }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") {
@@ -2542,6 +2722,7 @@ export async function POST(req: Request, { params }: Konteks) {
   // Masuk & migrasi (gerbang bukti kredensial di dalam handler).
   if (j.length === 2 && j[0] === "auth" && j[1] === "login") return tanganiAuthLogin(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "verifikasi") return tanganiAuthVerifikasi(req);
+  if (j.length === 2 && j[0] === "auth" && j[1] === "lupa-sandi") return tanganiAuthLupaSandiPublik(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "migrasi") return tanganiAuthMigrasi(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "reset-sandi-operator") return tanganiAuthResetOperator(req);
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
@@ -2556,8 +2737,11 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 3 && j[0] === "auth" && j[1] === "totp" && j[2] === "nonaktif") return tanganiAuthTotpNonaktif(req);
   if (j.length === 3 && j[0] === "auth" && j[1] === "kode-pemulihan" && j[2] === "buat") return tanganiAuthKodePemulihanBuat(req);
   if (j.length === 2 && j[0] === "data") {
-    const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiDataPost(req, j[1]);
+    const g = await gerbangSesi(
+      req,
+      DOMAIN_POST_ADMIN.has(j[1]) ? PERAN_ADMIN : [],
+    );
+    return "respons" in g ? g.respons : tanganiDataPost(req, j[1], g.konteks);
   }
   if (j.length === 2 && j[0] === "foto" && j[1] === "bukti") {
     const g = await gerbangSesi(req);
@@ -2581,11 +2765,11 @@ export async function POST(req: Request, { params }: Konteks) {
   // Administratif (admin/pemilik).
   if (j.length === 2 && j[0] === "auth" && j[1] === "atur-sandi") return tanganiAuthAturSandi(req);
   if (j.length === 1 && j[0] === "pulihkan") {
-    const g = await gerbangSesi(req, PERAN_ADMIN);
+    const g = await gerbangSesi(req, PERAN_PEMILIK);
     return "respons" in g ? g.respons : tanganiPulihkanPost(req);
   }
   if (j.length === 1 && j[0] === "reset") {
-    const g = await gerbangSesi(req, PERAN_ADMIN);
+    const g = await gerbangSesi(req, PERAN_PEMILIK);
     return "respons" in g ? g.respons : tanganiResetPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config") {
