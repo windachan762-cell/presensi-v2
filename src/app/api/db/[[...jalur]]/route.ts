@@ -97,6 +97,10 @@ import {
   validasiServiceAccount,
 } from "../../../../lib/firebase-server";
 import {
+  bacaLaporanErrorKlien,
+  simpanLaporanErrorKlien,
+} from "../../../../lib/laporan-error-server";
+import {
   ambilFileJadwalPdf,
   daftarJadwalPdfTersedia,
   hapusJadwalPdf,
@@ -1905,6 +1909,50 @@ async function tanganiSetelanDelete(nama: string, konteks: KonteksSesi) {
 
 /* ---------- konfigurasi Firebase (Migrasi Tahap A) ---------- */
 
+/* ---------- laporan error klien (error boundary) ----------
+   POST publik terbatas: error bisa terjadi sebelum sesi sah, jadi
+   laporan diterima tanpa sesi — isi dipotong & disaring server,
+   penahan per IP, simpanan 50 terakhir. GET hanya admin/pemilik. */
+
+async function tanganiLaporanErrorPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const isi = await bacaJsonIsi(req);
+  if (!isi) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanLaporanErrorKlien(
+      db,
+      isi,
+      ipDariPermintaan(req),
+      req.headers.get("user-agent") ?? "",
+    );
+  } catch {
+    /* laporan gagal simpan tidak mengubah jawaban */
+  }
+  return NextResponse.json({ ok: true });
+}
+
+async function tanganiLaporanErrorGet() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const laporan = await bacaLaporanErrorKlien(db);
+    return NextResponse.json(
+      { ok: true, laporan },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca laporan error." },
+      { status: 500 },
+    );
+  }
+}
+
 async function tanganiFirebaseGet() {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   try {
@@ -3081,6 +3129,10 @@ export async function GET(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebaseGet();
   }
+  if (j.length === 1 && j[0] === "laporan-error") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiLaporanErrorGet();
+  }
   return jalurTidakDikenal();
 }
 
@@ -3090,6 +3142,8 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "auth" && j[1] === "login") return tanganiAuthLogin(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "verifikasi") return tanganiAuthVerifikasi(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "lupa-sandi") return tanganiAuthLupaSandiPublik(req);
+  // Laporan error klien: publik terbatas (penahan IP + saringan server).
+  if (j.length === 1 && j[0] === "laporan-error") return tanganiLaporanErrorPost(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "migrasi") return tanganiAuthMigrasi(req);
   if (j.length === 2 && j[0] === "auth" && j[1] === "reset-sandi-operator") return tanganiAuthResetOperator(req);
   if (j.length === 1 && j[0] === "cron") return tanganiCron(req);
