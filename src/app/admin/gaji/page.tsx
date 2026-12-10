@@ -48,6 +48,7 @@ import {
   type GuruGaji,
 } from "../../../lib/admin-gaji";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
+import { kirimNotif } from "../../../lib/notifikasi";
 import "../admin.css";
 import "./gaji.css";
 
@@ -420,17 +421,38 @@ export default function AdminGajiPage() {
       return;
     }
     const totalCair = diproses.reduce((s, g) => s + bersihAkhir(g), 0);
-    const nominalBaru = Object.fromEntries(
-      diproses.map((g) => [g.id, bersihAkhir(g)]),
+    const waktuCair = new Date().toISOString();
+    const catatanBaru = Object.fromEntries(
+      diproses.map((g) => [
+        g.id,
+        { nominal: bersihAkhir(g), waktu: waktuCair },
+      ]),
     );
     setIdCair((prev) => {
       const baru = Array.from(
         new Set([...prev, ...diproses.map((g) => g.id)]),
       );
-      simpanIdCair(baru, undefined, nominalBaru);
+      simpanIdCair(baru, undefined, catatanBaru);
       return baru;
     });
-    setNominalCair((prev) => ({ ...prev, ...nominalBaru }));
+    setNominalCair((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        diproses.map((g) => [g.id, bersihAkhir(g)]),
+      ),
+    }));
+    /* Efek sisi guru: tiap guru yang benar-benar dicairkan
+       menerima notifikasi loncengnya sendiri; yang dilewati
+       (Rp0/minus) tidak menerima apa-apa. Status di halaman
+       Honor guru membaca record gaji-cair yang sama. */
+    for (const g of diproses) {
+      kirimNotif(
+        { tipe: "nama", nama: g.nama },
+        "gaji",
+        "Honor Sudah Dicairkan",
+        `Honor periode ${labelPeriodeAktif} sudah dicairkan: ${formatRp(bersihAkhir(g))}.`,
+      );
+    }
     mintaPopupHasil({
       sukses: true,
       judul: "Gaji Dicairkan",

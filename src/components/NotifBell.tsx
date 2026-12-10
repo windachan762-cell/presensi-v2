@@ -84,6 +84,14 @@ function IkonJenis({ jenis }: { jenis: JenisNotif }) {
           <path d="M8.5 13h7M8.5 16.5h7" />
         </svg>
       );
+    case "gaji":
+      return (
+        <svg {...umum}>
+          <rect x="3" y="6.5" width="18" height="11" rx="2" />
+          <circle cx="12" cy="12" r="2.8" />
+          <path d="M6.5 9.5h.01M17.5 14.5h.01" />
+        </svg>
+      );
     case "sandi":
       return (
         <svg {...umum}>
