@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
-import { bacaKontak } from "../../../lib/pengaturan";
 import { sesiPunyaHakAdmin } from "../../../lib/dummy";
 import { mintaPopupHasil, pesanGalat } from "../../../lib/popup-hasil";
 import {
+  bacaKontakAkun,
   labelPenugasan,
   simpanFotoProfil,
   useProfilAkun,
@@ -205,7 +205,7 @@ export default function InformasiPage() {
   }, [profil.foto]);
 
   useEffect(() => {
-    setKontak(bacaKontak());
+    setKontak(bacaKontakAkun());
   }, []);
 
   const pilihFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {

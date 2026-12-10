@@ -6,7 +6,8 @@
    Lapisan baca (yang menang di atas):
      1. Hasil edit user yang tersimpan di perangkat
         (foto: "presensi-v2:foto-profil:<email-asli akun>" — PER AKUN,
-        lihat kunciFotoProfilAkun; kontak: "presensi-v2:kontak")
+        lihat kunciFotoProfilAkun; kontak: "presensi-v2:kontak:<email-asli
+        akun>" — PER AKUN juga, lihat kunciKontakAkun)
      2. Akun efektif sesi login (dummy + override kredensial)
    Perubahan profil disiarkan lewat event EVT_PROFIL_BERUBAH (dan
    event "storage" antar-tab) supaya permukaan yang sedang terbuka
@@ -31,7 +32,7 @@ import {
   penugasanDari,
   type PenugasanMapel,
 } from "./admin-data";
-import { KUNCI_FOTO_PROFIL, bacaKontak } from "./pengaturan";
+import { KONTAK_BAWAAN, KUNCI_FOTO_PROFIL, KUNCI_KONTAK } from "./pengaturan";
 import { ambilFotoProfilServer, unggahFotoProfil } from "./foto-klien";
 
 export const EVT_PROFIL_BERUBAH = "presensi-v2:profil-berubah";
@@ -97,7 +98,7 @@ export function bacaProfilAkun(): ProfilAkun {
     peran: akun.peran,
     foto: bacaFotoProfilAkun(),
     inisial: inisialDariNama(nama),
-    kontak: bacaKontak(),
+    kontak: bacaKontakAkun(),
     penugasan: guruDataset ? penugasanDari(bacaMapelGuru(), guruDataset) : [],
     guruDummy: akun.emailAsli === AKUN_DUMMY.email,
     siap: true,
@@ -172,10 +173,103 @@ function bacaFotoProfilAkun(): string | null {
   }
 }
 
+/* KUNCI KONTAK LOKAL PER AKUN (pola yang sama persis dengan foto
+   profil di atas, persetujuan user 2026-12-10): dulu kontak (nomor
+   WhatsApp & alamat) disimpan pada SATU kunci global
+   "presensi-v2:kontak", sehingga akun apa pun yang masuk di peramban
+   yang sama mewarisi nomor & alamat akun sebelumnya. Kini kuncinya
+   diturunkan dari identitas orang yang sama seperti foto: emailAsli
+   akun sesi, pasangan pemilik↔guru bawaan memakai satu kunci bersama
+   karena mereka satu orang. */
+export function kunciKontakAkun(): string {
+  const akun = akunDasar();
+  const idOrang =
+    akun.emailAsli === AKUN_ADMIN.email ? AKUN_DUMMY.email : akun.emailAsli;
+  return `${KUNCI_KONTAK}:${idOrang.trim().toLowerCase()}`;
+}
+
+/** Kontak bawaan MILIK akun itu sendiri bila belum pernah menyimpan
+    kontak: pasangan pemilik↔guru bawaan memakai KONTAK_BAWAAN (contoh
+    profil desain akun guru dummy — memang data akun itu); akun lain
+    mulai dari KOSONG, bukan nomor/alamat orang lain. */
+function kontakBawaanAkun(): { wa: string; alamat: string } {
+  const akun = akunDasar();
+  if (
+    akun.emailAsli === AKUN_DUMMY.email ||
+    akun.emailAsli === AKUN_ADMIN.email
+  ) {
+    return KONTAK_BAWAAN;
+  }
+  return { wa: "", alamat: "" };
+}
+
+function uraiKontak(
+  mentah: string | null,
+  bawaan: { wa: string; alamat: string },
+): { wa: string; alamat: string } | null {
+  if (!mentah) return null;
+  try {
+    const data = JSON.parse(mentah) as Partial<{ wa: string; alamat: string }>;
+    return {
+      wa: typeof data.wa === "string" && data.wa ? data.wa : bawaan.wa,
+      alamat:
+        typeof data.alamat === "string" && data.alamat
+          ? data.alamat
+          : bawaan.alamat,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Baca kontak MILIK akun sesi berjalan saja. Kunci lama global hanya
+    diwarisi oleh pasangan pemilik↔guru bawaan (kontak di sana disimpan
+    orang itu sebelum kunci per-akun ada) lalu dipindahkan ke kunci
+    per-akunnya; akun lain tidak pernah mewarisinya. */
+export function bacaKontakAkun(): { wa: string; alamat: string } {
+  if (typeof window === "undefined") return KONTAK_BAWAAN;
+  try {
+    const bawaan = kontakBawaanAkun();
+    const kunci = kunciKontakAkun();
+    const tersimpan = uraiKontak(window.localStorage.getItem(kunci), bawaan);
+    if (tersimpan) return tersimpan;
+    const akun = akunDasar();
+    if (
+      akun.emailAsli === AKUN_DUMMY.email ||
+      akun.emailAsli === AKUN_ADMIN.email
+    ) {
+      const lamaMentah = window.localStorage.getItem(KUNCI_KONTAK);
+      const lama = uraiKontak(lamaMentah, bawaan);
+      if (lamaMentah && lama) {
+        window.localStorage.setItem(kunci, lamaMentah);
+        window.localStorage.removeItem(KUNCI_KONTAK);
+        return lama;
+      }
+    }
+    return bawaan;
+  } catch {
+    return KONTAK_BAWAAN;
+  }
+}
+
+/** Simpan kontak HANYA ke kunci per akun milik sesi berjalan +
+    siarkan perubahan profil. */
+export function simpanKontakAkun(wa: string, alamat: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      kunciKontakAkun(),
+      JSON.stringify({ wa, alamat }),
+    );
+  } catch {
+    /* abaikan */
+  }
+  siarkanProfilBerubah();
+}
+
 /** Tulis foto profil HANYA ke penyimpanan lokal (kunci per akun milik
     sesi berjalan) + siarkan perubahan. */
-function tulisFotoProfilLokal(dataUrl: string | null): boolean {
-  if (typeof window === "undefined") return false;
+function tulisFotoProfilLokal(dataUrl: string | null): boolean {  if (typeof window === "undefined") return false;
   try {
     const kunci = kunciFotoProfilAkun();
     if (dataUrl) {
@@ -295,7 +389,7 @@ export function useProfilAkun(): ProfilAkun {
     peran: AKUN_DUMMY.peran,
     foto: null,
     inisial: inisialDariNama(AKUN_DUMMY.nama),
-    kontak: bacaKontak(),
+    kontak: bacaKontakAkun(),
     penugasan: [],
     guruDummy: true,
     siap: false,

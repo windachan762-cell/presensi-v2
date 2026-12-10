@@ -20,8 +20,7 @@ import {
   periksaSesiTersimpan,
 } from "../lib/sesi-login";
 import LoadingScreen from "../components/LoadingScreen";
-import { bacaStatus2FA } from "../lib/pengaturan";
-import { totpTerdaftar, verifikasiMasukTotp } from "../lib/totp";
+import { status2FAAkun, verifikasiMasukTotp } from "../lib/totp";
 import {
   MAKS_PERCOBAAN_VERIFIKASI,
   bacaCatatanKodePemulihan,
@@ -699,13 +698,18 @@ export default function HomePage() {
             kosongkanGagal(window.localStorage, kunciAkunGagal(cocok.email));
             setJumlahGagal(0);
             const tujuan = cocok.peran === "guru" ? "/beranda" : "/admin";
-            /* Akun dengan autentikator TOTP terkonfirmasi SELALU
-               melewati langkah verifikasi kode sungguhan. Akun tanpa
-               secret mengikuti perilaku lama: saklar 2FA mati di
-               Pengaturan = langkah OTP dilewati; saklar menyala =
-               kode contoh tahap ini (belum ada yang terkunci). */
-            const pakaiTotp = totpTerdaftar(cocok.email);
-            if (!pakaiTotp && !bacaStatus2FA()) {
+            /* 2FA kini PER AKUN (status2FAAkun di lib/totp): langkah
+               kode HANYA muncul bila akun yang sedang masuk ini
+               2FA-nya aktif/perlu-penyiapan untuk akunnya sendiri.
+               - "aktif" (secret terkonfirmasi) → kode TOTP sungguhan.
+               - "perlu-penyiapan" (warisan akun dummy dari saklar
+                 global lama) → kode contoh 123456 agar tak terkunci.
+               - "nonaktif" → langsung masuk sesudah sandi. Akun guru
+                 BARU (dataset) bawaannya nonaktif — dulu ia ikut
+                 dituntut kode karena gerbang ini membaca saklar
+                 global bersama (bug yang dilaporkan user). */
+            const status2FA = status2FAAkun(cocok.email);
+            if (status2FA === "nonaktif") {
               mulaiSesiLogin(
                 {
                   email: cocok.email,
@@ -723,7 +727,7 @@ export default function HomePage() {
               tujuan,
               peran: cocok.peran,
               nama: cocok.nama,
-              totp: pakaiTotp,
+              totp: status2FA === "aktif",
             });
             setLoginError("");
             setOtp(["", "", "", "", "", ""]);

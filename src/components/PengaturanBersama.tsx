@@ -7,15 +7,14 @@ import {
   akunUntukAksiKeamanan,
   verifikasiSandiBerjalan,
 } from "../lib/dummy";
-import { simpanStatus2FA } from "../lib/pengaturan";
 import { mintaPopupHasil, popupBerhasil } from "../lib/popup-hasil";
 import {
   batalkanPendaftaranTotp,
   bacaCatatanTotp,
-  hapusTotp,
   kelompokkanSecret,
   konfirmasiPendaftaranTotp,
   mulaiPendaftaranTotp,
+  nonaktifkan2FAAkun,
   status2FAAkun,
   totpTerdaftar,
   verifikasiMasukTotp,
@@ -315,11 +314,12 @@ export function Saklar({
 }
 
 /* ---------- Status 2FA bersama (halaman Pengaturan + Keamanan) ----------
-   Status kini status jujur per akun (lib/totp): "aktif" hanya bila
-   saklar menyala DAN akun sesi punya secret autentikator
-   terkonfirmasi; saklar menyala tanpa secret = "perlu-penyiapan";
-   saklar mati = "nonaktif". Menyalakan TIDAK lagi langsung aktif —
-   saklar membuka alur pendaftaran kode QR (ModalDaftar2FA). */
+   Status jujur PER AKUN sesi berjalan (lib/totp status2FAAkun):
+   "aktif" hanya bila akun ini punya secret autentikator
+   terkonfirmasi; "perlu-penyiapan" untuk warisan akun dummy yang
+   belum menyiapkan autentikator; selain itu "nonaktif". Menyalakan
+   TIDAK lagi langsung aktif — saklar membuka alur pendaftaran kode
+   QR (ModalDaftar2FA). */
 
 export type Modal2FA = "nonaktif" | "daftar" | "atur-ulang" | null;
 
@@ -357,8 +357,9 @@ export function useStatus2FA() {
 
   const konfirmasiNonaktif = useCallback(() => {
     const akun = akunUntukAksiKeamanan();
-    hapusTotp(akun.email);
-    simpanStatus2FA(false);
+    /* Per akun: secret dibuang + keadaan eksplisit nonaktif dicatat
+       untuk akun/orang ini saja — akun lain tidak berubah. */
+    nonaktifkan2FAAkun(akun.email);
     setModal(null);
     segarkan();
     popupBerhasil(
@@ -369,7 +370,8 @@ export function useStatus2FA() {
 
   const selesaiPenyiapan = useCallback(
     (diaturUlang: boolean) => {
-      simpanStatus2FA(true);
+      /* Keadaan aktif per akun sudah ditulis konfirmasiPendaftaranTotp
+         (aktif: true + secret) — tidak ada lagi saklar global. */
       setModal(null);
       segarkan();
       popupBerhasil(
@@ -446,9 +448,9 @@ export function ModalNonaktif2FA({
   const kirim = () => {
     /* Verifikasi memakai kredensial EFEKTIF akun yang sedang masuk
        (resolusi yang sama seperti login), sadar pasangan dua-wajah:
-       status 2FA adalah satu saklar bersama milik orang yang sama,
-       jadi sandi admin yang benar TIDAK lagi ditolak saat pemilik
-       menonaktifkan 2FA dari mode guru (bug Bagian C1). */
+       keadaan 2FA milik ORANG yang sama pada kedua wajah, jadi sandi
+       admin yang benar TIDAK lagi ditolak saat pemilik menonaktifkan
+       2FA dari mode guru (bug Bagian C1). */
     if (!verifikasiSandiBerjalan(sandi, true)) {
       setError("Kata sandi salah.");
       return;

@@ -13,19 +13,33 @@
    asinkron) agar seluruh logika sinkron dan bisa diuji langsung
    dengan Node memakai vektor uji resmi RFC 6238.
 
-   PENYIMPANAN tahap ini: peta per email akun di localStorage
+   PENYIMPANAN tahap ini: peta per akun di localStorage
    "presensi-v2:totp" (pola yang sama seperti lib/kode-pemulihan).
    Secret berpindah ke server pada tahap auth server nanti — selama
    tahap ini secret hanya hidup di peramban perangkat.
 
-   Status 2FA per akun diselaraskan dengan saklar lama
-   (lib/pengaturan bacaStatus2FA — SATU kunci global bersama):
-   akun dianggap AKTIF hanya bila saklar menyala DAN akun itu punya
-   secret terkonfirmasi. Saklar menyala tanpa secret = "perlu-
-   penyiapan": login TIDAK menuntut kode autentikator (perilaku lama
-   berlaku) agar tidak ada akun yang terkunci di luar. */
+   KEADAAN 2FA KINI PER AKUN (perbaikan bug akun baru, 2026-12-10):
+   dulu kewajiban kode saat login dibaca dari SAKLAR GLOBAL lama
+   (lib/pengaturan KUNCI_2FA — satu kunci untuk semua akun, bawaan
+   bahkan "aktif"), sehingga akun guru BARU yang belum pernah
+   mengaktifkan 2FA ikut dituntut kode saat masuk. Sekarang keadaan
+   {aktif, secret terkonfirmasi, sejak} hidup di catatan akun itu
+   sendiri di peta ini, dikunci per ORANG seperti foto/kontak:
+   pasangan pemilik↔guru bawaan berbagi satu catatan (satu orang),
+   staf sendiri, setiap guru dataset sendiri. Nilai saklar global
+   lama HANYA menjadi bawaan migrasi untuk tiga akun dummy dasar —
+   akun dataset tidak mewarisinya, dan catatan eksplisit per akun
+   selalu menang atas bawaan itu. */
 
-import { bacaStatus2FA } from "./pengaturan";
+import { KUNCI_2FA } from "./pengaturan";
+import {
+  AKUN_ADMIN,
+  AKUN_ADMIN_BIASA,
+  AKUN_DUMMY,
+  akunEfektif,
+  akunPasangan,
+  type AkunDummy,
+} from "./dummy";
 
 export const KUNCI_TOTP = "presensi-v2:totp";
 export const ISSUER_TOTP = "Presensi YPP Iqomatur Risalah";
@@ -37,6 +51,10 @@ export const JENDELA_TOTP = 1;
 export type Status2FAAkun = "aktif" | "perlu-penyiapan" | "nonaktif";
 
 export interface CatatanTotp {
+  /** Keadaan saklar 2FA akun ini sendiri (eksplisit). Tidak ada
+      (undefined) = belum pernah diatur → bawaan migrasi berlaku
+      (hanya akun dummy yang mewarisi saklar global lama). */
+  aktif?: boolean;
   /** Secret terkonfirmasi — satu-satunya yang berlaku untuk login. */
   secret?: string;
   /** Secret pendaftaran yang belum dikonfirmasi kode pertama. */
@@ -286,14 +304,11 @@ function penyimpananBrowser(): PenyimpananTotp | null {
   }
 }
 
-function kunciEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
 function catatanSehat(data: unknown): CatatanTotp | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
   const catatan: CatatanTotp = {};
+  if (typeof d.aktif === "boolean") catatan.aktif = d.aktif;
   if (typeof d.secret === "string" && d.secret) catatan.secret = d.secret;
   if (typeof d.tertunda === "string" && d.tertunda) {
     catatan.tertunda = d.tertunda;
@@ -301,7 +316,9 @@ function catatanSehat(data: unknown): CatatanTotp | null {
   if (typeof d.disiapkanPada === "string" && d.disiapkanPada) {
     catatan.disiapkanPada = d.disiapkanPada;
   }
-  return catatan.secret || catatan.tertunda ? catatan : null;
+  return catatan.aktif !== undefined || catatan.secret || catatan.tertunda
+    ? catatan
+    : null;
 }
 
 function bacaPeta(simpan: PenyimpananTotp): Record<string, CatatanTotp> {
@@ -331,6 +348,112 @@ function tulisPeta(
   }
 }
 
+/* ---------- Resolusi kunci per ORANG (pola foto/kontak) ----------
+   Catatan disimpan di bawah identitas ORANG pemilik akun: emailAsli
+   akun, dengan wajah pemilik dipetakan ke email guru dummy (satu
+   orang dua wajah). Catatan lama yang tersimpan di bawah email wajah
+   mentah (mis. email admin) diadopsi saat dibaca dan dipindahkan ke
+   kunci orang pada penulisan berikutnya. */
+
+function akunDariEmail(email: string): AkunDummy | null {
+  try {
+    return (
+      akunEfektif().find(
+        (a) => a.email.trim().toLowerCase() === email.trim().toLowerCase(),
+      ) ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Kunci peta untuk orang pemilik email ini. */
+export function kunciTotpOrang(email: string): string {
+  const akun = akunDariEmail(email);
+  const emailAsli = akun?.emailAsli ?? email;
+  const id =
+    emailAsli.trim().toLowerCase() === AKUN_ADMIN.email.toLowerCase()
+      ? AKUN_DUMMY.email
+      : emailAsli;
+  return id.trim().toLowerCase();
+}
+
+/** Semua kunci kandidat untuk orang ini, urut prioritas: kunci orang,
+    emailAsli, email efektif, email mentah masukan (warisan) — plus
+    email wajah pasangan dua-wajah, karena catatan lama bisa
+    tersimpan di bawah email wajah sebelah (mis. penyiapan dilakukan
+    dari mode admin sebelum kunci per orang ada). */
+function kandidatKunci(email: string): string[] {
+  const akun = akunDariEmail(email);
+  const hasil: string[] = [];
+  const tambah = (e?: string | null) => {
+    if (!e) return;
+    const k = e.trim().toLowerCase();
+    if (k && !hasil.includes(k)) hasil.push(k);
+  };
+  tambah(kunciTotpOrang(email));
+  tambah(akun?.emailAsli);
+  tambah(akun?.email);
+  tambah(email);
+  if (akun) {
+    const pasangan = akunPasangan(akun);
+    tambah(pasangan?.emailAsli);
+    tambah(pasangan?.email);
+  }
+  return hasil;
+}
+
+function bacaCatatanDariPeta(
+  peta: Record<string, CatatanTotp>,
+  email: string,
+): CatatanTotp | null {
+  for (const kunci of kandidatKunci(email)) {
+    if (peta[kunci]) return peta[kunci];
+  }
+  return null;
+}
+
+/** Tulis catatan di bawah kunci orang; kunci warisan wajah lain untuk
+    orang yang sama dibersihkan agar tidak ada catatan bayangan. */
+function tulisCatatanKePeta(
+  peta: Record<string, CatatanTotp>,
+  email: string,
+  catatan: CatatanTotp | null,
+): void {
+  const kunci = kunciTotpOrang(email);
+  for (const k of kandidatKunci(email)) {
+    if (k !== kunci) delete peta[k];
+  }
+  if (catatan) peta[kunci] = catatan;
+  else delete peta[kunci];
+}
+
+const EMAIL_ASLI_DUMMY: string[] = [
+  AKUN_DUMMY.email,
+  AKUN_ADMIN.email,
+  AKUN_ADMIN_BIASA.email,
+].map((e) => e.toLowerCase());
+
+/** true bila email ini milik salah satu dari tiga akun dummy dasar —
+    hanya mereka yang mewarisi bawaan saklar global lama. Akun dataset
+    (termasuk yang tak terselesaikan) TIDAK mewarisinya. */
+function adalahAkunDummy(email: string): boolean {
+  const akun = akunDariEmail(email);
+  if (!akun) return false;
+  return EMAIL_ASLI_DUMMY.includes(akun.emailAsli.trim().toLowerCase());
+}
+
+/** Nilai saklar global lama (migrasi saja): "nonaktif" eksplisit =
+    mati; selain itu (termasuk belum pernah ditulis) = menyala —
+    semantik yang sama seperti bacaStatus2FA lama. */
+function saklarGlobalLama(simpan: PenyimpananTotp): boolean {
+  try {
+    return simpan.getItem(KUNCI_2FA) !== "nonaktif";
+  } catch {
+    return true;
+  }
+}
+
 /** Baca catatan TOTP satu akun (null bila belum ada sama sekali). */
 export function bacaCatatanTotp(
   email: string,
@@ -338,7 +461,7 @@ export function bacaCatatanTotp(
 ): CatatanTotp | null {
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (!simpan) return null;
-  return bacaPeta(simpan)[kunciEmail(email)] ?? null;
+  return bacaCatatanDariPeta(bacaPeta(simpan), email);
 }
 
 /**
@@ -354,8 +477,8 @@ export function mulaiPendaftaranTotp(
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (simpan) {
     const peta = bacaPeta(simpan);
-    const kunci = kunciEmail(email);
-    peta[kunci] = { ...(peta[kunci] ?? {}), tertunda: secret };
+    const catatan = bacaCatatanDariPeta(peta, email) ?? {};
+    tulisCatatanKePeta(peta, email, { ...catatan, tertunda: secret });
     tulisPeta(simpan, peta);
   }
   return { secret, uri: uriOtpauth(email.trim(), secret) };
@@ -375,14 +498,14 @@ export function konfirmasiPendaftaranTotp(
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (!simpan) return false;
   const peta = bacaPeta(simpan);
-  const kunci = kunciEmail(email);
-  const catatan = peta[kunci];
+  const catatan = bacaCatatanDariPeta(peta, email);
   if (!catatan?.tertunda) return false;
   if (!verifikasiTotp(catatan.tertunda, kode, waktuMs)) return false;
-  peta[kunci] = {
+  tulisCatatanKePeta(peta, email, {
+    aktif: true,
     secret: catatan.tertunda,
     disiapkanPada: new Date(waktuMs).toISOString(),
-  };
+  });
   tulisPeta(simpan, peta);
   return true;
 }
@@ -396,12 +519,14 @@ export function batalkanPendaftaranTotp(
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (!simpan) return;
   const peta = bacaPeta(simpan);
-  const kunci = kunciEmail(email);
-  const catatan = peta[kunci];
+  const catatan = bacaCatatanDariPeta(peta, email);
   if (!catatan) return;
   const { tertunda: _dibuang, ...sisa } = catatan;
-  if (sisa.secret) peta[kunci] = sisa;
-  else delete peta[kunci];
+  tulisCatatanKePeta(
+    peta,
+    email,
+    sisa.secret || sisa.aktif !== undefined ? sisa : null,
+  );
   tulisPeta(simpan, peta);
 }
 
@@ -425,33 +550,53 @@ export function verifikasiMasukTotp(
   return verifikasiTotp(catatan.secret, kode, waktuMs);
 }
 
-/** Hapus seluruh catatan TOTP akun (dipakai penonaktifan 2FA). */
-export function hapusTotp(
+/**
+ * Nonaktifkan 2FA akun ini: secret & secret tertunda dibuang dan
+ * keadaan eksplisit {aktif: false} dicatat — catatan eksplisit ini
+ * penting agar bawaan migrasi saklar global (untuk akun dummy) tidak
+ * menghidupkan lagi 2FA yang baru saja dimatikan. Akun/orang lain
+ * tidak disentuh sama sekali.
+ */
+export function nonaktifkan2FAAkun(
   email: string,
   penyimpanan?: PenyimpananTotp,
 ): void {
   const simpan = penyimpanan ?? penyimpananBrowser();
   if (!simpan) return;
   const peta = bacaPeta(simpan);
-  delete peta[kunciEmail(email)];
+  tulisCatatanKePeta(peta, email, { aktif: false });
   tulisPeta(simpan, peta);
 }
 
 /**
- * Status 2FA jujur per akun:
- * - saklar mati                          → "nonaktif"
- * - saklar nyala + secret terkonfirmasi  → "aktif"
- * - saklar nyala tanpa secret            → "perlu-penyiapan"
- * Opsi `saklar`/`penyimpanan` untuk pengujian; bawaan membaca
- * saklar global & localStorage peramban.
+ * Status 2FA jujur PER AKUN (satu-satunya penentu kewajiban kode saat
+ * login dan tampilan saklar di Pengaturan):
+ * - punya secret terkonfirmasi        → "aktif" (login: TOTP sungguhan)
+ * - catatan eksplisit aktif = false   → "nonaktif" (selalu menang)
+ * - catatan eksplisit aktif = true
+ *   tanpa secret                      → "perlu-penyiapan" (login: kode lama)
+ * - belum ada catatan sama sekali:
+ *     akun dummy + saklar global lama menyala → "perlu-penyiapan"
+ *       (warisan perilaku lama agar tidak ada akun lama terkunci)
+ *     selain itu (semua akun dataset, dan dummy saat saklar lama
+ *       mati)                           → "nonaktif" (login langsung
+ *       sesudah sandi, TANPA langkah kode — akun baru tidak lagi
+ *       mewarisi tuntutan 2FA peramban)
  */
 export function status2FAAkun(
   email: string,
-  opsi?: { saklar?: boolean; penyimpanan?: PenyimpananTotp },
+  penyimpanan?: PenyimpananTotp,
 ): Status2FAAkun {
-  const saklar = opsi?.saklar ?? bacaStatus2FA();
-  if (!saklar) return "nonaktif";
-  return totpTerdaftar(email, opsi?.penyimpanan)
-    ? "aktif"
-    : "perlu-penyiapan";
+  const simpan = penyimpanan ?? penyimpananBrowser();
+  if (!simpan) return "nonaktif";
+  const catatan = bacaCatatanDariPeta(bacaPeta(simpan), email);
+  if (catatan?.secret) return "aktif";
+  if (catatan) {
+    if (catatan.aktif === false) return "nonaktif";
+    if (catatan.aktif === true) return "perlu-penyiapan";
+  }
+  if (adalahAkunDummy(email) && saklarGlobalLama(simpan)) {
+    return "perlu-penyiapan";
+  }
+  return "nonaktif";
 }

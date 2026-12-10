@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubHeader } from "../../../components/PengaturanBersama";
-import { bacaKontak, simpanKontak } from "../../../lib/pengaturan";
+import { bacaKontakAkun, simpanKontakAkun } from "../../../lib/profil-akun";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 
 function InfoIcon() {
@@ -42,7 +42,7 @@ export default function KontakPage() {
   const [sukses, setSukses] = useState(false);
 
   useEffect(() => {
-    const k = bacaKontak();
+    const k = bacaKontakAkun();
     setWa(k.wa);
     setAlamat(k.alamat);
     return () => {
@@ -58,7 +58,7 @@ export default function KontakPage() {
       return;
     }
     setError("");
-    simpanKontak(wa.trim(), alamat.trim());
+    simpanKontakAkun(wa.trim(), alamat.trim());
     setSukses(true);
     mintaPopupHasil({
       sukses: true,
