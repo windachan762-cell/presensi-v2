@@ -71,44 +71,49 @@ export default function LogoSekolah({ kelasImg, children }: PropsLogoSekolah) {
 
 /* ---------- Logo untuk layar muat (LoadingScreen) ---------- */
 
-/** Logo sekolah untuk layar muat: memakai useLogoSekolah (cermin
-    lokal dulu, lalu GET publik tanpa sesi). Selama logo belum
-    termuat — atau memang belum pernah diatur — tampil PENAHAN
-    NETRAL berupa lingkaran kosong seukuran logo (76×76), TANPA
-    ikon topi bawaan: keluhan user adalah topi yang muncul sesaat
-    saat loading walau logo sekolah sudah diatur. Logo tampil
-    proporsional (contain) dalam masker lingkaran, tanpa latar. */
+/** Logo sekolah untuk layar muat. Jalur utama: elemen <img> dengan
+    src endpoint bytes publik /api/db/logo-sekolah/img — peramban
+    memuatnya langsung sebagai gambar, TANPA menunggu fetch JSON
+    { logo } seperti permukaan lain; pada muat dingin APK (cache &
+    cermin localStorage kosong setiap cold start) jalur JSON kalah
+    cepat dari gerbang sehingga foto tidak sempat tampil — bug yang
+    dilaporkan user. Cermin lokal (bila ada) hanya MENUKAR src agar
+    instan di peramban biasa. Di belakang <img> selalu ada PENAHAN
+    NETRAL lingkaran kosong seukuran logo: selama gambar belum
+    tiba — atau logo memang belum diatur (endpoint 404 → <img>
+    disembunyikan) — penahan itulah yang tampil, TANPA ikon topi
+    bawaan dalam keadaan apa pun. Ukuran wadah CAIR (clamp
+    mengikuti viewport, sama dengan gerbang muat): membesar &
+    mengecil mengikuti perangkat; gambar contain dalam masker
+    lingkaran — proporsional, tidak gepeng. */
 export function LogoLayarMuat() {
-  const logo = useLogoSekolah();
-  if (logo) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        className="ls-logo-img"
-        src={logo}
-        alt="Logo sekolah"
-        style={{
-          width: 76,
-          height: 76,
-          borderRadius: "50%",
-          objectFit: "contain",
-          display: "block",
-        }}
-      />
-    );
-  }
+  const [src, setSrc] = useState("/api/db/logo-sekolah/img");
+  const [termuat, setTermuat] = useState(false);
+  const [gagal, setGagal] = useState(false);
+
+  useEffect(() => {
+    const cermin = bacaLogoSekolahCermin();
+    if (cermin) setSrc(cermin);
+  }, []);
+
   return (
-    <div
-      className="ls-logo-tahan"
-      aria-hidden="true"
-      style={{
-        width: 76,
-        height: 76,
-        borderRadius: "50%",
-        border: "2px solid rgba(10, 95, 69, 0.22)",
-        boxSizing: "border-box",
-      }}
-    />
+    <div className="ls-logo-wadah" aria-hidden="true">
+      <div className="ls-logo-tahan" />
+      {!gagal && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          className="ls-logo-img"
+          src={src}
+          alt=""
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth > 0) setTermuat(true);
+            else setGagal(true);
+          }}
+          onError={() => setGagal(true)}
+          style={{ opacity: termuat ? 1 : 0 }}
+        />
+      )}
+    </div>
   );
 }
 

@@ -14,21 +14,37 @@ import type { CSSProperties } from "react";
  * cangkang awal).
  *
  * LOGO: gerbang menampilkan LOGO SEKOLAH dari setelan server, bukan
- * ikon topi bawaan (perintah user 2026-12-10). Karena gerbang adalah
- * cat pertama pra-hidrasi, skrip sebaris kecil memasang logo dari
- * cermin localStorage perangkat secepatnya; bila cermin kosong ia
- * mengambil GET publik /api/db/logo-sekolah (tanpa sesi) dan
- * memasangnya bila jawaban tiba sebelum gerbang terangkat, sambil
- * menulis cermin untuk kunjungan berikut. Selama logo belum ada,
- * yang tampil adalah PENAHAN NETRAL: lingkaran kosong seukuran
- * logo (76×76) — ikon topi tidak pernah muncul di layar muat.
+ * ikon topi bawaan (perintah user 2026-12-10). Jalur utamanya kini
+ * elemen <img src="/api/db/logo-sekolah/img"> yang DIRENDER SERVER
+ * di dalam penahan: peramban memuat bytes gambarnya paralel sejak
+ * cat pertama, TANPA menunggu JS/fetch JSON — jadi pada muat dingin
+ * APK (cache web & cermin localStorage kosong setiap cold start)
+ * foto logo tetap muncul di layar muat sebelum gerbang terangkat.
+ * Skrip sebaris kecil hanya MENUKAR src ke data URL cermin
+ * localStorage bila ada (lebih instan di peramban biasa) dan
+ * menyembunyikan <img> bila endpoint menjawab 404 (logo belum
+ * diatur) — penahan netral lingkaran kosong tetap tampil di
+ * belakangnya dalam semua keadaan. Ikon topi TIDAK pernah muncul
+ * di layar muat.
+ *
+ * UKURAN CAIR: wadah logo memakai clamp() mengikuti lebar viewport
+ * (membesar di layar lebar, mengecil di HP sempit), persegi, gambar
+ * contain dalam masker lingkaran — proporsional di perangkat apa
+ * pun (perintah user 2026-12-10: "logo bisa membesar dan mengecil
+ * mengikuti perangkat yg di buka").
  *
  * Pengangkatan: skrip sebaris mengangkat gerbang pada window load
- * (transisi opacity 250 ms ease-out, lalu elemen dibuang), dengan
- * batas aman 2,8 detik; bila JS mati, animasi CSS murni
- * (#gerbang-muat di css-kritis.ts) menyembunyikannya pada 4 detik.
- * Gerbang tidak pernah mengunci halaman lebih lama dari itu.
+ * (transisi opacity 250 ms ease-out, lalu elemen dibuang + <style>
+ * penekan ditanam agar node ciptaan ulang hidrasi tidak tampil
+ * lagi), dengan batas aman 2,8 detik; bila JS mati, animasi CSS
+ * murni (#gerbang-muat di css-kritis.ts) menyembunyikannya pada
+ * 4 detik. Gerbang tidak pernah mengunci halaman lebih lama.
  */
+
+/* Ukuran cair layar muat — WAJIB sama dengan .ls-logo-wadah di
+   loading-screen.css & css-kritis.ts agar gerbang → LoadingScreen
+   tidak meloncat ukuran. */
+const UKURAN_LOGO_MUAT = "clamp(60px, 12vw, 140px)";
 
 const gayaGerbang: CSSProperties = {
   position: "fixed",
@@ -45,19 +61,32 @@ const gayaGerbang: CSSProperties = {
   transition: "opacity 250ms ease-out",
 };
 
-/* Penahan netral: lingkaran KOSONG seukuran logo. Bila skrip logo
-   menemukan logo sekolah, gambar (bulat, contain, tanpa latar)
-   dipasang di dalamnya dan cincin penahan dihilangkan. */
+/* Penahan netral: lingkaran KOSONG seukuran logo (cair). Gambar
+   logo (bila diatur) menutupinya penuh; cincin penahan dihilangkan
+   skrip sesudah gambar terbukti termuat. */
 const gayaPenahanLogo: CSSProperties = {
-  width: 76,
-  height: 76,
+  width: UKURAN_LOGO_MUAT,
+  height: UKURAN_LOGO_MUAT,
   borderRadius: "50%",
   border: "2px solid rgba(10, 95, 69, 0.22)",
   boxSizing: "border-box",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
+  position: "relative",
   flex: "none",
+};
+
+/* Gambar logo gerbang: memenuhi penahan, pas bulat, contain
+   (proporsional), mulai tak terlihat lalu tampil halus sesudah
+   onload membuktikan bytes-nya tiba (bukan ikon rusak). */
+const gayaImgLogo: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  borderRadius: "50%",
+  objectFit: "contain",
+  display: "block",
+  opacity: 0,
+  transition: "opacity 150ms ease-out",
 };
 
 const gayaPutar: CSSProperties = {
@@ -80,12 +109,23 @@ const gayaTeks: CSSProperties = {
     "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
 };
 
-const SKRIP_ANGKAT = `(function(){var g=document.getElementById("gerbang-muat");if(!g)return;var sudah=false;function angkat(){if(sudah)return;sudah=true;g.style.opacity="0";g.style.pointerEvents="none";setTimeout(function(){if(g.parentNode)g.parentNode.removeChild(g)},320)}if(document.readyState==="complete"){setTimeout(angkat,60)}else{window.addEventListener("load",function(){setTimeout(angkat,60)})}setTimeout(angkat,2800)})();`;
+/* Pengangkatan gerbang. Sesudah pudar, selain membuang node, skrip
+   menanam <style> penekan #gerbang-muat di <head>: bila hidrasi
+   React sempat menciptakan ulang node gerbang (balapan muat sangat
+   cepat — teramati saat endpoint logo 404 dan load mendahului
+   hidrasi), node ciptaan ulang itu langsung tak terlihat dan tidak
+   menahan halaman sampai animasi CSS 4 dtk. Gerbang memang tidak
+   pernah tampil sah dua kali, jadi penekanan permanen ini aman. */
+const SKRIP_ANGKAT = `(function(){var g=document.getElementById("gerbang-muat");if(!g)return;var sudah=false;function angkat(){if(sudah)return;sudah=true;g.style.opacity="0";g.style.pointerEvents="none";setTimeout(function(){var st=document.createElement("style");st.textContent="#gerbang-muat{display:none!important}";document.head.appendChild(st);var gg=document.getElementById("gerbang-muat");if(gg&&gg.parentNode)gg.parentNode.removeChild(gg)},320)}if(document.readyState==="complete"){setTimeout(angkat,60)}else{window.addEventListener("load",function(){setTimeout(angkat,60)})}setTimeout(angkat,2800)})();`;
 
-/* Logo sekolah untuk gerbang: cermin perangkat dulu (seketika),
-   GET publik kemudian (bila cermin kosong). Semua dibungkus
-   try/catch — kegagalan apa pun membiarkan penahan netral tampil. */
-const SKRIP_LOGO = `(function(){try{var wadah=document.getElementById("gerbang-logo");if(!wadah)return;var kunci="presensi-v2:logo-sekolah";function pasang(src){if(!src||src.indexOf("data:image/")!==0||src.length>300000)return;wadah.style.border="none";wadah.innerHTML="";var im=document.createElement("img");im.src=src;im.alt="";im.setAttribute("aria-hidden","true");im.style.cssText="width:76px;height:76px;border-radius:50%;object-fit:contain;display:block";wadah.appendChild(im)}var cermin=null;try{cermin=window.localStorage.getItem(kunci)}catch(e){}if(cermin){pasang(cermin);return}if(window.fetch){fetch("/api/db/logo-sekolah",{cache:"no-store"}).then(function(r){return r&&r.ok?r.json():null}).then(function(d){if(d&&typeof d.logo==="string"){try{window.localStorage.setItem(kunci,d.logo)}catch(e){}pasang(d.logo)}}).catch(function(){})}}catch(e){}})();`;
+/* Logo gerbang: <img> endpoint sudah dirender server & sedang
+   dimuat peramban. Skrip ini hanya: (1) memasang penangan
+   load/error — termuat → tampilkan + hilangkan cincin penahan;
+   gagal (404 logo belum diatur) → buang <img>, penahan tetap;
+   (2) menukar src ke data URL cermin localStorage bila ada
+   (instan, tanpa jaringan). Kegagalan apa pun membiarkan penahan
+   netral tampil — tidak ada ikon topi dalam keadaan apa pun. */
+const SKRIP_LOGO = `(function(){try{var wadah=document.getElementById("gerbang-logo");var im=document.getElementById("gerbang-logo-img");if(!wadah||!im)return;function tampil(){wadah.style.border="none";im.style.opacity="1"}function buang(){if(im.parentNode)im.parentNode.removeChild(im)}im.addEventListener("load",function(){if(im.naturalWidth>0)tampil();else buang()});im.addEventListener("error",buang);var cermin=null;try{cermin=window.localStorage.getItem("presensi-v2:logo-sekolah")}catch(e){}if(cermin&&cermin.indexOf("data:image/")===0&&cermin.length<=300000){im.src=cermin}else if(im.complete){if(im.naturalWidth>0)tampil();else buang()}}catch(e){}})();`;
 
 export default function GerbangMuat() {
   return (
@@ -97,7 +137,15 @@ export default function GerbangMuat() {
         aria-live="polite"
         aria-label="Memuat…"
       >
-        <div id="gerbang-logo" style={gayaPenahanLogo} aria-hidden="true" />
+        <div id="gerbang-logo" style={gayaPenahanLogo} aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            id="gerbang-logo-img"
+            src="/api/db/logo-sekolah/img"
+            alt=""
+            style={gayaImgLogo}
+          />
+        </div>
         <div style={gayaPutar} aria-hidden="true" />
         <p style={gayaTeks}>Memuat…</p>
       </div>

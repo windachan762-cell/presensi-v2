@@ -166,6 +166,10 @@ import {
                                         nilai dari setelan "logo-sekolah",
                                         simpanan penulisnya tetap jalur
                                         setelan dari Pengaturan Admin)
+     GET  /api/db/logo-sekolah/img    → BYTES gambar logo (publik;
+                                        jalur utama layar muat —
+                                        <img> server-render memuatnya
+                                        sejak cat pertama tanpa JS)
      GET  /api/db/sumber-peta         → provider peta kartu lokasi
                                         (publik: { provider })
      POST /api/db/sumber-peta         → simpan provider peta
@@ -1319,6 +1323,46 @@ async function tanganiLogoSekolahGet() {
       { logo: typeof nilai === "string" ? nilai : null },
       { headers: { "Cache-Control": "no-store" } }
     );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca logo sekolah." },
+      { status: 500 }
+    );
+  }
+}
+
+/* Endpoint GAMBAR logo: GET /api/db/logo-sekolah/img menyajikan
+   BYTES gambar logo sesungguhnya (dekode dari data URL tersimpan),
+   publik tanpa sesi, Cache-Control: no-store. Inilah jalur utama
+   layar muat (GerbangMuat & LoadingScreen): elemen <img> yang
+   dirender server memuatnya paralel sejak cat pertama — TANPA
+   menunggu JS/fetch JSON seperti jalur { logo } di atas — jadi
+   pada muat dingin APK (cache & cermin lokal kosong) foto logo
+   tetap tampil di layar muat sebelum gerbang terangkat. Logo
+   belum diatur / nilai tak sah → 404 (pemanggil menyembunyikan
+   <img> dan membiarkan penahan netral tampil). */
+async function tanganiLogoSekolahImgGet() {
+  const tidakAda = () =>
+    new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  if (!tursoTerkonfigurasi()) return tidakAda();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const nilai = await bacaSetelanServer(db, "logo-sekolah");
+    if (typeof nilai !== "string") return tidakAda();
+    const cocok = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(nilai);
+    if (!cocok) return tidakAda();
+    const bytes = Buffer.from(cocok[2], "base64");
+    if (bytes.length === 0) return tidakAda();
+    const tipe = cocok[1] === "image/jpg" ? "image/jpeg" : cocok[1];
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": tipe,
+        "Content-Length": String(bytes.length),
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca logo sekolah." },
@@ -2670,7 +2714,7 @@ type Konteks = { params: { jalur?: string[] } };
 
 /* Penegakan Tahap B + pengerasan total 2026-12-10: daftar publik
    TANPA sesi hanya ip, config-publik captcha, nama-sekolah (GET),
-   logo-sekolah (GET), sumber-peta (GET), metode-pembayaran (GET), data-dikosongkan
+   logo-sekolah (GET JSON + GET img bytes), sumber-peta (GET), metode-pembayaran (GET), data-dikosongkan
    (GET) + endpoint masuk auth (login/verifikasi/migrasi/
    lupa-sandi — gerbangnya bukti kredensial / jawaban generik) dan
    cron/reset-operator (gerbang CRON_SECRET). Semua jalur lain
@@ -2686,6 +2730,7 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-publik") return tanganiCaptchaPublikGet();
   if (j.length === 1 && j[0] === "nama-sekolah") return tanganiNamaSekolahGet();
   if (j.length === 1 && j[0] === "logo-sekolah") return tanganiLogoSekolahGet();
+  if (j.length === 2 && j[0] === "logo-sekolah" && j[1] === "img") return tanganiLogoSekolahImgGet();
   if (j.length === 1 && j[0] === "sumber-peta") return tanganiSumberPetaGet();
   if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranGet();
   if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();
