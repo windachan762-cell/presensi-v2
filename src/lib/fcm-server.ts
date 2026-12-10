@@ -86,6 +86,13 @@ export async function daftarkanTokenFcm(
       args.perangkat.slice(0, 200),
     ],
   });
+  // Batas 5 perangkat per akun: buang yang paling lama tidak aktif.
+  await db.execute({
+    sql: `DELETE FROM token_fcm WHERE email = ? AND token NOT IN (
+            SELECT token FROM token_fcm WHERE email = ?
+            ORDER BY diubah_pada DESC LIMIT 5)`,
+    args: [args.email.trim().toLowerCase(), args.email.trim().toLowerCase()],
+  });
 }
 
 /** Hapus satu token — hanya bila milik salah satu email pemanggil

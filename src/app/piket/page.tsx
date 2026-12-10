@@ -365,7 +365,10 @@ export default function PiketPage() {
        pertama agar kunci klaim selalu memakai guru yang tampil. */
     const muatDataGuru = () => {
       setEntriSemua(bacaJadwalGuru());
-      const daftar = daftarGuruPiket();
+      // Guru tidak bisa menggantikan dirinya sendiri.
+      const daftar = daftarGuruPiket().filter(
+        (g) => slugGuru(g.nama) !== slugGuru(PENGGANTI.nama),
+      );
       setDaftarGuru(daftar);
       setGuruId((lama) =>
         daftar.some((g) => g.id === lama) ? lama : (daftar[0]?.id ?? "")
@@ -548,15 +551,9 @@ export default function PiketPage() {
     jamSelesai: string;
     jp: number;
   }): SesiPresensi {
-    const pengaturan = bacaPengaturanHonor();
-    const hasilBeku = hitungJpEfektif(
-      {
-        jpRencana: data.jp,
-        menitAktual: data.jp * pengaturan.menitPerJp,
-        selesaiNormal: true,
-      },
-      pengaturan
-    );
+    // Piket = sesi BERLANGSUNG seperti mengajar: JP dibekukan saat
+    // diselesaikan (manual/otomatis) dari durasi nyata, bukan penuh
+    // seketika saat klaim.
     const record = tambahSesi({
       guruNama: PENGGANTI.nama,
       jenis: "piket",
@@ -570,7 +567,7 @@ export default function PiketPage() {
       jpRencana: data.jp,
       lokasi: lokasiRef.current ?? null,
       statusVerifikasi: "menunggu",
-      hasilBeku,
+      statusSesi: "berlangsung",
       menggantikan: guru?.nama ?? "",
       alasanPiket: alasan.trim(),
       diajukanPada: new Date().toISOString(),

@@ -33,6 +33,7 @@ import {
   type PengajuanIzin,
 } from "../../lib/izin";
 import { kirimNotif } from "../../lib/notifikasi";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import {
   bacaSesi,
@@ -497,6 +498,11 @@ export default function PresensiPage() {
      aktif, penegakan libur, menit per JP dari Pengaturan Honor, dan
      jadwal mengajar guru dari pengaturan Admin Sekolah. */
   useEffect(() => {
+    /* Muat ulang sesudah tarikan server selesai: perangkat baru
+       semula membaca cermin kosong dan menyatakan "tidak ada
+       jadwal" sampai halaman dimuat ulang manual. Muat ulang ini
+       tidak menyentuh materi/foto yang sedang diisi. */
+    const muat = () => {
     /* Identitas dari sesi efektif (F1): guru dataset melihat jadwal
        & sesi MILIKNYA; guru dummy tetap melihat miliknya. */
     const idt = identitasGuruBerjalan();
@@ -521,6 +527,10 @@ export default function PresensiPage() {
       )
     );
     setJadwalSaya(jadwalPerGuru(idt.slug));
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
   /* Jam info pada kotak foto mengikuti waktu WIB terbaru; status

@@ -21,6 +21,7 @@ import { bacaSesi } from "../../lib/sesi";
 import { bacaDaftarIzin } from "../../lib/izin";
 import {
   EVENT_SINKRON_GAGAL,
+  EVENT_SINKRON_SERVER,
   bacaCatatanGagalSinkron,
   type CatatanGagalSinkron,
 } from "../../lib/sinkron-server";
@@ -396,6 +397,10 @@ export default function BerandaAdminPage() {
   const [tanggalLabel, setTanggalLabel] = useState("");
 
   useEffect(() => {
+    /* Muat ulang sesudah tarikan server selesai / realtime berubah:
+       tanpa ini perangkat baru menampilkan hitungan 0 dari cermin
+       kosong sampai halaman dimuat ulang manual. */
+    const muat = () => {
     setTanggalLabel(labelTanggalLengkap(hariIniWIB()));
     setMenunggu(hitungMenungguVerifikasi());
     // Guru Aktif: hanya guru aktif===true, yang terhapus dikeluarkan
@@ -420,11 +425,15 @@ export default function BerandaAdminPage() {
     // Peringatan sinkron gagal (audit T1): tampil selama catatan
     // kegagalan dorong terakhir masih ada; hilang sendiri begitu
     // ada dorongan sukses pada domain yang sama.
+    };
+    muat();
     const segarkanGagal = () => setGagalSinkron(bacaCatatanGagalSinkron());
     segarkanGagal();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
     window.addEventListener(EVENT_SINKRON_GAGAL, segarkanGagal);
     window.addEventListener("focus", segarkanGagal);
     return () => {
+      window.removeEventListener(EVENT_SINKRON_SERVER, muat);
       window.removeEventListener(EVENT_SINKRON_GAGAL, segarkanGagal);
       window.removeEventListener("focus", segarkanGagal);
     };

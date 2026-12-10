@@ -21,6 +21,7 @@ import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
 import { sinkronDaftarJadwalPdf } from "../../lib/jadwal-pdf-klien";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 
 /* ---------- Ikon ---------- */
 
@@ -246,9 +247,16 @@ export default function JadwalPage() {
     // Migrasi Tahap A: daftar berkas kini dari server — terapkan
     // hasil sinkron begitu tiba.
     void sinkronDaftarJadwalPdf(terapkanDaftar);
-    /* Jadwal milik guru SESI efektif (F1) — bukan guru dummy. */
-    const slugSaya = identitasGuruBerjalan().slug;
-    setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));
+    /* Jadwal milik guru SESI efektif (F1) — bukan guru dummy.
+       Dimuat ulang sesudah tarikan server selesai agar perangkat
+       baru tidak menampilkan jadwal kosong. */
+    const muatSaya = () => {
+      const slugSaya = identitasGuruBerjalan().slug;
+      setJadwalSaya(bacaJadwalGuru().filter((e) => e.guruSlug === slugSaya));
+    };
+    muatSaya();
+    window.addEventListener(EVENT_SINKRON_SERVER, muatSaya);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muatSaya);
   }, []);
 
   const grupSaya = grupPerHari(jadwalSaya);

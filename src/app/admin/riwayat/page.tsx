@@ -1,5 +1,6 @@
 "use client";
 import { namaTampil } from "../../../lib/nama-gelar";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -145,6 +146,7 @@ export default function RiwayatAdminPage() {
   const [detailSesi, setDetailSesi] = useState<SesiPresensi | null>(null);
 
   useEffect(() => {
+    const muat = () => {
     // Penyaringan sama dengan Beranda Admin: guru terhapus dikeluarkan
     // dan hanya guru aktif yang masuk direktori dataset.
     setDaftarGuru(
@@ -155,6 +157,10 @@ export default function RiwayatAdminPage() {
     setDaftarSesi(bacaSesi());
     setTarifJp(bacaPengaturanHonor().tarifJp);
     setSiap(true);
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
   /* Direktori guru: gabungan dataset admin & sesi nyata — unik per nama

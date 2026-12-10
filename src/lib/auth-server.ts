@@ -1026,6 +1026,24 @@ export async function prosesLupaSandiPublik(
     if (sudah.length >= BATAS_LUPA_PER_IP) return { ok: true };
     await catatGagalServer(db, kunciIp);
   }
+  // Email karangan tidak membuat antrean/notifikasi/push; jawaban
+  // publik tetap generik. Akun sah = pengguna server atau dataset guru.
+  try {
+    const adaPengguna = await db.execute({
+      sql: "SELECT 1 FROM pengguna WHERE lower(email) = ? LIMIT 1",
+      args: [email],
+    });
+    if (adaPengguna.rows.length === 0) {
+      const defGuru = DEFINISI_DOMAIN["guru"];
+      const guruItems = (await bacaDomain(db, defGuru)) as Record<string, unknown>[];
+      const adaDataset = guruItems.some(
+        (it) => typeof it.email === "string" && it.email.toLowerCase() === email,
+      );
+      if (!adaDataset) return { ok: true };
+    }
+  } catch {
+    return { ok: true };
+  }
   const def = DEFINISI_DOMAIN["lupa-sandi"];
   const items = (await bacaDomain(db, def)) as Record<string, unknown>[];
   const sudahMenunggu = items.some(
@@ -1371,9 +1389,22 @@ export async function migrasikanKredensial(
   if (!buktiCocok) {
     return { ok: false, pesan: "Pembuktian sandi saat ini tidak cocok." };
   }
+  /* Migrasi hanya SEKALI per akun. Tanpa gerbang ini, siapa pun yang
+     tahu sandi (tanpa kode TOTP) bisa memanggil endpoint ini untuk
+     menonaktifkan TOTP, mengganti kode pemulihan, sandi, dan email
+     — membatalkan 2FA sepenuhnya. Akun yang sudah termigrasi atau
+     sudah ber-TOTP aktif di server tidak pernah diubah jalur ini. */
+  if (pengguna.migrasiPada) {
+    return { ok: false, pesan: "Migrasi kredensial akun ini sudah selesai." };
+  }
   const diterapkan = { sandi: false, email: false, totp: false, kode: false };
 
-  if (masukan.totp && typeof masukan.totp.secret === "string" && masukan.totp.secret) {
+  if (
+    masukan.totp &&
+    typeof masukan.totp.secret === "string" &&
+    masukan.totp.secret &&
+    !pengguna.totpAktif
+  ) {
     await tulisKeadaanTotp(db, pengguna, {
       secret: masukan.totp.secret,
       calon: "",
@@ -1382,7 +1413,11 @@ export async function migrasikanKredensial(
     });
     diterapkan.totp = true;
   }
-  if (Array.isArray(masukan.kodePemulihan) && masukan.kodePemulihan.length > 0) {
+  if (
+    Array.isArray(masukan.kodePemulihan) &&
+    masukan.kodePemulihan.length > 0 &&
+    (await sisaKodePemulihanServer(db, pengguna.id)) === 0
+  ) {
     await pasangKodePemulihanDariDaftar(db, pengguna.id, masukan.kodePemulihan);
     const pasanganEmail = emailPasangan(pengguna.email);
     if (pasanganEmail) {

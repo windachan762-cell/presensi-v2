@@ -656,7 +656,16 @@ async function tanganiDataPostInti(
     ) {
       const idn = await identitasAksesSesi(db, konteks.pengguna);
       const lama = (await bacaDomain(db, def)) as ItemDomain[];
-      const tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[] } = {};
+      const tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[]; tarifJp?: number } = {};
+      if (domain === "sesi") {
+        try {
+          const parsed = (await bacaSetelanServer(db, "pengaturan-honor")) as
+            | { tarifJp?: unknown }
+            | null;
+          const tarif = parsed?.tarifJp;
+          if (typeof tarif === "number" && tarif > 0) tambahan.tarifJp = tarif;
+        } catch { /* tarif tidak terbaca: hasil beku tanpa tarif */ }
+      }
       if (domain === "banding") {
         const defSesi = definisiDomain("sesi");
         tambahan.sesi = defSesi
@@ -3220,11 +3229,33 @@ export async function GET(req: Request, { params }: Konteks) {
   }
   if (j.length === 1 && j[0] === "pedoman") {
     const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiPedomanMetaGet(req);
+    if ("respons" in g) return g.respons;
+    // Pedoman Admin Sekolah hanya untuk admin/pemilik.
+    if (
+      new URL(req.url).searchParams.get("peran") === "admin" &&
+      !PERAN_ADMIN.includes(g.konteks.pengguna.peran)
+    ) {
+      return NextResponse.json(
+        { ok: false, pesan: "Anda tidak memiliki izin untuk tindakan ini." },
+        { status: 403 },
+      );
+    }
+    return tanganiPedomanMetaGet(req);
   }
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "file") {
     const g = await gerbangSesi(req);
-    return "respons" in g ? g.respons : tanganiPedomanFileGet(req);
+    if ("respons" in g) return g.respons;
+    // Pedoman Admin Sekolah hanya untuk admin/pemilik.
+    if (
+      new URL(req.url).searchParams.get("peran") === "admin" &&
+      !PERAN_ADMIN.includes(g.konteks.pengguna.peran)
+    ) {
+      return NextResponse.json(
+        { ok: false, pesan: "Anda tidak memiliki izin untuk tindakan ini." },
+        { status: 403 },
+      );
+    }
+    return tanganiPedomanFileGet(req);
   }
   if (j.length === 1 && j[0] === "kontak-bantuan") {
     const g = await gerbangSesi(req);

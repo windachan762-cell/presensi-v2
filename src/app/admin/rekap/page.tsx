@@ -1,5 +1,6 @@
 "use client";
 import { namaTampil } from "../../../lib/nama-gelar";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 import { useEffect, useMemo, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -201,6 +202,11 @@ export default function RekapPage() {
   const [kalPesan, setKalPesan] = useState("");
 
   useEffect(() => {
+    /* Muat ulang sesudah tarikan server/realtime: perangkat baru
+       semula merekap cermin kosong. Pilihan periode pengguna yang
+       sudah diubah manual tidak ditimpa sesudah siap pertama. */
+    let pertama = true;
+    const muat = () => {
     const m = bacaModeGajian();
     const j = bacaJangkar();
     setMode(m);
@@ -213,13 +219,20 @@ export default function RekapPage() {
     setGuruAdmin(gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()));
     setKatalogJabatan(bacaJabatan());
     setPenugasanJabatan(bacaPenugasanJabatan());
-    const berjalan = periodeBerjalan(m, j) ?? periodePertama(j);
-    setKunciPeriode(berjalan.kunci);
-    const [hy, hm] = hariIniWIB().split("-").map(Number);
-    setKunciBulan(`${hy}-${String(hm).padStart(2, "0")}`);
-    setKalTahun(hy);
-    setKalBulan(hm - 1);
+    if (pertama) {
+      const berjalan = periodeBerjalan(m, j) ?? periodePertama(j);
+      setKunciPeriode(berjalan.kunci);
+      const [hy, hm] = hariIniWIB().split("-").map(Number);
+      setKunciBulan(`${hy}-${String(hm).padStart(2, "0")}`);
+      setKalTahun(hy);
+      setKalBulan(hm - 1);
+      pertama = false;
+    }
     setSiap(true);
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
   // Muat ulang kalender bulan yang dipilih di seksi pengaturan.

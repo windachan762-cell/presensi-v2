@@ -343,7 +343,11 @@ export default function BerandaPage() {
       berjalan.sampai,
     );
     const totalJp = sesiAcc.reduce((n, s) => n + jpEfektifSesi(s), 0);
-    setRingkasan({ jp: totalJp, sesi: sesiAcc.length, honor: totalJp * tarif });
+    const honor = sesiAcc.reduce(
+      (n, s) => n + jpEfektifSesi(s) * (s.hasilBeku?.tarifJp ?? tarif),
+      0,
+    );
+    setRingkasan({ jp: totalJp, sesi: sesiAcc.length, honor });
     setSiap(true);
   }
 

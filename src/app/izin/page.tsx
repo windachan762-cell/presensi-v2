@@ -191,6 +191,7 @@ export default function IzinPage() {
   const berkasRef = useRef<HTMLInputElement>(null);
 
   const [tersimpan, setTersimpan] = useState<PengajuanIzin | null>(null);
+  const [tampilFormBaru, setTampilFormBaru] = useState(false);
   const [mode, setMode] = useState<ModeIzin>("hari");
   /* F3: nilai awal form TIDAK lagi contoh desain — tanggal mulai &
      selesai = HARI INI (WIB) yang sebenarnya, opsi tanggal dibangun
@@ -391,7 +392,7 @@ export default function IzinPage() {
       </header>
 
       <div className="z-content">
-        {tersimpan ? (
+        {tersimpan && !tampilFormBaru ? (
           <section className="p-card z-status-card">
             {statusTersimpan === "Di-ACC" ? (
               <span
@@ -463,6 +464,15 @@ export default function IzinPage() {
                 onClick={batalkan}
               >
                 Batalkan Pengajuan
+              </button>
+            )}
+            {statusTersimpan !== "Menunggu" && (
+              <button
+                type="button"
+                className="p-submit z-status-btn"
+                onClick={() => setTampilFormBaru(true)}
+              >
+                Ajukan Izin Baru
               </button>
             )}
           </section>

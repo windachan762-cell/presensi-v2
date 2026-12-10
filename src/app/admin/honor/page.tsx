@@ -28,6 +28,7 @@ import {
 import {
   bacaGuruEdit,
   bacaGuruTambahan,
+  bacaGuruTerhapus,
   gabungGuru,
   type GuruAdmin,
 } from "../../../lib/admin-data";
@@ -391,7 +392,7 @@ export default function HonorPenyesuaianPage() {
       toleransi: String(p.toleransiMenit),
     });
     muatKatalog();
-    const guru = gabungGuru(bacaGuruTambahan(), bacaGuruEdit());
+    const guru = gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus());
     setDaftarGuru(guru);
     if (guru.length > 0) {
       const idAwal = slugGuru(guru[0].nama);

@@ -118,6 +118,20 @@ function bacaSesiMentah(): SesiPresensi[] {
           ? s.statusVerifikasi
           : "menunggu",
       jpRencana: Math.max(0, Math.floor(Number(s.jpRencana) || 0)),
+      // Hasil beku bentuk lama/rusak (jpDibayar bukan angka) dibuang:
+      // tanpa ini NaN merambat ke Honor/Gaji/Rekap (RpNaN).
+      hasilBeku:
+        s.hasilBeku &&
+        typeof s.hasilBeku === "object" &&
+        Number.isFinite(Number(s.hasilBeku.jpDibayar))
+          ? {
+              ...s.hasilBeku,
+              jpDibayar: Math.max(0, Number(s.hasilBeku.jpDibayar)),
+              tarifJp: Number.isFinite(Number(s.hasilBeku.tarifJp))
+                ? Number(s.hasilBeku.tarifJp)
+                : undefined,
+            }
+          : null,
     }));
   } catch {
     return [];
@@ -246,7 +260,10 @@ export function simpanStatusSesi(
 
 /** JP efektif sesi: dari hasil beku bila ada, selain itu JP rencana. */
 export function jpEfektifSesi(s: SesiPresensi): number {
-  return s.hasilBeku ? s.hasilBeku.jpDibayar : s.jpRencana;
+  const beku = s.hasilBeku ? Number(s.hasilBeku.jpDibayar) : Number.NaN;
+  if (Number.isFinite(beku)) return Math.max(0, beku);
+  const rencana = Number(s.jpRencana);
+  return Number.isFinite(rencana) ? Math.max(0, rencana) : 0;
 }
 
 /** "07.30" → "07:30" untuk tampilan admin. */

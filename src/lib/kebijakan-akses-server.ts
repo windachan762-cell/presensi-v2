@@ -148,7 +148,20 @@ function gabungSesi(
   lama: ItemDomain[],
   masuk: ItemDomain[],
   idn: IdentitasAkses,
+  tarifJpServer?: number,
 ): ItemDomain[] {
+  const bekukanTarif = (it: ItemDomain) => {
+    const hb = it.hasilBeku;
+    if (hb && typeof hb === "object" && !Array.isArray(hb)) {
+      const salin = { ...(hb as ItemDomain) };
+      // Tarif TIDAK pernah dipercaya dari kiriman guru: pakai tarif
+      // setelan server saat sesi diterima, atau buang agar hitungan
+      // memakai tarif berjalan.
+      if (tarifJpServer && tarifJpServer > 0) salin.tarifJp = tarifJpServer;
+      else delete salin.tarifJp;
+      it.hasilBeku = salin;
+    }
+  };
   const masukMap = new Map(masuk.map((it) => [teks(it.id), it]));
   const hasil: ItemDomain[] = [];
   const idLama = new Set<string>();
@@ -185,7 +198,10 @@ function gabungSesi(
       else delete gabung.hasilBeku;
       if ("alasanTidakSelesai" in l) gabung.alasanTidakSelesai = l.alasanTidakSelesai;
       else delete gabung.alasanTidakSelesai;
-    } else if (!hasilBekuSah(gabung)) {
+    } else if (hasilBekuSah(gabung)) {
+      bekukanTarif(gabung);
+    }
+    if (transisiSah && !hasilBekuSah(gabung)) {
       // Hasil beku di luar batas rencana: pertahankan versi server.
       if ("hasilBeku" in l) gabung.hasilBeku = l.hasilBeku;
       else delete gabung.hasilBeku;
@@ -201,9 +217,15 @@ function gabungSesi(
     const jp = inc.jpRencana;
     if (typeof jp !== "number" || !Number.isFinite(jp) || jp <= 0 || jp > 16) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(teks(inc.tanggal))) continue;
+    // Tanggal sesi baru hanya hari ini/kemarin WIB (sinkron tertunda
+    // semalam masih lolos; sesi karangan tanggal lampau/masa depan tidak).
+    const hariIniWib = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const kemarinWib = new Date(Date.now() + 7 * 3600_000 - 86400_000).toISOString().slice(0, 10);
+    if (teks(inc.tanggal) !== hariIniWib && teks(inc.tanggal) !== kemarinWib) continue;
     const baru: ItemDomain = { ...inc, statusVerifikasi: "menunggu" };
     delete baru.alasanTolak;
     if (!hasilBekuSah(baru)) delete baru.hasilBeku;
+    else bekukanTarif(baru);
     hasil.push(baru);
   }
   return hasil;
@@ -262,7 +284,17 @@ function gabungBanding(
     const id = teks(l.id);
     idLama.add(id);
     const inc = masukMap.get(id);
-    if (inc && sesiMilikIds.has(id)) hasil.push(bersih(inc));
+    if (inc && sesiMilikIds.has(id)) {
+      // Field keputusan server (status/cap waktu) tidak boleh terbuang
+      // oleh dorongan guru.
+      hasil.push({
+        ...l,
+        ...bersih(inc),
+        ...(teks(l.status) ? { status: l.status } : {}),
+        ...(teks(l.diajukanPada) ? { diajukanPada: l.diajukanPada } : {}),
+        ...(teks(l.selesaiPada) ? { selesaiPada: l.selesaiPada } : {}),
+      });
+    }
     else hasil.push(l);
   }
   for (const inc of masuk) {
@@ -308,8 +340,10 @@ function gabungNotifikasi(
       dibacaOleh: Array.from(new Set([...dibacaLama, ...tambahan])),
     });
   }
+  let baruDiterima = 0;
   for (const inc of masuk) {
     if (idLama.has(teks(inc.id))) continue;
+    if (baruDiterima >= 5) continue;
     const t = targetNotif(inc);
     const jenis = teks(inc.jenis);
     // Alur sah guru: beri tahu Admin Sekolah atas semua yang butuh
@@ -340,7 +374,9 @@ function gabungNotifikasi(
       jenis,
       judul: teks(inc.judul).slice(0, 200),
       isi: teks(inc.isi).slice(0, 1000),
-      pada: teks(inc.pada) || new Date().toISOString(),
+      // Waktu selalu server: `pada` karangan masa depan tidak bisa
+      // mengusir notifikasi sah dari kotak 200.
+      pada: new Date().toISOString(),
       dibacaOleh: [],
       // Saluran & kategori diturunkan server, bukan klaim klien.
       saluran: keAdmin ? "admin" : "guru",
@@ -363,6 +399,7 @@ function gabungNotifikasi(
       // Penting hanya untuk notifikasi keamanan ke diri sendiri.
       penting: keDiri && inc.penting === true ? true : undefined,
     });
+    baruDiterima++;
   }
   // Kotak masuk dibatasi: simpan 200 terbaru menurut waktu kirim.
   return hasil
@@ -401,27 +438,19 @@ function gabungPengajuanSandi(
   if (!teks(inc.sandiBaru)) {
     return { ok: false, status: 400, pesan: "Kata sandi baru usulan wajib diisi." };
   }
-  const antreanLain = lama.find(
-    (it) =>
-      !milikSaya(it) && (teks(it.status) === "" || teks(it.status) === "Menunggu"),
-  );
-  if (antreanLain) {
-    return {
-      ok: false,
-      status: 409,
-      pesan:
-        "Masih ada pengajuan ubah kata sandi guru lain yang menunggu keputusan Admin Sekolah. Coba lagi setelah pengajuan itu diputuskan.",
-    };
-  }
+  // Antrean per akun: pengajuan guru lain tetap utuh; pengajuan
+  // sendiri yang lama diganti yang baru.
   return {
     ok: true,
     items: [
+      ...lama.filter((it) => !milikSaya(it)),
       {
-        id: teks(inc.id) || "utama",
+        id: teks(inc.id) || `sandi-${emailNorm(inc.email)}`,
         diajukanPada: teks(inc.diajukanPada) || new Date().toISOString(),
         email: emailNorm(inc.email),
         nama: teks(inc.nama).slice(0, 200),
         sandiBaru: teks(inc.sandiBaru),
+        status: "Menunggu",
       },
     ],
   };
@@ -476,11 +505,11 @@ export function gabungDomainGuru(
   lama: ItemDomain[],
   masuk: ItemDomain[],
   idn: IdentitasAkses,
-  tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[] } = {},
+  tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[]; tarifJp?: number } = {},
 ): HasilGabung {
   switch (domain) {
     case "sesi":
-      return { ok: true, items: gabungSesi(lama, masuk, idn) };
+      return { ok: true, items: gabungSesi(lama, masuk, idn, tambahan.tarifJp) };
     case "izin":
       return { ok: true, items: gabungIzin(lama, masuk, idn) };
     case "banding":

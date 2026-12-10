@@ -362,7 +362,11 @@ export function simpanDaftarIzin(daftar: PengajuanIzin[]) {
 /** Pengajuan aktif = entri terakhir daftar (paling baru diajukan). */
 export function bacaIzin(): PengajuanIzin | null {
   const daftar = bacaDaftarIzin();
-  return daftar.length > 0 ? daftar[daftar.length - 1] : null;
+  const slug = guruIzinId();
+  const milik = daftar.filter(
+    (p) => typeof p.guru === "string" && slugGuru(p.guru) === slug,
+  );
+  return milik.length > 0 ? milik[milik.length - 1] : null;
 }
 
 /** Tambahkan pengajuan baru ke daftar (pengajuan lama tetap tersimpan). */
@@ -376,6 +380,12 @@ export function simpanIzin(data: PengajuanIzin) {
     daftar; riwayat pengajuan sebelumnya tetap tersimpan. */
 export function hapusIzin() {
   const daftar = bacaDaftarIzin();
-  daftar.pop();
+  const slug = guruIzinId();
+  for (let i = daftar.length - 1; i >= 0; i--) {
+    if (typeof daftar[i].guru === "string" && slugGuru(daftar[i].guru) === slug) {
+      daftar.splice(i, 1);
+      break;
+    }
+  }
   simpanDaftarIzin(daftar);
 }
