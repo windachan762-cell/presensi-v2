@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../components/NamaSekolah";
+import JamWib from "../../components/JamWib";
 import LogoSekolah from "../../components/LogoSekolah";
 import Link from "next/link";
 import AdminNav from "../../components/AdminNav";
@@ -453,6 +454,7 @@ export default function BerandaAdminPage() {
           <div className="ab-hero-tanggal">
             <CalendarIcon />
             <span>{tanggalLabel || " "}</span>
+            <JamWib varian="gelap" />
           </div>
         </div>
         <div className="ab-hero-ikon">

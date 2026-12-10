@@ -1,5 +1,6 @@
 "use client";
 import { headerOtorisasi } from "../../../lib/auth-klien";
+import { bacaSnapshotAkunServer } from "../../../lib/akun-server";
 
 import { useEffect, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
@@ -241,7 +242,7 @@ export default function PengaturanAdminPage() {
   const profil = useProfilAkun();
   const [email, setEmail] = useState<string>(AKUN_ADMIN.email);
   const [nama, setNama] = useState<string>(AKUN_ADMIN.nama);
-  const [peran, setPeran] = useState<string>("pemilik");
+  const [peran, setPeran] = useState<string>("admin");
   const [subMode, setSubMode] = useState("Per 2 Minggu");
   const [subFb, setSubFb] = useState("Belum terhubung");
   const [subAntrean, setSubAntrean] = useState("Reset, lupa & ubah kata sandi guru");
@@ -250,12 +251,21 @@ export default function PengaturanAdminPage() {
 
   useEffect(() => {
     try {
-      const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF);
-      if (mentah) {
-        const sesi = JSON.parse(mentah) as { email?: string; peran?: string; nama?: string };
-        if (sesi.email?.trim()) setEmail(sesi.email);
-        if (sesi.peran?.trim()) setPeran(sesi.peran);
-        if (sesi.nama?.trim()) setNama(sesi.nama);
+      /* Identitas+peran dari snapshot sesi SERVER (menu khusus
+         pemilik tidak bergantung kunci lama/daftar lokal). */
+      const snap = bacaSnapshotAkunServer();
+      if (snap) {
+        if (snap.email.trim()) setEmail(snap.email);
+        if (snap.peran.trim()) setPeran(snap.peran);
+        if (snap.nama.trim()) setNama(snap.nama);
+      } else {
+        const mentah = window.localStorage.getItem(KUNCI_AKUN_AKTIF);
+        if (mentah) {
+          const sesi = JSON.parse(mentah) as { email?: string; peran?: string; nama?: string };
+          if (sesi.email?.trim()) setEmail(sesi.email);
+          if (sesi.peran?.trim()) setPeran(sesi.peran);
+          if (sesi.nama?.trim()) setNama(sesi.nama);
+        }
       }
       const menungguSandi = bangunAntrean().length;
       if (menungguSandi > 0) {
