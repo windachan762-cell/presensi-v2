@@ -232,7 +232,7 @@ export default function NotifBell() {
 
   function ketukItem(item: ItemNotif) {
     if (!akun) return;
-    if (!item.dibacaOleh.includes(akun.email.trim().toLowerCase())) {
+    if (!(item.dibacaOleh ?? []).includes((akun.email ?? "").trim().toLowerCase())) {
       tandaiDibaca(item.id, akun.email);
     }
     const tujuan = tautanItem(item);
@@ -257,7 +257,7 @@ export default function NotifBell() {
     segarkan();
   }
 
-  const kunciAkun = akun?.email.trim().toLowerCase() ?? "";
+  const kunciAkun = (akun?.email ?? "").trim().toLowerCase() ?? "";
   const belum = kotak?.totalBelumDibaca ?? 0;
   const punyaTabAdmin = kotak?.punyaTabAdmin ?? false;
   const saluranAktif = punyaTabAdmin ? tab : "guru";
@@ -339,7 +339,7 @@ export default function NotifBell() {
               ) : (
                 daftar.map((item) => {
                   const sudah =
-                    item.dibacaOleh.includes(kunciAkun) || !!item.selesaiPada;
+                    (item.dibacaOleh ?? []).includes(kunciAkun) || !!item.selesaiPada;
                   return (
                     <button
                       type="button"

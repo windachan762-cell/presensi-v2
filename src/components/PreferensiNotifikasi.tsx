@@ -57,7 +57,7 @@ export default function PreferensiNotifikasi() {
   const [pref, setPref] = useState<PreferensiNotif>(PREFERENSI_NOTIF_AWAL);
 
   useEffect(() => {
-    const e = bacaSnapshotAkunServer()?.email.trim().toLowerCase() ?? "";
+    const e = (bacaSnapshotAkunServer()?.email ?? "").trim().toLowerCase() ?? "";
     setEmail(e);
     if (e) setPref(bacaPreferensiNotif(e));
     // Tarikan server preferensi tiba sesudah render pertama: baca

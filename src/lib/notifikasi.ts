@@ -19,6 +19,7 @@ import {
   entitasSudahAda,
   gabungItemNotif,
   kategoriDariJenis,
+  normalisasiDaftarNotif,
   normalisasiPreferensiNotif,
   pilahKotakNotif,
   saluranItem,
@@ -77,8 +78,9 @@ function simpanJson(kunci: string, nilai: unknown) {
 }
 
 function bacaCermin(): ItemNotif[] {
-  const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
-  return Array.isArray(data) ? data : [];
+  // Cermin lama/rusak dinormalisasi saat dibaca — item tanpa
+  // target/pada/dibacaOleh tidak boleh menjatuhkan aplikasi.
+  return normalisasiDaftarNotif(bacaJson<unknown>(KUNCI_NOTIFIKASI));
 }
 
 function opsiSinkronNotif(): OpsiTarik {
@@ -103,8 +105,7 @@ export function segarkanNotifikasiDariServer(): void {
 }
 
 function simpanSemua(daftar: ItemNotif[]) {
-  const terbatas = daftar
-    .slice()
+  const terbatas = normalisasiDaftarNotif(daftar)
     .sort((a, b) => b.pada.localeCompare(a.pada))
     .slice(0, 200);
   simpanJson(KUNCI_NOTIFIKASI, terbatas);
