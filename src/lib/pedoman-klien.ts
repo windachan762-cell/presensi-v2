@@ -1,4 +1,5 @@
 "use client";
+import { headerOtorisasi } from "./auth-klien";
 
 /* Pembantu KLIEN pedoman (fitur Bantuan) — berbicara ke gateway
    /api/db/pedoman. Berbeda dari foto, kegagalan di sini DILEMPAR
@@ -54,7 +55,7 @@ async function pesanDariRespons(r: Response, bawaan: string): Promise<string> {
 export async function ambilMetaPedoman(
   peran: PeranPedoman
 ): Promise<MetaPedoman | null> {
-  const r = await fetch(`/api/db/pedoman?peran=${peran}`, { cache: "no-store" });
+  const r = await fetch(`/api/db/pedoman?peran=${peran}`, { cache: "no-store", headers: { ...headerOtorisasi() } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(await pesanDariRespons(r, "Gagal memeriksa pedoman di server."));
   const data = (await r.json()) as { ok?: boolean; meta?: MetaPedoman | null };
@@ -65,7 +66,7 @@ export async function ambilMetaPedoman(
 export async function ambilFilePedoman(
   peran: PeranPedoman
 ): Promise<{ namaFile: string; blob: Blob } | null> {
-  const r = await fetch(`/api/db/pedoman/file?peran=${peran}`, { cache: "no-store" });
+  const r = await fetch(`/api/db/pedoman/file?peran=${peran}`, { cache: "no-store", headers: { ...headerOtorisasi() } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(await pesanDariRespons(r, "Gagal mengunduh pedoman dari server."));
   const data = (await r.json()) as {
@@ -107,7 +108,7 @@ export async function unggahPedoman(
   for (let urutan = 0; urutan < total; urutan++) {
     const r = await fetch("/api/db/pedoman/chunk", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
       body: JSON.stringify({
         peran,
         urutan,
@@ -130,6 +131,6 @@ export async function unggahPedoman(
 
 /** Hapus pedoman satu peran dari server. */
 export async function hapusPedomanKlien(peran: PeranPedoman): Promise<void> {
-  const r = await fetch(`/api/db/pedoman?peran=${peran}`, { method: "DELETE" });
+  const r = await fetch(`/api/db/pedoman?peran=${peran}`, { method: "DELETE", headers: { ...headerOtorisasi() } });
   if (!r.ok) throw new Error(await pesanDariRespons(r, "Gagal menghapus pedoman di server."));
 }

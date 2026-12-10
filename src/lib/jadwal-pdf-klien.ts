@@ -18,6 +18,7 @@
      IndexedDB sebagai cache perangkat.
    - hapusJadwalPdfDiServer(): penghapusan menyusul ke server. */
 
+import { headerOtorisasi } from "./auth-klien";
 import {
   bacaDaftarJadwal,
   formatUkuran,
@@ -140,7 +141,7 @@ export async function unggahJadwalPdfKeServer(
       }
       const r = await fetch("/api/db/jadwal-pdf/chunk", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headerOtorisasi() },
         body: JSON.stringify(isi),
       });
       if (!r.ok) return false;
@@ -165,7 +166,7 @@ export async function ambilJadwalPdfDariServer(
   try {
     const r = await fetch(
       `/api/db/jadwal-pdf/file?id=${encodeURIComponent(id)}`,
-      { cache: "no-store" }
+      { cache: "no-store", headers: { ...headerOtorisasi() } }
     );
     if (!r.ok) return null;
     const data = (await r.json()) as { ok?: boolean; dataBase64?: string };
@@ -183,7 +184,7 @@ export async function hapusJadwalPdfDiServer(id: string): Promise<boolean> {
   try {
     const r = await fetch(
       `/api/db/jadwal-pdf?id=${encodeURIComponent(id)}`,
-      { method: "DELETE" }
+      { method: "DELETE", headers: { ...headerOtorisasi() } }
     );
     return r.ok;
   } catch {
@@ -223,7 +224,7 @@ export async function sinkronDaftarJadwalPdf(
   if (sinkronBerjalan) return;
   sinkronBerjalan = true;
   try {
-    const r = await fetch("/api/db/jadwal-pdf", { cache: "no-store" });
+    const r = await fetch("/api/db/jadwal-pdf", { cache: "no-store", headers: { ...headerOtorisasi() } });
     if (!r.ok) return;
     const data = (await r.json()) as { ok?: boolean; berkas?: MetaJadwalServer[] };
     if (!data.ok || !Array.isArray(data.berkas)) return;

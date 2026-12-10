@@ -23,11 +23,12 @@
 //   lebih baru pada peramban yang sama — sesi "Ingat saya" yang
 //   pulih adalah catatan yang sama dengan entri registri terbaru,
 //   jadi tidak pernah dibunuh oleh registri peramban sendiri.
-// - Riwayat login dicatat TEPAT SEKALI di sini, titik tunggal
-//   pembuatan sesi (semantik V1): hanya login berhasil; peristiwa
-//   keluar tidak dicatat.
-
-import { catatRiwayatLogin } from "./riwayat-login";
+// - TAHAP B (auth server): sesi kini diterbitkan SERVER — catatan
+//   sesi membawa TOKEN server + id sesi server; riwayat login
+//   dicatat SERVER pada titik login (klien tidak lagi mencatat).
+//   Catatan sesi TANPA token = warisan tahap frontend → dianggap
+//   berakhir (cutover: sesi berjalan gugur satu kali, sesuai
+//   pemberitahuan ke user).
 
 export const KUNCI_AKUN_AKTIF = "presensi-v2:akun-aktif";
 export const KUNCI_SESI_LOGIN = "presensi-v2:sesi-login";
@@ -46,6 +47,10 @@ export interface AkunSesi {
 
 export interface SesiLogin {
   idSesi: string;
+  /** Token sesi SERVER (Tahap B). Tanpa token = sesi warisan →
+      berakhir. Token polos hanya hidup di catatan perangkat ini;
+      server hanya menyimpan hash-nya. */
+  token?: string;
   idPerangkat: string;
   labelPerangkat: string;
   email: string;
@@ -271,10 +276,17 @@ function tulisPenandaTab(idSesi: string | null) {
 
 /* ---------- Mulai sesi (setelah login + 2FA berhasil) ---------- */
 
-export function mulaiSesiLogin(akun: AkunSesi, ingatSaya: boolean): SesiLogin {
+export function mulaiSesiLogin(
+  akun: AkunSesi,
+  ingatSaya: boolean,
+  token: string,
+  idSesiServer: string,
+  kedaluwarsaServer: string | null,
+): SesiLogin {
   const sekarang = new Date();
   const sesi: SesiLogin = {
-    idSesi: buatId(),
+    idSesi: idSesiServer || buatId(),
+    token,
     idPerangkat: idPerangkat(),
     labelPerangkat: labelPerangkatDariUA(),
     email: akun.email,
@@ -283,9 +295,10 @@ export function mulaiSesiLogin(akun: AkunSesi, ingatSaya: boolean): SesiLogin {
     masukPada: sekarang.toISOString(),
     ingatSaya,
     kedaluwarsa: ingatSaya
-      ? new Date(
+      ? (kedaluwarsaServer ??
+        new Date(
           sekarang.getTime() + LAMA_INGAT_HARI * 24 * 60 * 60 * 1000,
-        ).toISOString()
+        ).toISOString())
       : null,
   };
 
@@ -320,16 +333,16 @@ export function mulaiSesiLogin(akun: AkunSesi, ingatSaya: boolean): SesiLogin {
 
   tulisPenandaTab(sesi.idSesi);
 
-  // Riwayat login: tepat satu catatan per login berhasil (V1).
-  catatRiwayatLogin({
-    idSesi: sesi.idSesi,
-    email: akun.email,
-    nama: akun.nama,
-    peran: akun.peran,
-    pada: sesi.masukPada,
-  });
+  // Riwayat login dicatat SERVER pada titik login (Tahap B) —
+  // klien tidak lagi menulis entri sendiri.
 
   return sesi;
+}
+
+/** Token sesi server dari catatan sesi berjalan (untuk header
+    Authorization semua fetch /api/db/*). */
+export function bacaTokenSesi(): string | null {
+  return bacaSesiLogin()?.token ?? null;
 }
 
 /* ---------- Pemeriksaan sesi tersimpan (halaman login) ---------- */
@@ -342,18 +355,20 @@ export type StatusSesiTersimpan =
 
 export function periksaSesiTersimpan(): StatusSesiTersimpan {
   const akun = bacaAkunAktif();
-  const { sesi, dariSesiTab, warisan } = bacaSesiMentah();
+  const { sesi, dariSesiTab } = bacaSesiMentah();
   if (!akun && !sesi) return { status: "tidak-ada" };
   if (!sesi) {
-    // Akun-aktif tanpa catatan sesi: SAH hanya untuk sesi warisan
-    // (sebelum penunjuk ada). Pada skema baru, catatan yang hilang
-    // berarti sesi memang sudah berakhir — akun-aktif saja tidak
-    // menghidupkan sesi.
-    return warisan && akun
-      ? { status: "sah", akun }
-      : { status: "berakhir" };
+    // Akun-aktif tanpa catatan sesi TIDAK menghidupkan sesi —
+    // sejak Tahap B hanya catatan sesi bertoken server yang sah.
+    return { status: "berakhir" };
   }
   if (!akun) return { status: "berakhir" };
+  if (!sesi.token) {
+    // Cutover Tahap B: sesi warisan tahap frontend (tanpa token
+    // server) gugur satu kali — pengguna masuk lagi sekali dan
+    // sesudah itu sesi server yang berlaku.
+    return { status: "berakhir" };
+  }
 
   if (sesi.ingatSaya) {
     // Sesi persisten: hanya kedaluwarsa yang mengakhirinya — tidak

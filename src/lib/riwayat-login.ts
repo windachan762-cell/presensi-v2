@@ -684,6 +684,30 @@ function siapkanLokasiLogin(): void {
   }
 }
 
+/**
+ * Info perangkat yang sudah disiapkan untuk dikirim ke server saat
+ * login (Tahap B: riwayat dicatat server dari info ini). Nilai yang
+ * belum siap bernilai null — server menampilkannya sebagai tidak
+ * tersedia, tidak dikarang.
+ */
+export function infoLoginSiap(): {
+  ua: string;
+  modelPetunjuk: string | null;
+  versiPlatformPetunjuk: string | null;
+  lokasi: { lat: number; lng: number; akurasi: number; alamat?: string } | null;
+  sumberPerangkat: "apk" | "web";
+  infoApk: InfoPerangkatApk | null;
+} {
+  return {
+    ua: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    modelPetunjuk: modelSiap,
+    versiPlatformPetunjuk: versiPlatformSiap,
+    lokasi: lokasiSiap,
+    sumberPerangkat: diDalamApk() ? "apk" : "web",
+    infoApk: infoApkSiap ?? bacaInfoPerangkatApk(),
+  };
+}
+
 /** Tambal entri login terakhir bila IP/model/lokasi/info APK terlambat. */
 function tambalEntriTerakhir() {
   if (!idSesiTerakhir) return;

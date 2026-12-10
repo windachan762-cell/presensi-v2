@@ -21,10 +21,9 @@ import {
   AKUN_ADMIN,
   AKUN_ADMIN_BIASA,
   AKUN_DUMMY,
-  cariAkun,
-  simpanKredensialUbah,
 } from "./dummy";
 import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import { aturSandiServer } from "./auth-klien";
 
 /* ---------- Kunci localStorage ---------- */
 
@@ -255,8 +254,9 @@ function tulisBalik(item: ItemAntrean, keputusan: KeputusanSandi) {
     // Hapus id dari daftar permintaan reset yang masih tersisa.
     simpanResetTersisa(bacaResetTersisa().filter((id) => id !== item.idReset));
   } else if (item.sumber === "ubah") {
-    // Delegasikan ke pemilik record: pada ACC, sandi usulan pengaju
-    // diterapkan sebagai sandi efektif akunnya (dummy maupun dataset).
+    // Catat keputusan pada record pemiliknya. Sandi usulannya sudah
+    // diterapkan ke server oleh putuskanPengajuan SEBELUM tulis
+    // balik ini (Tahap B) — di sini hanya status record yang berubah.
     putuskanPengajuanSandi(keputusan);
   } else if (item.sumber === "lupa") {
     const semua = bacaLupaSandi().map((p) =>
@@ -287,34 +287,52 @@ function buatSandiSementara(): string {
 export interface HasilKeputusan {
   /** Sandi sementara yang diterbitkan (hanya pada ACC lupa/reset). */
   sandiSementara?: string;
+  /** Bila penerapan sandi di server gagal: keputusan TIDAK dicatat
+      dan item tetap di antrean; pesan ini sebab jujurnya. */
+  gagal?: string;
 }
 
 /**
- * Putuskan satu item antrean: tulis balik ke kunci asalnya + catat riwayat.
- * Pada ACC pengajuan "lupa sandi"/"reset": terbitkan sandi sementara acak
- * 8 karakter dan simpan sebagai sandi efektif akun itu lewat
- * simpanKredensialUbah — sandi dikembalikan SEKALI lewat hasil ini agar
- * admin bisa menyampaikannya ke guru; tidak disimpan di tempat lain.
- * Keputusan "Ditolak" tidak mengubah kredensial apa pun.
+ * Putuskan satu item antrean: terapkan sandi di SERVER dulu (Tahap
+ * B), baru tulis balik ke kunci asalnya + catat riwayat.
+ * - ACC "ubah": sandi usulan pengaju (dari record pengajuannya)
+ *   ditulis sebagai sandi_hash akunnya di server.
+ * - ACC "lupa sandi"/"reset": sandi sementara acak 8 karakter
+ *   diterbitkan di server dan dikembalikan SEKALI lewat hasil ini
+ *   agar admin bisa menyampaikannya ke guru; tidak disimpan di
+ *   tempat lain.
+ * Keputusan "Ditolak" tidak mengubah kredensial apa pun. Bila
+ * server menolak (mis. akun tidak ditemukan), keputusan tidak
+ * dicatat — hasil.gagal membawa sebabnya.
  */
-export function putuskanPengajuan(
+export async function putuskanPengajuan(
   item: ItemAntrean,
   keputusan: KeputusanSandi,
-): HasilKeputusan {
-  tulisBalik(item, keputusan);
-  catatRiwayat(item, keputusan);
-  if (
+): Promise<HasilKeputusan> {
+  let sandiSementara: string | undefined;
+  if (keputusan === "Di-ACC" && item.sumber === "ubah") {
+    const record = bacaPengajuanSandi();
+    const sandiBaru = record?.sandiBaru;
+    if (!sandiBaru) {
+      return { gagal: "Sandi usulan pengaju tidak ditemukan pada record pengajuan." };
+    }
+    const hasil = await aturSandiServer(item.email, sandiBaru);
+    if (!hasil.ok) {
+      return { gagal: hasil.pesan ?? "Penerapan sandi baru di server gagal." };
+    }
+  } else if (
     keputusan === "Di-ACC" &&
     (item.sumber === "lupa" || item.sumber === "reset")
   ) {
-    const sandiSementara = buatSandiSementara();
-    const akun = cariAkun(item.email);
-    simpanKredensialUbah(akun?.emailAsli ?? item.email, {
-      sandiBaru: sandiSementara,
-    });
-    return { sandiSementara };
+    sandiSementara = buatSandiSementara();
+    const hasil = await aturSandiServer(item.email, sandiSementara);
+    if (!hasil.ok) {
+      return { gagal: hasil.pesan ?? "Penerbitan sandi sementara di server gagal." };
+    }
   }
-  return {};
+  tulisBalik(item, keputusan);
+  catatRiwayat(item, keputusan);
+  return sandiSementara ? { sandiSementara } : {};
 }
 
 export function formatWaktuIso(iso: string): string {
