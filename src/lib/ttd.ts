@@ -1,9 +1,10 @@
 /* Tanda tangan (TTD) guru & Admin Sekolah — Presensi V2.
-   Migrasi Tahap A: gambar TTD (data URL) dan nama penanda tangan
-   admin kini setelan server generik ("ttd-guru" | "ttd-admin" |
-   "ttd-admin-nama") dengan cermin localStorage pada kunci yang sama
-   persis seperti sebelumnya — semua pembaca sinkron (slip PDF,
-   halaman Honor) tidak berubah perilakunya. */
+   TTD guru PER AKUN ("ttd-guru:<email>", perbaikan celah
+   2026-12-11: satu kunci global lama membuat semua guru saling
+   menimpa TTD dan guru bisa menimpa TTD orang lain; gateway kini
+   hanya mengizinkan pemilik email itu). TTD Admin Sekolah tetap
+   "ttd-admin" + "ttd-admin-nama". Cermin localStorage per email
+   untuk TTD guru. */
 
 import {
   dorongSetelan,
@@ -16,6 +17,7 @@ import {
   bacaGuruTerhapus,
   gabungGuru,
 } from "./admin-data";
+import { bacaSnapshotAkunServer } from "./akun-server";
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
@@ -43,9 +45,33 @@ function aksesCermin(kunci: string, sesudahTarik?: () => void) {
   };
 }
 
-/** Picu tarikan server ketiga setelan TTD (sekali per sesi). */
+/** Email akun sesi berjalan (snapshot server), "" bila belum ada. */
+function emailSesiBerjalan(): string {
+  try {
+    return bacaSnapshotAkunServer()?.email.trim().toLowerCase() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function namaSetelanTtdGuru(email: string): string {
+  return `ttd-guru:${email.trim().toLowerCase()}`;
+}
+
+function kunciCerminTtdGuru(email: string): string {
+  return `${KUNCI_TTD_GURU}:${email.trim().toLowerCase()}`;
+}
+
+/** Picu tarikan server setelan TTD (sekali per sesi): TTD guru akun
+    ini + TTD Admin Sekolah. */
 export function tarikTtdSekali(sesudahTarik?: () => void) {
-  tarikSetelanSekali("ttd-guru", aksesCermin(KUNCI_TTD_GURU, sesudahTarik));
+  const email = emailSesiBerjalan();
+  if (email) {
+    tarikSetelanSekali(
+      namaSetelanTtdGuru(email),
+      aksesCermin(kunciCerminTtdGuru(email), sesudahTarik),
+    );
+  }
   tarikSetelanSekali("ttd-admin", aksesCermin(KUNCI_TTD_ADMIN, sesudahTarik));
   tarikSetelanSekali(
     "ttd-admin-nama",
@@ -75,10 +101,21 @@ function tulisKunci(kunci: string, nama: string, nilai: string): boolean {
   return true;
 }
 
-/** Data URL TTD guru tersimpan ("" bila belum ada). */
-export function bacaTtdGuru(): string {
+/** Data URL TTD guru tersimpan ("" bila belum ada). Tanpa argumen:
+    TTD akun sesi berjalan; dengan email: TTD guru itu (mis. Kepala
+    Sekolah pada slip). */
+export function bacaTtdGuru(email?: string): string {
   tarikTtdSekali();
-  return bacaKunci(KUNCI_TTD_GURU);
+  const target = (email ?? emailSesiBerjalan()).trim().toLowerCase();
+  if (!target) return "";
+  if (target !== emailSesiBerjalan()) {
+    // TTD guru lain (Kepala Sekolah): tarik setelannya ke cerminnya.
+    tarikSetelanSekali(
+      namaSetelanTtdGuru(target),
+      aksesCermin(kunciCerminTtdGuru(target)),
+    );
+  }
+  return bacaKunci(kunciCerminTtdGuru(target));
 }
 
 /** Data URL TTD Admin Sekolah tersimpan ("" bila belum ada). */
@@ -93,10 +130,17 @@ export function bacaNamaTtdAdmin(): string {
   return bacaKunci(KUNCI_TTD_ADMIN_NAMA);
 }
 
-/** Simpan TTD guru (data URL; "" menghapus) + dorong ke server.
-    Mengembalikan false bila cermin lokal gagal ditulis. */
+/** Simpan TTD guru AKUN SENDIRI (data URL; "" menghapus) + dorong
+    ke server. Mengembalikan false bila email sesi tidak dikenal
+    atau cermin lokal gagal ditulis. */
 export function simpanTtdGuru(dataUrl: string): boolean {
-  return tulisKunci(KUNCI_TTD_GURU, "ttd-guru", dataUrl);
+  const email = emailSesiBerjalan();
+  if (!email) return false;
+  return tulisKunci(
+    kunciCerminTtdGuru(email),
+    namaSetelanTtdGuru(email),
+    dataUrl,
+  );
 }
 
 /** Simpan TTD Admin Sekolah (data URL; "" menghapus) + dorong. */
@@ -126,8 +170,8 @@ export interface PenandaTanganMengetahui {
  * ttd-admin; akun guru → ttd-guru). Bila belum ada yang berjabatan
  * Kepala Sekolah, cadangan perilaku lama: nama TTD admin tersimpan
  * atau "Admin Sekolah" + gambar ttd-admin bila ada — slip tidak
- * pernah rusak. Catatan: simpanan TTD saat ini satu slot per jenis
- * akun (bukan per orang), jadi gambar mengikuti slot akun orang itu.
+ * pernah rusak. Gambar TTD guru kini per akun (email), jadi slip
+ * memakai TTD orang yang benar.
  */
 export function penandaTanganMengetahui(): PenandaTanganMengetahui {
   try {
@@ -145,7 +189,7 @@ export function penandaTanganMengetahui(): PenandaTanganMengetahui {
       const mentah =
         ks.peranAkun === "admin" || ks.peranAkun === "pemilik"
           ? bacaTtdAdmin()
-          : bacaTtdGuru();
+          : bacaTtdGuru(ks.email);
       return {
         nama: ks.nama,
         ttd: mentah && mentah.startsWith("data:image/") ? mentah : null,

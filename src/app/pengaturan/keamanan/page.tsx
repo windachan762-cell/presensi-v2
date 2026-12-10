@@ -22,6 +22,7 @@ import {
   MAKS_TAMPIL_RIWAYAT_LOGIN,
   type EntriRiwayatLogin,
 } from "../../../lib/riwayat-login";
+import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 function ShieldCheckIcon() {
   return (
@@ -106,13 +107,18 @@ export default function KeamananPage() {
   );
 
   useEffect(() => {
-    // Riwayat milik akun sesi aktif (bawaan contoh: akun guru).
-    let email: string = AKUN_DUMMY.email;
-    const emailSnap = emailSesiServer();
-    if (emailSnap) email = emailSnap;
-    // Kartu personal: hanya 5 terbaru yang ditampilkan (semantik
-    // V1); simpanan di perangkat menampung lebih banyak (≤60 hari).
-    setRiwayatSaya(bacaRiwayatLogin(email, MAKS_TAMPIL_RIWAYAT_LOGIN));
+    // Riwayat Perangkat milik akun sesi aktif. Dibaca ulang sesudah
+    // tarikan server selesai (EVENT_SINKRON_SERVER) — tanpa ini
+    // kartu bisa tampil kosong padahal catatan ada di server.
+    const segarkanRiwayat = () => {
+      let email: string = AKUN_DUMMY.email;
+      const emailSnap = emailSesiServer();
+      if (emailSnap) email = emailSnap;
+      setRiwayatSaya(bacaRiwayatLogin(email, MAKS_TAMPIL_RIWAYAT_LOGIN));
+    };
+    segarkanRiwayat();
+    window.addEventListener(EVENT_SINKRON_SERVER, segarkanRiwayat);
+    const email = emailSesiServer() ?? AKUN_DUMMY.email;
     /* Catatan override dikunci oleh email ASLI akun (sebelum ganti). */
     const diubahPada = bacaSandiDiubahPada(
       akunLoginAktif()?.emailAsli ?? email,
@@ -128,6 +134,20 @@ export default function KeamananPage() {
           }).format(tanggal)}`,
         );
       }
+    }
+    return () =>
+      window.removeEventListener(EVENT_SINKRON_SERVER, segarkanRiwayat);
+  }, []);
+
+  /* Tiba dari menu Riwayat Perangkat: gulir ke kartunya. */
+  useEffect(() => {
+    if (window.location.hash === "#riwayat-perangkat") {
+      const t = window.setTimeout(() => {
+        document
+          .getElementById("riwayat-perangkat")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+      return () => window.clearTimeout(t);
     }
   }, []);
 
@@ -257,8 +277,10 @@ export default function KeamananPage() {
           </Link>
         </section>
 
-        <h2 className="s-label-seksi">RIWAYAT LOGIN SAYA</h2>
-        <section className="s-card">
+        <h2 className="s-label-seksi" id="riwayat-perangkat">
+          RIWAYAT PERANGKAT
+        </h2>
+        <section className="s-card" aria-label="Riwayat Perangkat">
           <RiwayatLogin
             entri={riwayatSaya}
             teksKosong="Belum ada riwayat login tercatat pada perangkat ini. Riwayat akan muncul setelah Anda masuk berikutnya."

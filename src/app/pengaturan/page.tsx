@@ -49,6 +49,15 @@ function ShieldIcon() {
   );
 }
 
+function DeviceIcon() {
+  return (
+    <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="7" y="2.8" width="10" height="18.4" rx="2" />
+      <path d="M10.8 18.6h2.4" />
+    </svg>
+  );
+}
+
 function BellRingIcon() {
   return (
     <svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -274,6 +283,24 @@ export default function PengaturanPage() {
               <Saklar aktif={status === "aktif"} onKlik={alihkan} label="Autentikasi Dua Faktor (2FA)" />
             </span>
           </div>
+
+          <Link
+            href="/pengaturan/keamanan#riwayat-perangkat"
+            className="s-menu-row"
+          >
+            <span className="s-menu-box">
+              <DeviceIcon />
+            </span>
+            <span className="s-menu-label">
+              Riwayat Perangkat
+              <span className="s-menu-sub-netral">
+                Perangkat &amp; waktu masuk terakhir akun Anda
+              </span>
+            </span>
+            <span className="s-menu-kanan">
+              <ChevronIcon />
+            </span>
+          </Link>
 
           {/* Halaman Notifikasi belum didesain user — baris statis tahap
               ini; TANPA chevron agar tidak tampak bisa diklik. */}

@@ -13,13 +13,6 @@ import {
   useProfilAkun,
 } from "../../../lib/profil-akun";
 import BarisIdentitasGuru from "../../../components/BarisIdentitasGuru";
-import {
-  bacaKatalogMapel,
-  simpanMapelGuruSendiri,
-  type KatalogMapel,
-  type PenugasanMapel,
-} from "../../../lib/admin-data";
-import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 /* ---------- Ikon ---------- */
 
@@ -178,85 +171,6 @@ export default function InformasiPage() {
     unit: `Jenjang ${p.jenjang}`,
     kelas: [] as string[],
   }));
-  /* Formulir Mapel yang Diampu: draf lokal; null = belum disentuh
-     (mengikuti penugasan tersimpan, termasuk yang baru tiba dari
-     server). Simpan menulis ke domain mapel-guru yang sama. */
-  const [drafMapel, setDrafMapel] = useState<PenugasanMapel[] | null>(null);
-  const drafTampil = drafMapel ?? profil.penugasan;
-  const [katalog, setKatalog] = useState<KatalogMapel>({ smp: [], sma: [] });
-  const [pilihJenjang, setPilihJenjang] = useState<"SMP" | "SMA">("SMP");
-  const [pilihMapel, setPilihMapel] = useState("");
-  const [pesanFormMapel, setPesanFormMapel] = useState<string | null>(null);
-  const [menyimpanMapel, setMenyimpanMapel] = useState(false);
-  const katalogPilih = pilihJenjang === "SMP" ? katalog.smp : katalog.sma;
-
-  useEffect(() => {
-    const segarkan = () => setKatalog(bacaKatalogMapel());
-    segarkan();
-    window.addEventListener(EVENT_SINKRON_SERVER, segarkan);
-    return () => window.removeEventListener(EVENT_SINKRON_SERVER, segarkan);
-  }, []);
-
-  function tambahDrafMapel() {
-    const mapel = pilihMapel || katalogPilih[0] || "";
-    if (!mapel) {
-      setPesanFormMapel(`Katalog mapel ${pilihJenjang} masih kosong — hubungi Admin Sekolah.`);
-      return;
-    }
-    if (drafTampil.some((x) => x.jenjang === pilihJenjang && x.mapel === mapel)) {
-      setPesanFormMapel(`${mapel} ${pilihJenjang} sudah ada di daftar Anda.`);
-      return;
-    }
-    setDrafMapel([...drafTampil, { jenjang: pilihJenjang, mapel }]);
-    setPesanFormMapel(null);
-  }
-
-  function hapusDrafMapel(jenjang: "SMP" | "SMA", mapel: string) {
-    setDrafMapel(
-      drafTampil.filter((x) => !(x.jenjang === jenjang && x.mapel === mapel)),
-    );
-    setPesanFormMapel(null);
-  }
-
-  async function simpanDrafMapel() {
-    if (menyimpanMapel || drafMapel === null) return;
-    setMenyimpanMapel(true);
-    setPesanFormMapel(null);
-    try {
-      const idItem = profil.idGuru ?? profil.email.trim().toLowerCase();
-      const hasil = await simpanMapelGuruSendiri(
-        idItem,
-        drafMapel,
-        sebagaiAdmin,
-      );
-      if (hasil.ok) {
-        setDrafMapel(null);
-        siarkanProfilBerubah();
-        mintaPopupHasil({
-          sukses: true,
-          judul: "Mapel yang Diampu Tersimpan",
-          pesan:
-            drafMapel.length > 0
-              ? "Mata pelajaran Anda telah tersimpan dan tampil di profil."
-              : "Daftar mata pelajaran Anda kini kosong.",
-        });
-      } else {
-        mintaPopupHasil({
-          sukses: false,
-          judul: "Mapel Gagal Disimpan",
-          pesan: hasil.pesan ?? "Server menolak penyimpanan mapel.",
-        });
-      }
-    } catch (err) {
-      mintaPopupHasil({
-        sukses: false,
-        judul: "Mapel Gagal Disimpan",
-        pesan: pesanGalat(err, "Terjadi kesalahan saat menyimpan mapel."),
-      });
-    } finally {
-      setMenyimpanMapel(false);
-    }
-  }
   const [foto, setFoto] = useState<string | null>(null);
   const [fotoBaru, setFotoBaru] = useState(false);
   const [kontak, setKontak] = useState({ wa: "", alamat: "" });
@@ -448,8 +362,7 @@ export default function InformasiPage() {
 
         {kartuMapel.length === 0 && (
           <p className="s-foot-note">
-            Belum ada mata pelajaran yang diampu — tambahkan lewat
-            formulir Mapel yang Diampu di bawah ini.
+            Belum ada mata pelajaran yang diampu.
           </p>
         )}
 
@@ -481,101 +394,31 @@ export default function InformasiPage() {
           </section>
         ))}
 
-        <div className="s-section-head">
-          <h2 className="s-section-title">Mapel yang Diampu</h2>
-        </div>
-
-        <section className="s-mapel-form" aria-label="Formulir Mapel yang Diampu">
+        <section className="s-mapel-form" aria-label="Mapel yang Diampu">
           <p className="s-mapel-form-note">
-            Pilih mata pelajaran yang Anda ampu dari katalog sekolah.
-            Perubahan tersimpan ke data yang sama dengan Admin Sekolah
-            dan langsung tampil di profil Anda.
+            <span className="s-lock-pill">
+              <LockTinyIcon />
+              Diatur Admin
+            </span>{" "}
+            Mapel yang diampu diatur oleh Admin Sekolah. Hubungi Admin
+            Sekolah bila ada yang perlu diubah.
           </p>
           <div className="s-mapel-chip-baris">
-            {drafTampil.length === 0 ? (
+            {profil.penugasan.length === 0 ? (
               <p className="s-mapel-form-note">
-                Belum ada mapel yang dipilih.
+                Belum ada mapel yang ditetapkan untuk Anda.
               </p>
             ) : (
-              drafTampil.map((x) => (
+              profil.penugasan.map((x) => (
                 <span className="s-mapel-chip" key={`${x.jenjang}-${x.mapel}`}>
                   <span>
                     {x.mapel}{" "}
                     <span className="s-mapel-chip-jenjang">{x.jenjang}</span>
                   </span>
-                  <button
-                    type="button"
-                    className="s-mapel-chip-x"
-                    aria-label={`Hapus mapel ${x.mapel} ${x.jenjang}`}
-                    onClick={() => hapusDrafMapel(x.jenjang, x.mapel)}
-                  >
-                    ×
-                  </button>
                 </span>
               ))
             )}
           </div>
-          <div className="s-mapel-form-grid">
-            <div className="s-mapel-form-field">
-              <label className="s-mapel-form-label" htmlFor="s-pilih-jenjang-mapel">
-                Jenjang
-              </label>
-              <select
-                id="s-pilih-jenjang-mapel"
-                className="s-mapel-select"
-                value={pilihJenjang}
-                onChange={(e) => {
-                  setPilihJenjang(e.target.value as "SMP" | "SMA");
-                  setPilihMapel("");
-                }}
-              >
-                <option value="SMP">SMP</option>
-                <option value="SMA">SMA</option>
-              </select>
-            </div>
-            <div className="s-mapel-form-field">
-              <label className="s-mapel-form-label" htmlFor="s-pilih-mapel">
-                Mapel dari Katalog {pilihJenjang}
-              </label>
-              <select
-                id="s-pilih-mapel"
-                className="s-mapel-select"
-                value={pilihMapel || katalogPilih[0] || ""}
-                onChange={(e) => setPilihMapel(e.target.value)}
-              >
-                {katalogPilih.length === 0 ? (
-                  <option value="">Katalog {pilihJenjang} masih kosong</option>
-                ) : (
-                  katalogPilih.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="s-mapel-btn-tambah"
-            onClick={tambahDrafMapel}
-            disabled={katalogPilih.length === 0}
-          >
-            + Tambah Mapel
-          </button>
-          {pesanFormMapel && (
-            <p className="s-mapel-form-pesan" role="alert">
-              {pesanFormMapel}
-            </p>
-          )}
-          <button
-            type="button"
-            className="s-mapel-btn-simpan"
-            onClick={simpanDrafMapel}
-            disabled={menyimpanMapel || drafMapel === null}
-          >
-            {menyimpanMapel ? "Menyimpan…" : "Simpan Mapel"}
-          </button>
         </section>
 
         {sebagaiAdmin ? (
