@@ -23,6 +23,7 @@ import {
 } from "../lib/sesi-login";
 import { infoLoginSiap, siapkanInfoLogin } from "../lib/riwayat-login";
 import LoadingScreen from "../components/LoadingScreen";
+import FooterHakCipta from "../components/FooterHakCipta";
 import { MAKS_PERCOBAAN_VERIFIKASI } from "../lib/kode-pemulihan";
 import {
   ambilKonfigCaptchaPublik,
@@ -847,10 +848,7 @@ export default function HomePage() {
         </button>
       </form>
 
-      <div className="login-footer">
-        <p className="line1">Sistem Informasi Presensi &amp; Gaji Guru</p>
-        <p className="line2">© 2025 YPP Iqomatur Risalah</p>
-      </div>
+      <FooterHakCipta />
 
       {modalLupa && (
         <div
