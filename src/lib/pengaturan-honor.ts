@@ -23,6 +23,9 @@
  * - "presensi-v2:penyesuaian"        : PenyesuaianGuru[]
  */
 
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import { dorongSetelan, tarikSetelanSekali } from "./setelan-klien";
+
 /* ---------------- Pengaturan honor ---------------- */
 
 export interface PengaturanHonor {
@@ -64,6 +67,46 @@ function simpanJson(kunci: string, nilai: unknown): void {
   }
 }
 
+/* ---------- Sinkronisasi server (Migrasi Tahap A) ----------
+   Setelan honor lewat jalur setelan generik; katalog penyesuaian &
+   penyesuaian per guru lewat domain penuh. bacaLokal selalu isi
+   mentah tersimpan. */
+
+function tarikSetelanHonor() {
+  tarikSetelanSekali("pengaturan-honor", {
+    bacaCerminMentah: () =>
+      typeof window === "undefined"
+        ? null
+        : window.localStorage.getItem(KUNCI_PENGATURAN_HONOR),
+    tulisCerminMentah: (mentah) => {
+      if (typeof window === "undefined") return;
+      try {
+        if (mentah === null) window.localStorage.removeItem(KUNCI_PENGATURAN_HONOR);
+        else window.localStorage.setItem(KUNCI_PENGATURAN_HONOR, mentah);
+      } catch {
+        /* abaikan */
+      }
+    },
+  });
+}
+
+function pastikanSinkronPenyesuaian() {
+  tarikDariServerSekali("katalog-penyesuaian", {
+    bacaLokal: () => {
+      const data = bacaJson<JenisPenyesuaian[]>(KUNCI_KATALOG_PENYESUAIAN);
+      return Array.isArray(data) ? data : [];
+    },
+    tulisCermin: (items) => simpanJson(KUNCI_KATALOG_PENYESUAIAN, items),
+  });
+  tarikDariServerSekali("penyesuaian", {
+    bacaLokal: () => {
+      const data = bacaJson<PenyesuaianGuru[]>(KUNCI_PENYESUAIAN);
+      return Array.isArray(data) ? data : [];
+    },
+    tulisCermin: (items) => simpanJson(KUNCI_PENYESUAIAN, items),
+  });
+}
+
 function tarifSah(raw: unknown): number {
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : PENGATURAN_HONOR_BAWAAN.tarifJp;
@@ -93,6 +136,9 @@ function normalisasiPengaturan(raw: Partial<PengaturanHonor> | null | undefined)
 
 /** Pengaturan honor efektif (tersimpan bila sah, selain itu bawaan). */
 export function bacaPengaturanHonor(): PengaturanHonor {
+  // Migrasi Tahap A: setelan ini kini setelan server generik
+  // ("pengaturan-honor") dengan cermin lokal pada kunci yang sama.
+  tarikSetelanHonor();
   return normalisasiPengaturan(bacaJson<Partial<PengaturanHonor>>(KUNCI_PENGATURAN_HONOR));
 }
 
@@ -102,6 +148,7 @@ export function simpanPengaturanHonor(
 ): PengaturanHonor {
   const efektif = normalisasiPengaturan({ ...bacaPengaturanHonor(), ...ubah });
   simpanJson(KUNCI_PENGATURAN_HONOR, efektif);
+  dorongSetelan("pengaturan-honor", efektif);
   return efektif;
 }
 
@@ -260,6 +307,7 @@ function urutJenis(a: JenisPenyesuaian, b: JenisPenyesuaian): number {
 
 /** Seluruh katalog (bawaan selalu ada; simpanan lama digabung & diurut). */
 export function bacaKatalogPenyesuaian(): JenisPenyesuaian[] {
+  pastikanSinkronPenyesuaian();
   const tersimpan = bacaJson<JenisPenyesuaian[]>(KUNCI_KATALOG_PENYESUAIAN);
   const gabung = new Map<string, JenisPenyesuaian>();
   for (const j of JENIS_BAWAAN) gabung.set(j.id, { ...j });
@@ -280,10 +328,9 @@ export function bacaKatalogPenyesuaian(): JenisPenyesuaian[] {
 
 function simpanKatalog(semua: JenisPenyesuaian[]): void {
   // Hanya jenis non-bawaan yang disimpan; bawaan selalu diturunkan kode.
-  simpanJson(
-    KUNCI_KATALOG_PENYESUAIAN,
-    semua.filter((j) => !j.bawaan)
-  );
+  const tersimpan = semua.filter((j) => !j.bawaan);
+  simpanJson(KUNCI_KATALOG_PENYESUAIAN, tersimpan);
+  dorongKeServer("katalog-penyesuaian", tersimpan);
 }
 
 function buatId(awalan: string): string {
@@ -366,6 +413,7 @@ export interface PenyesuaianGuru {
 
 /** Seluruh entri penyesuaian tersimpan (semua guru). */
 export function bacaPenyesuaian(): PenyesuaianGuru[] {
+  pastikanSinkronPenyesuaian();
   const tersimpan = bacaJson<PenyesuaianGuru[]>(KUNCI_PENYESUAIAN);
   if (!Array.isArray(tersimpan)) return [];
   return tersimpan.filter(
@@ -408,7 +456,9 @@ export function tambahPenyesuaian(
     alasan: String(masukan.alasan || "").trim(),
     id: buatId("adj"),
   };
-  simpanJson(KUNCI_PENYESUAIAN, [...bacaPenyesuaian(), entri]);
+  const semua = [...bacaPenyesuaian(), entri];
+  simpanJson(KUNCI_PENYESUAIAN, semua);
+  dorongKeServer("penyesuaian", semua);
   return entri;
 }
 
@@ -418,6 +468,7 @@ export function hapusPenyesuaian(id: string): boolean {
   const sisa = semua.filter((p) => p.id !== id);
   if (sisa.length === semua.length) return false;
   simpanJson(KUNCI_PENYESUAIAN, sisa);
+  dorongKeServer("penyesuaian", sisa);
   return true;
 }
 

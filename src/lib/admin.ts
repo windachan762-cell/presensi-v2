@@ -2,6 +2,7 @@
 
 import { bacaSesi } from "./sesi";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 /** "Rp100.000" — format rupiah seragam (tanpa spasi sesudah Rp),
  *  identik dengan formatRp di lib/pengaturan-honor. */
@@ -43,13 +44,71 @@ export const VERIFIKASI_AWAL: ItemVerifikasi[] = [
 const KUNCI_VERIF = "presensi-v2:admin-verifikasi";
 const KUNCI_ALASAN_TOLAK = "presensi-v2:admin-alasan-tolak";
 
-export function bacaStatusVerifikasi(): Record<string, StatusVerif> {
+/* Sinkronisasi server keputusan item CONTOH (Migrasi Tahap A):
+   status + alasan tolak dua kunci lokal digabung menjadi satu
+   domain "verifikasi-contoh" berisi item {id, status?, alasan?}.
+   Keputusan sesi NYATA tidak lewat sini — ia hidup di payload sesi
+   (domain "sesi") lewat simpanStatusSesi. */
+interface ItemVerifikasiContoh {
+  id: string;
+  status?: StatusVerif;
+  alasan?: string;
+}
+
+function gabungVerifikasiContoh(): ItemVerifikasiContoh[] {
+  const status = bacaStatusVerifikasiMentah();
+  let alasan: Record<string, string> = {};
+  if (typeof window !== "undefined") {
+    try {
+      alasan = JSON.parse(window.localStorage.getItem(KUNCI_ALASAN_TOLAK) || "{}") as Record<string, string>;
+    } catch {
+      alasan = {};
+    }
+  }
+  const ids = new Set([...Object.keys(status), ...Object.keys(alasan)]);
+  return Array.from(ids).map((id) => ({
+    id,
+    ...(status[id] ? { status: status[id] } : {}),
+    ...(alasan[id] ? { alasan: alasan[id] } : {}),
+  }));
+}
+
+function tulisCerminVerifikasiContoh(items: unknown[]) {
+  if (typeof window === "undefined") return;
+  const status: Record<string, StatusVerif> = {};
+  const alasan: Record<string, string> = {};
+  for (const it of items as ItemVerifikasiContoh[]) {
+    if (!it || typeof it.id !== "string") continue;
+    if (it.status) status[it.id] = it.status;
+    if (it.alasan) alasan[it.id] = it.alasan;
+  }
+  try {
+    window.localStorage.setItem(KUNCI_VERIF, JSON.stringify(status));
+    window.localStorage.setItem(KUNCI_ALASAN_TOLAK, JSON.stringify(alasan));
+  } catch {
+    /* abaikan */
+  }
+}
+
+function pastikanSinkronVerifikasiContoh() {
+  tarikDariServerSekali("verifikasi-contoh", {
+    bacaLokal: () => gabungVerifikasiContoh(),
+    tulisCermin: (items) => tulisCerminVerifikasiContoh(items),
+  });
+}
+
+function bacaStatusVerifikasiMentah(): Record<string, StatusVerif> {
   if (typeof window === "undefined") return {};
   try {
     return JSON.parse(window.localStorage.getItem(KUNCI_VERIF) || "{}") as Record<string, StatusVerif>;
   } catch {
     return {};
   }
+}
+
+export function bacaStatusVerifikasi(): Record<string, StatusVerif> {
+  pastikanSinkronVerifikasiContoh();
+  return bacaStatusVerifikasiMentah();
 }
 
 export function simpanStatusVerifikasi(id: string, status: StatusVerif, alasanTolak?: string) {
@@ -71,6 +130,7 @@ export function simpanStatusVerifikasi(id: string, status: StatusVerif, alasanTo
     delete alasan[id];
   }
   window.localStorage.setItem(KUNCI_ALASAN_TOLAK, JSON.stringify(alasan));
+  dorongKeServer("verifikasi-contoh", gabungVerifikasiContoh());
 }
 
 /**

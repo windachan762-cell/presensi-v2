@@ -4,6 +4,7 @@
 // menyimpan tunjangan bawaan sebagai nilai awal saat jabatan ditetapkan.
 
 import { dataSudahDikosongkan } from "./data-dikosongkan";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export interface Jabatan {
   id: string;
@@ -49,9 +50,44 @@ function simpanJSON(kunci: string, nilai: unknown) {
   }
 }
 
+// ---------- Sinkronisasi server (Migrasi Tahap A) ----------
+
+function mentahJabatan(): Jabatan[] {
+  const data = bacaJSON<Jabatan[]>(KUNCI_JABATAN);
+  return Array.isArray(data) ? data : [];
+}
+function mentahPenugasan(): PetaJabatanGuru {
+  const data = bacaJSON<PetaJabatanGuru>(KUNCI_JABATAN_GURU);
+  return data && typeof data === "object" ? data : {};
+}
+
+function pastikanSinkronJabatan() {
+  tarikDariServerSekali("jabatan", {
+    bacaLokal: () => mentahJabatan(),
+    tulisCermin: (items) => simpanJSON(KUNCI_JABATAN, items),
+  });
+  tarikDariServerSekali("jabatan-guru", {
+    bacaLokal: () =>
+      Object.entries(mentahPenugasan()).map(([id, jabatanId]) => ({
+        id,
+        jabatanId,
+      })),
+    tulisCermin: (items) => {
+      const peta: PetaJabatanGuru = {};
+      for (const it of items as { id?: unknown; jabatanId?: unknown }[]) {
+        if (it && typeof it.id === "string" && typeof it.jabatanId === "string") {
+          peta[it.id] = it.jabatanId;
+        }
+      }
+      simpanJSON(KUNCI_JABATAN_GURU, peta);
+    },
+  });
+}
+
 // ---------- Katalog jabatan (CRUD) ----------
 
 export function bacaJabatan(): Jabatan[] {
+  pastikanSinkronJabatan();
   const data = bacaJSON<Jabatan[]>(KUNCI_JABATAN);
   if (Array.isArray(data)) {
     return data.filter(
@@ -64,6 +100,7 @@ export function bacaJabatan(): Jabatan[] {
 
 export function simpanJabatan(daftar: Jabatan[]) {
   simpanJSON(KUNCI_JABATAN, daftar);
+  dorongKeServer("jabatan", daftar);
 }
 
 export interface HasilJabatan {
@@ -115,6 +152,7 @@ export function hapusJabatan(
 export type PetaJabatanGuru = Record<string, string>;
 
 export function bacaPenugasanJabatan(): PetaJabatanGuru {
+  pastikanSinkronJabatan();
   const data = bacaJSON<PetaJabatanGuru>(KUNCI_JABATAN_GURU);
   if (data && typeof data === "object") return data;
   return {};
@@ -122,6 +160,10 @@ export function bacaPenugasanJabatan(): PetaJabatanGuru {
 
 export function simpanPenugasanJabatan(peta: PetaJabatanGuru) {
   simpanJSON(KUNCI_JABATAN_GURU, peta);
+  dorongKeServer(
+    "jabatan-guru",
+    Object.entries(peta).map(([id, jabatanId]) => ({ id, jabatanId }))
+  );
 }
 
 /** Tetapkan jabatan untuk guru (slugNama); jabatanId null = lepaskan. */

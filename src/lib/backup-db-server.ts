@@ -29,10 +29,45 @@ function nilaiAman(v: unknown): NilaiSel {
   return String(v);
 }
 
-/** Baca SEMUA tabel aplikasi menjadi satu berkas backup terstruktur. */
+/**
+ * Enumerasi tabel database secara DINAMIS (perintah user 2026-12-10:
+ * import/export DB mengikuti tabel yang BENAR-BENAR ada, bukan daftar
+ * tetap di kode). Kandidat = gabungan katalog sqlite_master (di luar
+ * tabel internal sqlite/libsql) dan daftar tabel aplikasi yang
+ * dikenal kode (TABEL_V2) — katalog pada basis data ini terbukti bisa
+ * menyajikan potret basi, jadi setiap kandidat DIBACA LANGSUNG dan
+ * hanya yang benar-benar terbaca yang masuk daftar. Tabel baru di
+ * masa depan otomatis ikut tanpa perubahan kode.
+ */
+export async function daftarTabelDb(db: Client): Promise<string[]> {
+  const kandidat = new Set<string>(TABEL_V2);
+  try {
+    const r = await db.execute(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_libsql%' ESCAPE '\\' ORDER BY name"
+    );
+    for (const baris of r.rows) {
+      const nama = String(baris.name ?? "");
+      if (nama) kandidat.add(nama);
+    }
+  } catch {
+    /* katalog tak terbaca — daftar dikenal kode tetap dipakai */
+  }
+  const ada: string[] = [];
+  for (const nama of Array.from(kandidat).sort()) {
+    try {
+      await db.execute(`SELECT 1 FROM "${nama}" LIMIT 1`);
+      ada.push(nama);
+    } catch {
+      /* tabel tidak benar-benar ada pada potret ini — lewati */
+    }
+  }
+  return ada;
+}
+
+/** Baca SEMUA tabel yang ada menjadi satu berkas backup terstruktur. */
 export async function bacaBackupDb(db: Client): Promise<BerkasBackupDb> {
   const tabel: BerkasBackupDb["tabel"] = {};
-  for (const nama of TABEL_V2) {
+  for (const nama of await daftarTabelDb(db)) {
     const r = await db.execute(`SELECT * FROM "${nama}"`);
     tabel[nama] = r.rows.map((baris) => {
       const o: Record<string, unknown> = {};
@@ -77,8 +112,16 @@ export function validasiBackupDb(data: unknown): HasilValidasiBackup {
     return { ok: false, pesan: "Berkas backup tidak memuat daftar tabel." };
   }
   for (const [nama, baris] of Object.entries(b.tabel)) {
-    if (!TABEL_V2.includes(nama)) {
-      return { ok: false, pesan: `Berkas memuat tabel yang tidak dikenal: ${nama}.` };
+    // Enumerasi dinamis: nama tabel diterima selama berbentuk
+    // pengenal SQL yang aman dan bukan tabel internal — tabel yang
+    // tidak ada di database tujuan dilewati saat pemulihan (skema
+    // ditegakkan kode), bukan menggagalkan seluruh berkas.
+    if (
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(nama) ||
+      nama.startsWith("sqlite_") ||
+      nama.startsWith("_libsql")
+    ) {
+      return { ok: false, pesan: `Berkas memuat nama tabel yang tidak sah: ${nama}.` };
     }
     if (!Array.isArray(baris)) {
       return { ok: false, pesan: `Isi tabel ${nama} bukan daftar baris.` };
@@ -119,9 +162,14 @@ export type CakupanResetDb = "presensi" | "total";
 
 /** Tabel yang dibersihkan per cakupan reset. */
 export const TABEL_RESET_DB: Record<CakupanResetDb, string[]> = {
-  // "Hapus Semua Presensi": sesi, izin, dan foto bukti presensi.
-  presensi: ["sesi_presensi", "izin", "foto_bukti"],
-  // "Reset Total": seluruh data operasional & berkas.
+  // "Hapus Semua Presensi": sesi, izin, foto bukti presensi, banding,
+  // klaim piket (pembersihan lokal cakupan ini memang sudah
+  // menghapus kunci piket-klaim & banding selama ini).
+  presensi: ["sesi_presensi", "izin", "foto_bukti", "banding", "piket_klaim"],
+  // "Reset Total": seluruh data operasional & berkas (Migrasi Tahap A
+  // menambah semua tabel domain baru). `admin_akun` SENGAJA tidak
+  // dibersihkan — daftar admin dipertahankan Reset Total, persis
+  // kunci lokalnya di perangkat (lihat KUNCI_DIPERTAHANKAN_RESET).
   total: [
     "jadwal_guru",
     "sesi_presensi",
@@ -134,9 +182,41 @@ export const TABEL_RESET_DB: Record<CakupanResetDb, string[]> = {
     "pedoman",
     "pedoman_chunk",
     "guru",
-    "admin_akun",
+    "guru_edit",
+    "guru_hapus",
+    "mapel",
+    "mapel_guru",
+    "jabatan",
+    "jabatan_guru",
+    "katalog_penyesuaian",
+    "pengajuan_sandi",
+    "lupa_sandi",
+    "riwayat_keamanan",
+    "reset_sandi",
+    "pengajuan_contoh",
+    "verifikasi_contoh",
+    "gaji_cair",
+    "banding",
+    "kontak_akun",
+    "riwayat_login",
+    "piket_klaim",
+    "jadwal_pdf",
+    "jadwal_pdf_chunk",
   ],
 };
+
+/**
+ * Kunci tabel `pengaturan` milik setelan yang bermigrasi Tahap A
+ * (awalan "setelan:" dari lib/setelan-server + konfigurasi Firebase).
+ * Reset Total menghapusnya di server karena cermin lokal setelan itu
+ * ikut dihapus di perangkat — tanpa ini nilainya bangkit lagi dari
+ * tarikan server sesudah reset. Setelan aplikasi yang memang
+ * dipertahankan Reset Total (nama sekolah, CAPTCHA, sumber peta,
+ * kontak bantuan, metode pembayaran, penanda dikosongkan) TIDAK
+ * memakai awalan ini dan tidak disentuh.
+ */
+export const AWALAN_SETELAN_RESET = "setelan:";
+export const KUNCI_PENGATURAN_RESET: string[] = ["firebase-sa"];
 
 /** Kosongkan tabel-tabel cakupan reset; kembalikan jumlah baris
     terhapus per tabel. */
@@ -144,7 +224,8 @@ export async function bersihkanDbUntukReset(
   db: Client,
   cakupan: CakupanResetDb
 ): Promise<Record<string, number>> {
-  const tabel = TABEL_RESET_DB[cakupan].filter((t) => TABEL_V2.includes(t));
+  const ada = new Set(await daftarTabelDb(db));
+  const tabel = TABEL_RESET_DB[cakupan].filter((t) => ada.has(t));
   const sebelum: Record<string, number> = {};
   for (const nama of tabel) {
     const r = await db.execute(`SELECT COUNT(*) AS n FROM "${nama}"`);
@@ -154,6 +235,23 @@ export async function bersihkanDbUntukReset(
     tabel.map((nama) => `DELETE FROM "${nama}"`),
     "write"
   );
+  if (cakupan === "total" && ada.has("pengaturan")) {
+    // Setelan bermigrasi Tahap A ikut dikosongkan (lihat catatan
+    // AWALAN_SETELAN_RESET di atas); baris pengaturan lain dibiarkan.
+    const pernyataan: InStatement[] = [
+      {
+        sql: "DELETE FROM pengaturan WHERE kunci LIKE ? ESCAPE '\\'",
+        args: [`${AWALAN_SETELAN_RESET.replace(/%/g, "\\%")}%`],
+      },
+    ];
+    for (const kunci of KUNCI_PENGATURAN_RESET) {
+      pernyataan.push({
+        sql: "DELETE FROM pengaturan WHERE kunci = ?",
+        args: [kunci],
+      });
+    }
+    await db.batch(pernyataan, "write");
+  }
   return sebelum;
 }
 
@@ -181,9 +279,12 @@ export async function pulihkanBackupDb(
   berkas: BerkasBackupDb
 ): Promise<Record<string, number>> {
   // FASE 1 — susun semua pernyataan dulu; jangan menulis apa pun
-  // sebelum seluruh berkas terbukti bisa disusun.
+  // sebelum seluruh berkas terbukti bisa disusun. Himpunan tabel
+  // bersifat DINAMIS: semua tabel yang benar-benar ada di database
+  // tujuan (tabel pada berkas yang tidak ada di tujuan dilewati —
+  // skema ditegakkan oleh kode aplikasi, bukan oleh berkas backup).
   const rencana: { nama: string; pernyataan: InStatement[]; tertulis: number }[] = [];
-  for (const nama of TABEL_V2) {
+  for (const nama of await daftarTabelDb(db)) {
     const barisBackup = berkas.tabel[nama];
     if (barisBackup === undefined && nama === "_meta") continue;
     const kolom = await kolomTabel(db, nama);

@@ -50,6 +50,7 @@
 // menambal entri terakhir (pola tambal yang sama).
 
 import { cariAlamat } from "./lokasi";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export const KUNCI_RIWAYAT_LOGIN = "presensi-v2:riwayat-login";
 /** Batas SIMPANAN per akun (V1 menyimpan semua ≤60 hari; tampilan 5). */
@@ -362,7 +363,48 @@ export interface EntriRiwayatLogin extends EntriRiwayatLoginMentah {
 
 type PetaRiwayat = Record<string, EntriRiwayatLoginMentah[]>;
 
+/* Sinkronisasi server (Migrasi Tahap A): peta email→entri menjadi
+   domain "riwayat-login" berisi item { id: email, entri: [...] }.
+   Catatan tetap DITULIS saat login persis seperti sebelumnya
+   (simpanPeta di bawah); tarikan mengganti cermin dari server. */
+function petaKeItems(peta: PetaRiwayat): unknown[] {
+  return Object.entries(peta).map(([id, entri]) => ({ id, entri }));
+}
+
+function itemsKePeta(items: unknown[]): PetaRiwayat {
+  const peta: PetaRiwayat = {};
+  for (const it of items as { id?: unknown; entri?: unknown }[]) {
+    if (it && typeof it.id === "string" && Array.isArray(it.entri)) {
+      peta[it.id] = it.entri as EntriRiwayatLoginMentah[];
+    }
+  }
+  return peta;
+}
+
+function tulisPetaMentah(peta: PetaRiwayat) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(KUNCI_RIWAYAT_LOGIN, JSON.stringify(peta));
+  } catch {
+    /* abaikan */
+  }
+}
+
 function bacaPeta(): PetaRiwayat {
+  tarikDariServerSekali("riwayat-login", {
+    bacaLokal: () => {
+      if (typeof window === "undefined") return [];
+      try {
+        const mentah = window.localStorage.getItem(KUNCI_RIWAYAT_LOGIN);
+        if (!mentah) return [];
+        const peta = JSON.parse(mentah) as PetaRiwayat;
+        return peta && typeof peta === "object" ? petaKeItems(peta) : [];
+      } catch {
+        return [];
+      }
+    },
+    tulisCermin: (items) => tulisPetaMentah(itemsKePeta(items)),
+  });
   if (typeof window === "undefined") return {};
   try {
     const mentah = window.localStorage.getItem(KUNCI_RIWAYAT_LOGIN);
@@ -375,12 +417,8 @@ function bacaPeta(): PetaRiwayat {
 }
 
 function simpanPeta(peta: PetaRiwayat) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(KUNCI_RIWAYAT_LOGIN, JSON.stringify(peta));
-  } catch {
-    /* penyimpanan tidak tersedia — abaikan */
-  }
+  tulisPetaMentah(peta);
+  dorongKeServer("riwayat-login", petaKeItems(peta));
 }
 
 function batasBawah(): number {

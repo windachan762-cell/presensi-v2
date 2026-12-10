@@ -79,6 +79,25 @@ import {
 } from "../../../../lib/metode-pembayaran";
 import { validasiKontakBantuan } from "../../../../lib/kontak-bantuan";
 import {
+  bacaSetelanServer,
+  hapusSetelanServer,
+  namaSetelanSah,
+  nilaiSetelanSah,
+  simpanSetelanServer,
+} from "../../../../lib/setelan-server";
+import {
+  bacaStatusFirebaseServer,
+  hapusFirebaseServer,
+  simpanFirebaseServer,
+  validasiServiceAccount,
+} from "../../../../lib/firebase-server";
+import {
+  ambilFileJadwalPdf,
+  daftarJadwalPdfTersedia,
+  hapusJadwalPdf,
+  simpanChunkJadwalPdf,
+} from "../../../../lib/jadwal-pdf-server";
+import {
   bacaPenandaDikosongkanServer,
   simpanPenandaDikosongkanServer,
 } from "../../../../lib/data-dikosongkan-server";
@@ -123,6 +142,24 @@ import {
      POST /api/db/metode-pembayaran   → simpan metode pembayaran
                                         ("tunai"|"transfer", dari
                                         Honor & Penyesuaian admin)
+     GET  /api/db/setelan/<nama>      → satu setelan aplikasi generik
+                                        (Migrasi Tahap A; nama tertutup
+                                        allowlist + validator per nama)
+     POST /api/db/setelan/<nama>      → simpan setelan { nilai }
+     DELETE /api/db/setelan/<nama>    → hapus setelan (kembali bawaan)
+     GET  /api/db/firebase            → status Firebase TEREDAKSI
+                                        ({terhubung, projectId,
+                                        clientEmail} — private_key
+                                        tidak pernah keluar server)
+     POST /api/db/firebase            → simpan Service Account utuh
+                                        { serviceAccount }
+     DELETE /api/db/firebase          → putuskan Firebase
+     GET  /api/db/jadwal-pdf          → daftar metadata berkas PDF
+                                        jadwal yang unggahannya tuntas
+     GET  /api/db/jadwal-pdf/file?id= → isi utuh satu berkas jadwal
+     POST /api/db/jadwal-pdf/chunk    → simpan satu chunk unggahan
+                                        berkas jadwal (id unggahan utuh)
+     DELETE /api/db/jadwal-pdf?id=    → hapus satu berkas jadwal
      GET  /api/db/data-dikosongkan    → penanda Reset Total {pada}
                                         (publik; null bila belum
                                         pernah dikosongkan) — pembaca
@@ -1108,6 +1145,351 @@ async function tanganiKontakBantuanPost(req: Request) {
   }
 }
 
+/* ---------- setelan aplikasi generik (Migrasi Tahap A) ---------- */
+
+async function tanganiSetelanGet(nama: string) {
+  if (!namaSetelanSah(nama)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Nama setelan tidak dikenal." },
+      { status: 400 }
+    );
+  }
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const nilai = await bacaSetelanServer(db, nama);
+    return NextResponse.json(
+      { ok: true, nilai },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca setelan." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiSetelanPost(req: Request, nama: string) {
+  if (!namaSetelanSah(nama)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Nama setelan tidak dikenal." },
+      { status: 400 }
+    );
+  }
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { nilai?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  if (!("nilai" in isi) || !nilaiSetelanSah(nama, isi.nilai)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Nilai setelan tidak sah untuk setelan ini." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await simpanSetelanServer(db, nama, isi.nilai);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan setelan." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiSetelanDelete(nama: string) {
+  if (!namaSetelanSah(nama)) {
+    return NextResponse.json(
+      { ok: false, pesan: "Nama setelan tidak dikenal." },
+      { status: 400 }
+    );
+  }
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusSetelanServer(db, nama);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menghapus setelan." },
+      { status: 500 }
+    );
+  }
+}
+
+/* ---------- konfigurasi Firebase (Migrasi Tahap A) ---------- */
+
+async function tanganiFirebaseGet() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const status = await bacaStatusFirebaseServer(db);
+    return NextResponse.json(
+      { ok: true, ...status },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca status Firebase." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiFirebasePost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { serviceAccount?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const hasil = validasiServiceAccount(isi.serviceAccount);
+  if (!hasil.ok) {
+    return NextResponse.json({ ok: false, pesan: hasil.pesan }, { status: 400 });
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const status = await simpanFirebaseServer(db, hasil.obj);
+    return NextResponse.json({ ok: true, ...status });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan konfigurasi Firebase." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiFirebaseDelete() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusFirebaseServer(db);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal memutuskan Firebase." },
+      { status: 500 }
+    );
+  }
+}
+
+/* ---------- berkas PDF jadwal (Migrasi Tahap A, pola Pedoman) ---------- */
+
+async function tanganiJadwalPdfDaftarGet() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const daftar = await daftarJadwalPdfTersedia(db);
+    return NextResponse.json(
+      {
+        ok: true,
+        berkas: daftar.map((m) => ({
+          id: m.id,
+          judul: m.judul,
+          namaBerkas: m.namaBerkas,
+          jenjang: m.jenjang,
+          diterbitkan: m.diterbitkan,
+          ukuran: m.ukuran,
+          diubahPada: m.diubahPada,
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal membaca daftar berkas jadwal." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiJadwalPdfFileGet(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  if (!id || id.length > 200) {
+    return NextResponse.json(
+      { ok: false, pesan: "Parameter id berkas jadwal tidak sah." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const file = await ambilFileJadwalPdf(db, id);
+    if (!file) {
+      return NextResponse.json(
+        { ok: false, pesan: "Berkas jadwal tidak ditemukan di server." },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    return NextResponse.json(
+      { ok: true, namaBerkas: file.namaBerkas, dataBase64: file.dataBase64 },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil berkas jadwal." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiJadwalPdfChunkPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: {
+    id?: unknown;
+    urutan?: unknown;
+    total?: unknown;
+    judul?: unknown;
+    namaBerkas?: unknown;
+    jenjang?: unknown;
+    diterbitkan?: unknown;
+    ukuran?: unknown;
+    data?: unknown;
+    unggahanId?: unknown;
+  };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const tidakSah = (pesan: string) =>
+    NextResponse.json({ ok: false, pesan }, { status: 400 });
+
+  if (typeof isi.id !== "string" || !isi.id.trim() || isi.id.length > 200) {
+    return tidakSah("Id berkas jadwal tidak sah.");
+  }
+  const urutan = isi.urutan;
+  const total = isi.total;
+  if (
+    !Number.isInteger(urutan) ||
+    !Number.isInteger(total) ||
+    (total as number) < 1 ||
+    (total as number) > 512 ||
+    (urutan as number) < 0 ||
+    (urutan as number) >= (total as number)
+  ) {
+    return tidakSah("Nomor urutan/total chunk tidak sah.");
+  }
+  if (
+    typeof isi.data !== "string" ||
+    isi.data.length === 0 ||
+    isi.data.length > UKURAN_CHUNK_PEDOMAN ||
+    !/^[A-Za-z0-9+/=]+$/.test(isi.data)
+  ) {
+    return tidakSah("Isi chunk bukan base64 yang sah atau melebihi ukuran potongan.");
+  }
+  if (
+    typeof isi.unggahanId !== "string" ||
+    !isi.unggahanId.trim() ||
+    isi.unggahanId.length > 64
+  ) {
+    return tidakSah("Chunk wajib membawa unggahanId yang sah.");
+  }
+  let judul: string | undefined;
+  let namaBerkas: string | undefined;
+  let jenjang: string | undefined;
+  let diterbitkan: string | undefined;
+  let ukuran: number | undefined;
+  if (urutan === 0) {
+    if (
+      typeof isi.namaBerkas !== "string" ||
+      !isi.namaBerkas.trim() ||
+      isi.namaBerkas.length > 255 ||
+      !isi.namaBerkas.toLowerCase().endsWith(".pdf")
+    ) {
+      return tidakSah("Chunk pertama wajib membawa nama berkas PDF.");
+    }
+    if (
+      !Number.isInteger(isi.ukuran) ||
+      (isi.ukuran as number) <= 0 ||
+      (isi.ukuran as number) > BATAS_PEDOMAN_BYTES
+    ) {
+      return tidakSah("Ukuran berkas wajib antara 1 byte dan 15 MB.");
+    }
+    if (typeof isi.judul !== "string" || isi.judul.length > 300) {
+      return tidakSah("Judul berkas jadwal tidak sah.");
+    }
+    if (typeof isi.jenjang !== "string" || isi.jenjang.length > 60) {
+      return tidakSah("Jenjang berkas jadwal tidak sah.");
+    }
+    if (typeof isi.diterbitkan !== "string" || isi.diterbitkan.length > 120) {
+      return tidakSah("Label terbit berkas jadwal tidak sah.");
+    }
+    judul = isi.judul;
+    namaBerkas = isi.namaBerkas.trim();
+    jenjang = isi.jenjang;
+    diterbitkan = isi.diterbitkan;
+    ukuran = isi.ukuran as number;
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const tuntas = await simpanChunkJadwalPdf(db, {
+      id: isi.id.trim(),
+      urutan: urutan as number,
+      total: total as number,
+      judul,
+      namaBerkas,
+      jenjang,
+      diterbitkan,
+      ukuran,
+      data: isi.data,
+      unggahanId: (isi.unggahanId as string).trim(),
+    });
+    return NextResponse.json({ ok: true, urutan, total, tuntas });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan chunk berkas jadwal." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiJadwalPdfDelete(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  if (!id || id.length > 200) {
+    return NextResponse.json(
+      { ok: false, pesan: "Parameter id berkas jadwal tidak sah." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusJadwalPdf(db, id);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal menghapus berkas jadwal." },
+      { status: 500 }
+    );
+  }
+}
+
 /* ---------- dispatch catch-all ---------- */
 
 function jalurTidakDikenal() {
@@ -1137,6 +1519,10 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranGet();
   if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanGet();
   if (j.length === 1 && j[0] === "data-dikosongkan") return tanganiDataDikosongkanGet();
+  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanGet(j[1]);
+  if (j.length === 1 && j[0] === "firebase") return tanganiFirebaseGet();
+  if (j.length === 1 && j[0] === "jadwal-pdf") return tanganiJadwalPdfDaftarGet();
+  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "file") return tanganiJadwalPdfFileGet(req);
   return jalurTidakDikenal();
 }
 
@@ -1155,11 +1541,17 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "metode-pembayaran") return tanganiMetodePembayaranPost(req);
   if (j.length === 1 && j[0] === "kontak-bantuan") return tanganiKontakBantuanPost(req);
   if (j.length === 1 && j[0] === "reset") return tanganiResetPost(req);
+  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanPost(req, j[1]);
+  if (j.length === 1 && j[0] === "firebase") return tanganiFirebasePost(req);
+  if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "chunk") return tanganiJadwalPdfChunkPost(req);
   return jalurTidakDikenal();
 }
 
 export async function DELETE(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
   if (j.length === 1 && j[0] === "pedoman") return tanganiPedomanDelete(req);
+  if (j.length === 2 && j[0] === "setelan") return tanganiSetelanDelete(j[1]);
+  if (j.length === 1 && j[0] === "firebase") return tanganiFirebaseDelete();
+  if (j.length === 1 && j[0] === "jadwal-pdf") return tanganiJadwalPdfDelete(req);
   return jalurTidakDikenal();
 }

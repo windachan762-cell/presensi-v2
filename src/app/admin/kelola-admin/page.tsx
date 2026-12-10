@@ -10,6 +10,11 @@ import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
+import {
+  EVENT_SINKRON_SERVER,
+  dorongKeServer,
+  tarikDariServerSekali,
+} from "../../../lib/sinkron-server";
 
 /* ---------- Ikon ---------- */
 
@@ -60,7 +65,47 @@ const DAFTAR_BENIH: AkunAdmin[] = [
   { nama: "Staf Admin", email: "staf@ypp.sch.id", peran: "admin" },
 ];
 
+/* Migrasi Tahap A: daftar admin server-first (domain "admin",
+   tabel admin_akun). Item domain membawa id = email huruf kecil;
+   cermin lokal tetap daftar AkunAdmin tanpa id seperti sebelumnya.
+   bacaLokal untuk migrasi perdana memakai isi MENTAH tersimpan —
+   daftar benih contoh tidak pernah diunggah. */
+function mentahDaftar(): AkunAdmin[] {
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_DAFTAR);
+    if (mentah === null) return [];
+    const data = JSON.parse(mentah) as unknown;
+    return Array.isArray(data) ? (data as AkunAdmin[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+const daftarKeItems = (daftar: AkunAdmin[]): unknown[] =>
+  daftar.map((a) => ({ ...a, id: a.email.trim().toLowerCase() }));
+
+function tulisCerminDaftar(items: unknown[]) {
+  const daftar = (items as (AkunAdmin & { id?: string })[]).map((it) => ({
+    nama: it.nama,
+    email: it.email,
+    peran: it.peran,
+  }));
+  try {
+    window.localStorage.setItem(KUNCI_DAFTAR, JSON.stringify(daftar));
+  } catch {
+    /* abaikan */
+  }
+}
+
+function pastikanSinkronDaftarAdmin() {
+  tarikDariServerSekali("admin", {
+    bacaLokal: () => daftarKeItems(mentahDaftar()),
+    tulisCermin: (items) => tulisCerminDaftar(items),
+  });
+}
+
 function bacaDaftar(): AkunAdmin[] {
+  pastikanSinkronDaftarAdmin();
   // Penanda dikosongkan (Reset Total): daftar contoh tidak bangkit
   // lagi bila kunci belum pernah ditulis di perangkat ini. (Reset
   // Total sendiri mempertahankan kunci daftar admin yang tersimpan.)
@@ -82,6 +127,7 @@ function simpanDaftar(daftar: AkunAdmin[]) {
   } catch {
     /* abaikan */
   }
+  dorongKeServer("admin", daftarKeItems(daftar));
 }
 
 function bacaSesi(): SesiAkun | null {
@@ -124,6 +170,13 @@ export default function KelolaAdminPage() {
     setDaftar(bacaDaftar());
     setSesi(bacaSesi());
     setSiap(true);
+    // Hasil tarikan server mengganti cermin — baca ulang daftar.
+    const padaSinkron = (e: Event) => {
+      const detail = (e as CustomEvent<{ domain?: string }>).detail;
+      if (detail?.domain === "admin") setDaftar(bacaDaftar());
+    };
+    window.addEventListener(EVENT_SINKRON_SERVER, padaSinkron);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, padaSinkron);
   }, []);
 
   /* Modal tambah/cabut admin: tutup dengan tombol Escape. */

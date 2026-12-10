@@ -24,7 +24,65 @@
 
 import { saringBenihDomain } from "./benih-domain";
 
-export type DomainData = "jadwal" | "sesi" | "izin" | "libur";
+export type DomainData =
+  | "jadwal"
+  | "sesi"
+  | "izin"
+  | "libur"
+  /* Migrasi Tahap A — semua domain data non-auth: */
+  | "guru"
+  | "guru-edit"
+  | "guru-hapus"
+  | "mapel"
+  | "mapel-guru"
+  | "admin"
+  | "jabatan"
+  | "jabatan-guru"
+  | "katalog-penyesuaian"
+  | "penyesuaian"
+  | "notifikasi"
+  | "pengajuan-sandi"
+  | "lupa-sandi"
+  | "riwayat-keamanan"
+  | "reset-sandi"
+  | "pengajuan-contoh"
+  | "verifikasi-contoh"
+  | "gaji-cair"
+  | "banding"
+  | "kontak"
+  | "riwayat-login"
+  | "piket-klaim";
+
+/** Seluruh domain tersinkron — dipakai Reset untuk melupakan
+    keadaan sinkron semua domain sekaligus. */
+export const SEMUA_DOMAIN: DomainData[] = [
+  "jadwal",
+  "sesi",
+  "izin",
+  "libur",
+  "guru",
+  "guru-edit",
+  "guru-hapus",
+  "mapel",
+  "mapel-guru",
+  "admin",
+  "jabatan",
+  "jabatan-guru",
+  "katalog-penyesuaian",
+  "penyesuaian",
+  "notifikasi",
+  "pengajuan-sandi",
+  "lupa-sandi",
+  "riwayat-keamanan",
+  "reset-sandi",
+  "pengajuan-contoh",
+  "verifikasi-contoh",
+  "gaji-cair",
+  "banding",
+  "kontak",
+  "riwayat-login",
+  "piket-klaim",
+];
 
 const kunciMigrasi = (d: DomainData) => `presensi-v2:migrasi-server:${d}`;
 

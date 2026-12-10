@@ -8,6 +8,7 @@ import {
 import { bacaJadwalGuru, slugGuru } from "./jadwal-guru";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
 import { profilGuruLogin } from "./dummy";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 /* Data contoh terstruktur untuk Form Piket (tahap frontend).
    Logika pintar tahap ini berjalan di perangkat (localStorage):
@@ -191,7 +192,10 @@ export interface PiketTerakhir {
   pengganti: string;
 }
 
-export function bacaKlaim(): string[] {
+/* Klaim piket server-first (Migrasi Tahap A): daftar id sesi yang
+   diklaim menjadi domain "piket-klaim" berisi item { id } — klaim
+   dari perangkat lain kini juga menahan sesi yang sama di sini. */
+function mentahKlaim(): string[] {
   try {
     const mentah = window.localStorage.getItem(KLAIM_KEY);
     const data: unknown = mentah ? JSON.parse(mentah) : [];
@@ -203,12 +207,33 @@ export function bacaKlaim(): string[] {
   }
 }
 
+export function bacaKlaim(): string[] {
+  tarikDariServerSekali("piket-klaim", {
+    bacaLokal: () => mentahKlaim().map((id) => ({ id })),
+    tulisCermin: (items) => {
+      const ids = (items as { id?: unknown }[])
+        .map((it) => (it && typeof it.id === "string" ? it.id : ""))
+        .filter(Boolean);
+      try {
+        window.localStorage.setItem(KLAIM_KEY, JSON.stringify(ids));
+      } catch {
+        /* abaikan */
+      }
+    },
+  });
+  return mentahKlaim();
+}
+
 export function simpanKlaim(daftar: string[]) {
   try {
     window.localStorage.setItem(KLAIM_KEY, JSON.stringify(daftar));
   } catch {
     /* penyimpanan tidak tersedia — abaikan */
   }
+  dorongKeServer(
+    "piket-klaim",
+    daftar.map((id) => ({ id }))
+  );
 }
 
 export function bacaTerakhir(): PiketTerakhir | null {

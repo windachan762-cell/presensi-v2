@@ -1,7 +1,10 @@
 // Sistem notifikasi Presensi V2 — kotak masuk per akun.
-// Tahap frontend: semua data di localStorage perangkat ini
+// Migrasi Tahap A: server-first di Turso (domain "notifikasi")
+// dengan cermin localStorage perangkat ini
 // (kunci "presensi-v2:notifikasi"). Produsen memanggil kirimNotif();
 // lonceng di kepala halaman membaca lewat untukAkun().
+
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export const KUNCI_NOTIFIKASI = "presensi-v2:notifikasi";
 
@@ -67,6 +70,14 @@ function simpanJson(kunci: string, nilai: unknown) {
    seolah sungguhan. Notifikasi hanya lahir dari kirimNotif(). */
 
 function bacaSemua(): ItemNotif[] {
+  // Tarik server sekali per sesi; hasil tarikan menggantikan cermin.
+  tarikDariServerSekali("notifikasi", {
+    bacaLokal: () => {
+      const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
+      return Array.isArray(data) ? data : [];
+    },
+    tulisCermin: (items) => simpanJson(KUNCI_NOTIFIKASI, items),
+  });
   const data = bacaJson<ItemNotif[]>(KUNCI_NOTIFIKASI);
   if (data === null) return [];
   return Array.isArray(data) ? data : [];
@@ -74,7 +85,9 @@ function bacaSemua(): ItemNotif[] {
 
 function simpanSemua(daftar: ItemNotif[]) {
   // Batasi pertumbuhan kotak masuk tahap contoh ini.
-  simpanJson(KUNCI_NOTIFIKASI, daftar.slice(0, 100));
+  const terbatas = daftar.slice(0, 100);
+  simpanJson(KUNCI_NOTIFIKASI, terbatas);
+  dorongKeServer("notifikasi", terbatas);
 }
 
 /* ---------- Pencocokan target ---------- */

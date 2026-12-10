@@ -2,6 +2,7 @@
 // (tahap frontend: data contoh dari desain + localStorage perangkat).
 
 import { dataSudahDikosongkan } from "./data-dikosongkan";
+import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
 
 export type Jenjang = "SMP" | "SMA" | "SMP/SMA";
 export type WarnaAvatar = "mint" | "peach" | "pink";
@@ -183,24 +184,123 @@ function simpanJSON(kunci: string, nilai: unknown) {
   }
 }
 
+// ---------- Sinkronisasi server dataset guru (Migrasi Tahap A) ----------
+//
+// Dataset guru bersifat KOMPOSIT (tambahan + edit + tombstone hapus +
+// penugasan mapel + katalog mapel + sisa reset sandi) — setiap bagian
+// menjadi domain server-first sendiri dengan konversi bentuk di sini.
+// Tarikan dipicu sekali per sesi oleh pembaca mana pun dari dataset
+// ini; bacaLokal SELALU isi mentah tersimpan (bukan hasil hitungan
+// ber-cadangan contoh), persis pola domain Tahap 1.
+
+function mentahTambahan(): GuruAdmin[] {
+  const data = bacaJSON<GuruAdmin[]>(KUNCI_GURU_TAMBAHAN);
+  return Array.isArray(data) ? data : [];
+}
+function mentahEdit(): Record<string, GuruAdmin> {
+  const data = bacaJSON<Record<string, GuruAdmin>>(KUNCI_GURU_EDIT);
+  return data && typeof data === "object" ? data : {};
+}
+function mentahHapus(): string[] {
+  const data = bacaJSON<string[]>(KUNCI_GURU_HAPUS);
+  return Array.isArray(data) ? data : [];
+}
+function mentahMapelGuru(): PetaMapelGuru {
+  const data = bacaJSON<PetaMapelGuru>(KUNCI_MAPEL_GURU);
+  return data && typeof data === "object" ? data : {};
+}
+function mentahReset(): string[] {
+  const data = bacaJSON<string[]>(KUNCI_RESET_SANDI);
+  return Array.isArray(data) ? data : [];
+}
+function mentahKatalog(): KatalogMapel | null {
+  const data = bacaJSON<KatalogMapel>(KUNCI_MAPEL);
+  return data && Array.isArray(data.smp) && Array.isArray(data.sma) ? data : null;
+}
+
+const editKeItems = (peta: Record<string, GuruAdmin>): unknown[] =>
+  Object.entries(peta).map(([id, g]) => ({ ...g, id }));
+const itemsKeEdit = (items: unknown[]): Record<string, GuruAdmin> => {
+  const peta: Record<string, GuruAdmin> = {};
+  for (const it of items as GuruAdmin[]) {
+    if (it && typeof it.id === "string") peta[it.id] = it;
+  }
+  return peta;
+};
+const mapelGuruKeItems = (peta: PetaMapelGuru): unknown[] =>
+  Object.entries(peta).map(([id, penugasan]) => ({ id, penugasan }));
+const itemsKeMapelGuru = (items: unknown[]): PetaMapelGuru => {
+  const peta: PetaMapelGuru = {};
+  for (const it of items as { id?: unknown; penugasan?: unknown }[]) {
+    if (it && typeof it.id === "string" && Array.isArray(it.penugasan)) {
+      peta[it.id] = it.penugasan as PenugasanMapel[];
+    }
+  }
+  return peta;
+};
+const idsKeItems = (ids: string[]): unknown[] => ids.map((id) => ({ id }));
+const itemsKeIds = (items: unknown[]): string[] =>
+  (items as { id?: unknown }[])
+    .map((it) => (it && typeof it.id === "string" ? it.id : ""))
+    .filter(Boolean);
+
+function pastikanSinkronDatasetGuru() {
+  tarikDariServerSekali("guru", {
+    bacaLokal: () => mentahTambahan(),
+    tulisCermin: (items) => simpanJSON(KUNCI_GURU_TAMBAHAN, items),
+  });
+  tarikDariServerSekali("guru-edit", {
+    bacaLokal: () => editKeItems(mentahEdit()),
+    tulisCermin: (items) => simpanJSON(KUNCI_GURU_EDIT, itemsKeEdit(items)),
+  });
+  tarikDariServerSekali("guru-hapus", {
+    bacaLokal: () => idsKeItems(mentahHapus()),
+    tulisCermin: (items) => simpanJSON(KUNCI_GURU_HAPUS, itemsKeIds(items)),
+  });
+  tarikDariServerSekali("mapel-guru", {
+    bacaLokal: () => mapelGuruKeItems(mentahMapelGuru()),
+    tulisCermin: (items) =>
+      simpanJSON(KUNCI_MAPEL_GURU, itemsKeMapelGuru(items)),
+  });
+  tarikDariServerSekali("reset-sandi", {
+    bacaLokal: () => idsKeItems(mentahReset()),
+    tulisCermin: (items) => simpanJSON(KUNCI_RESET_SANDI, itemsKeIds(items)),
+  });
+  tarikDariServerSekali("mapel", {
+    bacaLokal: () => {
+      const k = mentahKatalog();
+      return k ? [{ id: "katalog", smp: k.smp, sma: k.sma }] : [];
+    },
+    tulisCermin: (items) => {
+      const pertama = (items as { smp?: unknown; sma?: unknown }[])[0];
+      simpanJSON(KUNCI_MAPEL, {
+        smp: Array.isArray(pertama?.smp) ? pertama.smp : [],
+        sma: Array.isArray(pertama?.sma) ? pertama.sma : [],
+      });
+    },
+  });
+}
+
 // ---------- Guru tambahan & hasil edit ----------
 
 export function bacaGuruTambahan(): GuruAdmin[] {
-  const data = bacaJSON<GuruAdmin[]>(KUNCI_GURU_TAMBAHAN);
-  return Array.isArray(data) ? data : [];
+  pastikanSinkronDatasetGuru();
+  return mentahTambahan();
 }
 
 export function simpanGuruTambahan(daftar: GuruAdmin[]) {
   simpanJSON(KUNCI_GURU_TAMBAHAN, daftar);
+  dorongKeServer("guru", daftar);
 }
 
 export function bacaGuruEdit(): Record<string, GuruAdmin> {
-  const data = bacaJSON<Record<string, GuruAdmin>>(KUNCI_GURU_EDIT);
-  return data && typeof data === "object" ? data : {};
+  pastikanSinkronDatasetGuru();
+  return mentahEdit();
 }
 
 export function simpanGuruEdit(peta: Record<string, GuruAdmin>) {
   simpanJSON(KUNCI_GURU_EDIT, peta);
+  dorongKeServer("guru-edit", editKeItems(peta));
 }
 
 /** Lengkapi field baru untuk record lama yang tersimpan sebelum perluasan. */
@@ -235,12 +335,13 @@ export function gabungGuru(
 // ---------- Guru yang dihapus permanen (tombstone) ----------
 
 export function bacaGuruTerhapus(): string[] {
-  const data = bacaJSON<string[]>(KUNCI_GURU_HAPUS);
-  return Array.isArray(data) ? data : [];
+  pastikanSinkronDatasetGuru();
+  return mentahHapus();
 }
 
 export function simpanGuruTerhapus(ids: string[]) {
   simpanJSON(KUNCI_GURU_HAPUS, ids);
+  dorongKeServer("guru-hapus", idsKeItems(ids));
 }
 
 // ---------- Penugasan mapel per guru ----------
@@ -269,6 +370,7 @@ function penugasanAwal(): PetaMapelGuru {
 }
 
 export function bacaMapelGuru(): PetaMapelGuru {
+  pastikanSinkronDatasetGuru();
   const data = bacaJSON<PetaMapelGuru>(KUNCI_MAPEL_GURU);
   if (data && typeof data === "object") return data;
   // Penanda dikosongkan: penugasan contoh tidak dibangun lagi.
@@ -277,6 +379,7 @@ export function bacaMapelGuru(): PetaMapelGuru {
 
 export function simpanMapelGuru(peta: PetaMapelGuru) {
   simpanJSON(KUNCI_MAPEL_GURU, peta);
+  dorongKeServer("mapel-guru", mapelGuruKeItems(peta));
 }
 
 /** Penugasan mapel seorang guru; guru baru tanpa catatan memakai field warisannya. */
@@ -301,6 +404,7 @@ export function penugasanDari(
 // ---------- Permintaan reset yang masih tersisa ----------
 
 export function bacaResetTersisa(): string[] {
+  pastikanSinkronDatasetGuru();
   const data = bacaJSON<string[]>(KUNCI_RESET_SANDI);
   if (Array.isArray(data)) return data;
   // Penanda dikosongkan: permintaan reset contoh tidak tampil lagi.
@@ -309,6 +413,7 @@ export function bacaResetTersisa(): string[] {
 
 export function simpanResetTersisa(ids: string[]) {
   simpanJSON(KUNCI_RESET_SANDI, ids);
+  dorongKeServer("reset-sandi", idsKeItems(ids));
 }
 
 // ---------- Katalog mapel ----------
@@ -351,6 +456,7 @@ function katalogAwal(): KatalogMapel {
 }
 
 export function bacaKatalogMapel(): KatalogMapel {
+  pastikanSinkronDatasetGuru();
   const data = bacaJSON<KatalogMapel>(KUNCI_MAPEL);
   if (data && Array.isArray(data.smp) && Array.isArray(data.sma)) return data;
   // Penanda dikosongkan: katalog contoh tidak dibangun lagi.
@@ -359,6 +465,9 @@ export function bacaKatalogMapel(): KatalogMapel {
 
 export function simpanKatalogMapel(katalog: KatalogMapel) {
   simpanJSON(KUNCI_MAPEL, katalog);
+  dorongKeServer("mapel", [
+    { id: "katalog", smp: katalog.smp, sma: katalog.sma },
+  ]);
 }
 
 /**

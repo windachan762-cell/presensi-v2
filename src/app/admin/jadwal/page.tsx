@@ -15,6 +15,12 @@ import {
   type EntriJadwal,
 } from "../../../lib/admin-lain";
 import { hapusPdf, simpanPdf } from "../../../lib/pdf-store";
+import {
+  hapusJadwalPdfDiServer,
+  lupakanTerunggahJadwalPdf,
+  sinkronDaftarJadwalPdf,
+  unggahJadwalPdfKeServer,
+} from "../../../lib/jadwal-pdf-klien";
 import { kirimNotif } from "../../../lib/notifikasi";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import { ambilAtauBuatPdfJadwal } from "../../../lib/pdf-contoh";
@@ -136,6 +142,9 @@ export default function KelolaJadwalPage() {
 
   useEffect(() => {
     setDaftar(bacaDaftarJadwal());
+    // Migrasi Tahap A: daftar berkas jadwal kini hidup di server —
+    // sinkronkan sekali, lalu terapkan daftar hasil sinkron.
+    void sinkronDaftarJadwalPdf((hasil) => setDaftar(hasil));
   }, []);
 
   /* Modal Hapus Jadwal PDF: tutup dengan tombol Escape (audit R9). */
@@ -189,6 +198,10 @@ export default function KelolaJadwalPage() {
     // Simpan berkas ASLI ke pdf-store (IndexedDB) agar penampil PDF
     // bisa membukanya di perangkat ini — sisi admin maupun guru.
     await simpanPdf(baru.id, berkas.file);
+    // Migrasi Tahap A: unggah juga ke server (Turso) agar berkas
+    // tampil di perangkat lain; kegagalan unggah tidak mengubah
+    // hasil terbit lokal — sinkron berikutnya mencoba lagi.
+    void unggahJadwalPdfKeServer(baru, berkas.file);
     const daftarBaru = [baru, ...daftar];
     simpanDaftarJadwal(daftarBaru);
     setDaftar(daftarBaru);
@@ -210,6 +223,9 @@ export default function KelolaJadwalPage() {
     const daftarBaru = daftar.filter((e) => e.id !== target.id);
     simpanDaftarJadwal(daftarBaru);
     await hapusPdf(target.id);
+    // Migrasi Tahap A: hapus juga berkasnya di server.
+    lupakanTerunggahJadwalPdf(target.id);
+    void hapusJadwalPdfDiServer(target.id);
     setDaftar(daftarBaru);
     setHapusTarget(null);
     setError("");

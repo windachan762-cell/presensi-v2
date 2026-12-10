@@ -12,6 +12,10 @@
 
 import { ambilPdf, simpanPdf } from "./pdf-store";
 import type { EntriJadwal } from "./admin-lain";
+import {
+  ambilJadwalPdfDariServer,
+  idJadwalBenih,
+} from "./jadwal-pdf-klien";
 
 const TEAL: [number, number, number] = [13, 110, 92];
 const TEAL_DEEP: [number, number, number] = [10, 95, 69];
@@ -152,6 +156,13 @@ export async function ambilAtauBuatPdfJadwal(
 ): Promise<Blob | null> {
   const tersimpan = await ambilPdf(entri.id);
   if (tersimpan) return tersimpan;
+  // Migrasi Tahap A: entri nyata yang belum ada di perangkat ini
+  // diambil dari server (Turso) lebih dulu — PDF contoh hanya untuk
+  // entri benih lama yang memang tidak punya berkas asli di mana pun.
+  if (!idJadwalBenih(entri.id)) {
+    const dariServer = await ambilJadwalPdfDariServer(entri.id);
+    if (dariServer) return dariServer;
+  }
   try {
     const contoh = await buatPdfContohJadwal(entri);
     await simpanPdf(entri.id, contoh);

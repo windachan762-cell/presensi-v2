@@ -13,6 +13,7 @@ import { AKUN_ADMIN } from "../../../lib/dummy";
 import { bangunAntrean } from "../../../lib/keamanan";
 import { akhiriSesiLogin } from "../../../lib/sesi-login";
 import { KUNCI_FIREBASE_SA, KUNCI_LOGO, KUNCI_MODE } from "./bagian";
+import { tarikSetelanSekali } from "../../../lib/setelan-klien";
 
 /* ---------- Ikon ---------- */
 
@@ -258,6 +259,64 @@ export default function PengaturanAdminPage() {
       setLogo(window.localStorage.getItem(KUNCI_LOGO));
       const m = window.localStorage.getItem(KUNCI_MODE);
       setSubMode(m === "bulan" ? "Per Bulan" : "Per 2 Minggu");
+      // Migrasi Tahap A: logo & mode gajian adalah setelan server —
+      // picu tarikan; subjudul & logo diterapkan ulang saat tiba.
+      const aksesHub = (kunci: string, terapkan: () => void) => ({
+        bacaCerminMentah: () => {
+          try {
+            return window.localStorage.getItem(kunci);
+          } catch {
+            return null;
+          }
+        },
+        tulisCerminMentah: (mentah: string | null) => {
+          try {
+            if (mentah === null) window.localStorage.removeItem(kunci);
+            else window.localStorage.setItem(kunci, mentah);
+          } catch {
+            /* abaikan */
+          }
+        },
+        sesudahTarik: terapkan,
+      });
+      tarikSetelanSekali(
+        "logo-sekolah",
+        aksesHub(KUNCI_LOGO, () => {
+          try {
+            setLogo(window.localStorage.getItem(KUNCI_LOGO));
+          } catch {
+            /* abaikan */
+          }
+        })
+      );
+      tarikSetelanSekali(
+        "mode-gajian",
+        aksesHub(KUNCI_MODE, () => {
+          try {
+            const mm = window.localStorage.getItem(KUNCI_MODE);
+            setSubMode(mm === "bulan" ? "Per Bulan" : "Per 2 Minggu");
+          } catch {
+            /* abaikan */
+          }
+        })
+      );
+      // Status Firebase kini dari server (teredaksi).
+      void (async () => {
+        try {
+          const r = await fetch("/api/db/firebase", { cache: "no-store" });
+          if (!r.ok) return;
+          const data = (await r.json()) as {
+            ok?: boolean;
+            terhubung?: boolean;
+            projectId?: string;
+          };
+          if (data.ok && data.terhubung && data.projectId) {
+            setSubFb(`Terhubung · ${data.projectId}`);
+          }
+        } catch {
+          /* abaikan — subjudul mengikuti cermin lokal */
+        }
+      })();
       const fb = window.localStorage.getItem(KUNCI_FIREBASE_SA);
       if (fb) {
         try {
