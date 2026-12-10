@@ -1,18 +1,21 @@
 import type { CSSProperties } from "react";
 import "./loading-screen.css";
+import { LogoLayarMuat } from "./LogoSekolah";
 
 /**
  * Layar memuat bermerek untuk loading.tsx (akar app & segmen admin):
- * logo topi wisuda berdenyut halus + teks "Memuat…".
+ * LOGO SEKOLAH dari setelan server (komponen klien LogoLayarMuat —
+ * cermin lokal dulu, lalu GET publik tanpa sesi) + teks "Memuat…".
+ * Selama logo belum termuat tampil penahan netral lingkaran kosong
+ * seukuran logo — BUKAN ikon topi bawaan (perintah user 2026-12-10:
+ * topi tidak boleh muncul sesaat saat loading).
  *
  * GAYA KRITIS SEBARIS: layar ini adalah permukaan PERTAMA yang dilukis
  * peramban saat muat dingin — sebelum berkas CSS eksternal (globals.css
- * yang besar + loading-screen.css) tiba. Tanpa gaya sebaris, <svg> logo
- * tanpa atribut width/height akan dilukis pada ukuran bawaan elemen SVG
- * (sepanjang wadahnya) — kilatan ikon raksasa sesaat. Karena itu ukuran
- * & tata letak dasar ditulis sebagai atribut/gaya sebaris yang nilainya
- * PERSIS sama dengan loading-screen.css; sesudah CSS termuat tampilannya
- * tidak berubah (animasi denyut/putar tetap dari berkas CSS).
+ * yang besar + loading-screen.css) tiba. Karena itu ukuran & tata
+ * letak dasar ditulis sebagai gaya sebaris yang nilainya PERSIS sama
+ * dengan loading-screen.css; sesudah CSS termuat tampilannya tidak
+ * berubah (animasi denyut/putar tetap dari berkas CSS).
  */
 const gayaLayar: CSSProperties = {
   minHeight: "100dvh",
@@ -22,17 +25,6 @@ const gayaLayar: CSSProperties = {
   justifyContent: "center",
   gap: 18,
   padding: 24,
-};
-
-const gayaLogo: CSSProperties = {
-  width: 76,
-  height: 76,
-  borderRadius: 20,
-  background: "linear-gradient(150deg, #0d7354 0%, #0a5f45 100%)",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  boxShadow: "0 18px 32px rgba(10, 95, 69, 0.26)",
 };
 
 const gayaPutar: CSSProperties = {
@@ -63,13 +55,7 @@ export default function LoadingScreen() {
       aria-live="polite"
       aria-label="Memuat…"
     >
-      <div className="ls-logo" style={gayaLogo} aria-hidden="true">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
-          <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
-          <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
-          <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
-        </svg>
-      </div>
+      <LogoLayarMuat />
       <div className="ls-putar" style={gayaPutar} aria-hidden="true" />
       <p className="ls-teks" style={gayaTeks}>
         Memuat…

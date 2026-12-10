@@ -3,10 +3,13 @@
    - Bila logo khusus tampil sebagai GAMBAR, wadahnya TANPA latar /
      bingkai hijau dan tanpa bayangan bingkai — transparan, gambar
      menyatu dengan halaman (aturan :has(> img) di bawah).
-   - Gambar logo selalu PAS BULAT: masker lingkaran
-     (border-radius: 50%) + object-fit: cover, jadi lambang memenuhi
-     lingkaran tanpa gepeng dan sudut gambar (mis. sudut putih logo
-     berlatar putih) termasker keluar.
+   - Gambar logo PROPORSIONAL & PAS BULAT: object-fit: contain di
+     dalam kotak persegi tiap konteks (login besar, kepala kecil),
+     jadi rasio aspek alami gambar selalu terjaga — tidak gepeng,
+     tidak tertarik, isi lambang tidak terpotong. Masker lingkaran
+     (border-radius: 50%) hanya memotong sudut LATAR gambar (mis.
+     sudut putih logo berlatar putih) sehingga tampil bulat bersih,
+     bukan memotong isi lambang yang terpusat.
    - Bila logo BELUM diatur, yang tampil adalah ikon topi bawaan
      (SVG) di dalam kotak hijau seperti semula — aturan :has hanya
      menyasar wadah yang berisi <img>, bukan yang berisi SVG. */
@@ -15,7 +18,7 @@
 .logo-sekolah-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 50%;
   display: block;
 }
@@ -24,7 +27,7 @@
 .logo-box img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 50%;
   display: block;
 }
@@ -37,7 +40,7 @@
 .b-brand-box img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   border-radius: 50%;
 }
@@ -49,7 +52,7 @@
 .a-logo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   border-radius: 50%;
 }
@@ -60,6 +63,6 @@
 /* Ikon judul halaman Presensi/Jadwal memakai kelas j-cap-icon yang
    sama dengan SVG-nya; versi gambarnya pas bulat juga. */
 img.j-cap-icon {
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 50%;
 }

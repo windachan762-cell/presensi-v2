@@ -7,14 +7,25 @@ import type { CSSProperties } from "react";
  * <body>, dengan gaya sepenuhnya SEBARIS (tidak menunggu berkas CSS
  * apa pun): pada cat pertama pengguna melihat layar muat bermerek —
  * bukan halaman polos tanpa gaya — sementara globals.css (~94 KB)
- * masih dalam perjalanan. Tampilannya SENGAJA persis LoadingScreen
- * (loading.tsx) di atas latar yang sama dengan body, jadi tidak ada
- * kedip dobel: gerbang terangkat → di bawahnya layar muat/ halaman
- * yang sudah bergaya (CSS kritis sebaris menata cangkang awal).
+ * masih dalam perjalanan. Tampilannya SENGAJA sama dengan
+ * LoadingScreen (loading.tsx) di atas latar yang sama dengan body,
+ * jadi tidak ada kedip dobel: gerbang terangkat → di bawahnya layar
+ * muat/ halaman yang sudah bergaya (CSS kritis sebaris menata
+ * cangkang awal).
  *
- * Pengangkatan: skrip sebaris kecil mengangkat gerbang pada window
- * load (transisi opacity 250 ms ease-out, lalu elemen dibuang),
- * dengan batas aman 2,8 detik; bila JS mati, animasi CSS murni
+ * LOGO: gerbang menampilkan LOGO SEKOLAH dari setelan server, bukan
+ * ikon topi bawaan (perintah user 2026-12-10). Karena gerbang adalah
+ * cat pertama pra-hidrasi, skrip sebaris kecil memasang logo dari
+ * cermin localStorage perangkat secepatnya; bila cermin kosong ia
+ * mengambil GET publik /api/db/logo-sekolah (tanpa sesi) dan
+ * memasangnya bila jawaban tiba sebelum gerbang terangkat, sambil
+ * menulis cermin untuk kunjungan berikut. Selama logo belum ada,
+ * yang tampil adalah PENAHAN NETRAL: lingkaran kosong seukuran
+ * logo (76×76) — ikon topi tidak pernah muncul di layar muat.
+ *
+ * Pengangkatan: skrip sebaris mengangkat gerbang pada window load
+ * (transisi opacity 250 ms ease-out, lalu elemen dibuang), dengan
+ * batas aman 2,8 detik; bila JS mati, animasi CSS murni
  * (#gerbang-muat di css-kritis.ts) menyembunyikannya pada 4 detik.
  * Gerbang tidak pernah mengunci halaman lebih lama dari itu.
  */
@@ -34,15 +45,19 @@ const gayaGerbang: CSSProperties = {
   transition: "opacity 250ms ease-out",
 };
 
-const gayaLogo: CSSProperties = {
+/* Penahan netral: lingkaran KOSONG seukuran logo. Bila skrip logo
+   menemukan logo sekolah, gambar (bulat, contain, tanpa latar)
+   dipasang di dalamnya dan cincin penahan dihilangkan. */
+const gayaPenahanLogo: CSSProperties = {
   width: 76,
   height: 76,
-  borderRadius: 20,
-  background: "linear-gradient(150deg, #0d7354 0%, #0a5f45 100%)",
+  borderRadius: "50%",
+  border: "2px solid rgba(10, 95, 69, 0.22)",
+  boxSizing: "border-box",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  boxShadow: "0 18px 32px rgba(10, 95, 69, 0.26)",
+  flex: "none",
 };
 
 const gayaPutar: CSSProperties = {
@@ -67,6 +82,11 @@ const gayaTeks: CSSProperties = {
 
 const SKRIP_ANGKAT = `(function(){var g=document.getElementById("gerbang-muat");if(!g)return;var sudah=false;function angkat(){if(sudah)return;sudah=true;g.style.opacity="0";g.style.pointerEvents="none";setTimeout(function(){if(g.parentNode)g.parentNode.removeChild(g)},320)}if(document.readyState==="complete"){setTimeout(angkat,60)}else{window.addEventListener("load",function(){setTimeout(angkat,60)})}setTimeout(angkat,2800)})();`;
 
+/* Logo sekolah untuk gerbang: cermin perangkat dulu (seketika),
+   GET publik kemudian (bila cermin kosong). Semua dibungkus
+   try/catch — kegagalan apa pun membiarkan penahan netral tampil. */
+const SKRIP_LOGO = `(function(){try{var wadah=document.getElementById("gerbang-logo");if(!wadah)return;var kunci="presensi-v2:logo-sekolah";function pasang(src){if(!src||src.indexOf("data:image/")!==0||src.length>300000)return;wadah.style.border="none";wadah.innerHTML="";var im=document.createElement("img");im.src=src;im.alt="";im.setAttribute("aria-hidden","true");im.style.cssText="width:76px;height:76px;border-radius:50%;object-fit:contain;display:block";wadah.appendChild(im)}var cermin=null;try{cermin=window.localStorage.getItem(kunci)}catch(e){}if(cermin){pasang(cermin);return}if(window.fetch){fetch("/api/db/logo-sekolah",{cache:"no-store"}).then(function(r){return r&&r.ok?r.json():null}).then(function(d){if(d&&typeof d.logo==="string"){try{window.localStorage.setItem(kunci,d.logo)}catch(e){}pasang(d.logo)}}).catch(function(){})}}catch(e){}})();`;
+
 export default function GerbangMuat() {
   return (
     <>
@@ -77,22 +97,11 @@ export default function GerbangMuat() {
         aria-live="polite"
         aria-label="Memuat…"
       >
-        <div style={gayaLogo} aria-hidden="true">
-          <svg
-            width="40"
-            height="40"
-            viewBox="0 0 24 24"
-            fill="#ffffff"
-            aria-hidden="true"
-          >
-            <path d="M12 3.6 22.2 8.7 12 13.8 1.8 8.7 12 3.6Z" />
-            <path d="M5.9 11.2v4.1c0 1.6 2.7 3 6.1 3s6.1-1.4 6.1-3v-4.1l-6.1 3.1-6.1-3.1Z" />
-            <path d="M20.9 10.2v4.6c0 .5.4.9.9.9s.9-.4.9-.9v-4.6l-1.8-.9v.9Z" />
-          </svg>
-        </div>
+        <div id="gerbang-logo" style={gayaPenahanLogo} aria-hidden="true" />
         <div style={gayaPutar} aria-hidden="true" />
         <p style={gayaTeks}>Memuat…</p>
       </div>
+      <script dangerouslySetInnerHTML={{ __html: SKRIP_LOGO }} />
       <script dangerouslySetInnerHTML={{ __html: SKRIP_ANGKAT }} />
     </>
   );

@@ -69,6 +69,49 @@ export default function LogoSekolah({ kelasImg, children }: PropsLogoSekolah) {
   return <>{children}</>;
 }
 
+/* ---------- Logo untuk layar muat (LoadingScreen) ---------- */
+
+/** Logo sekolah untuk layar muat: memakai useLogoSekolah (cermin
+    lokal dulu, lalu GET publik tanpa sesi). Selama logo belum
+    termuat — atau memang belum pernah diatur — tampil PENAHAN
+    NETRAL berupa lingkaran kosong seukuran logo (76×76), TANPA
+    ikon topi bawaan: keluhan user adalah topi yang muncul sesaat
+    saat loading walau logo sekolah sudah diatur. Logo tampil
+    proporsional (contain) dalam masker lingkaran, tanpa latar. */
+export function LogoLayarMuat() {
+  const logo = useLogoSekolah();
+  if (logo) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        className="ls-logo-img"
+        src={logo}
+        alt="Logo sekolah"
+        style={{
+          width: 76,
+          height: 76,
+          borderRadius: "50%",
+          objectFit: "contain",
+          display: "block",
+        }}
+      />
+    );
+  }
+  return (
+    <div
+      className="ls-logo-tahan"
+      aria-hidden="true"
+      style={{
+        width: 76,
+        height: 76,
+        borderRadius: "50%",
+        border: "2px solid rgba(10, 95, 69, 0.22)",
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
+
 /* ---------- Favicon dinamis mengikuti logo sekolah ---------- */
 
 interface TautanIkonAsli {

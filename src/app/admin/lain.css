@@ -278,9 +278,9 @@
   overflow: hidden;
 }
 .l-logo-kotak svg { width: 56%; height: 56%; }
-/* Pratinjau logo = persis hasil akhir di halaman: pas bulat
-   (masker lingkaran + cover), tanpa latar kotak di belakang gambar. */
-.l-logo-kotak img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+/* Pratinjau logo = persis hasil akhir di halaman: proporsional
+   (contain) + masker lingkaran, tanpa latar kotak di belakang gambar. */
+.l-logo-kotak img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block; }
 .l-logo-kotak:has(> img) { background: transparent; }
 
 /* Tombol keluar akun admin */

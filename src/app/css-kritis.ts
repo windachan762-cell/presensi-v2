@@ -73,8 +73,9 @@ button,input{font-family:inherit}
 .otp-footer{margin-top:auto;padding:clamp(18px,5vw,22px) 12px calc(clamp(20px,6vw,26px) + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:center;gap:8px;color:#59636c;font-size:clamp(12.5px,3.5vw,13.5px);text-align:center}
 .otp-footer svg{flex:0 0 auto;color:#0a6a4b}
 .ls-layar{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
-.ls-logo{width:76px;height:76px;border-radius:20px;background:linear-gradient(150deg,#0d7354 0%,#0a5f45 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 18px 32px rgba(10,95,69,.26);animation:ls-denyut 1400ms ease-in-out infinite}
-.ls-logo svg{width:40px;height:40px}
+.ls-logo-img,.ls-logo-tahan{width:76px;height:76px;flex:none;animation:ls-denyut 1400ms ease-in-out infinite}
+.ls-logo-img{border-radius:50%;object-fit:contain;display:block}
+.ls-logo-tahan{border-radius:50%;border:2px solid rgba(10,95,69,.22);box-sizing:border-box}
 @keyframes ls-denyut{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.88}}
 .ls-putar{width:26px;height:26px;border-radius:50%;border:3px solid rgba(10,95,69,.2);border-top-color:#0a5f45;box-sizing:border-box;animation:ls-putar 750ms linear infinite}
 @keyframes ls-putar{to{transform:rotate(360deg)}}
@@ -91,5 +92,5 @@ button,input{font-family:inherit}
 @media (max-width:380px){.login-wrap{padding-left:16px;padding-right:16px}.login-title{font-size:25px;letter-spacing:-.3px}.login-card{padding:20px 16px 24px}.field{padding:0 10px}.eye-btn{margin-right:-8px}.otp-wrap{padding:8px 8px 0}}
 #gerbang-muat{animation:gm-sembunyi .3s ease-out 4s forwards}
 @keyframes gm-sembunyi{to{opacity:0;visibility:hidden}}
-@media (prefers-reduced-motion:reduce){.ls-logo,.ls-putar,.np-putar{animation:none}.np-bilah{transition:none}.np-bilah.np-tampil .np-bilah-isi{animation:none;transform:scaleX(.85)}.np-chip{transition:none;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ls-logo-img,.ls-logo-tahan,.ls-putar,.np-putar{animation:none}.np-bilah{transition:none}.np-bilah.np-tampil .np-bilah-isi{animation:none;transform:scaleX(.85)}.np-chip{transition:none;transform:translate(-50%,0)}}
 `;
