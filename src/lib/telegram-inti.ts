@@ -37,11 +37,52 @@ export interface TopikTelegram {
   aktif: boolean;
 }
 
+/* ---------- Topik General — Riwayat Admin ----------
+   General adalah topik bawaan grup forum Telegram: pesan dikirim
+   ke grup tertaut TANPA message_thread_id. Switch per kelompok;
+   Login Gagal bawaan OFF (keputusan user), sisanya ON. */
+export type KelompokRiwayat =
+  | "keputusan"
+  | "keuangan"
+  | "data"
+  | "pengaturan"
+  | "keamanan"
+  | "pengumuman"
+  | "login-gagal";
+
+export const DAFTAR_KELOMPOK_RIWAYAT: {
+  kunci: KelompokRiwayat;
+  label: string;
+  sub: string;
+  bawaan: boolean;
+}[] = [
+  { kunci: "keputusan", label: "Keputusan", sub: "ACC/tolak presensi, piket, izin, banding, sandi", bawaan: true },
+  { kunci: "keuangan", label: "Keuangan", sub: "Cairkan honor, tarif, bonus/potongan", bawaan: true },
+  { kunci: "data", label: "Data", sub: "Guru, mapel, jabatan, jadwal, libur", bawaan: true },
+  { kunci: "pengaturan", label: "Pengaturan", sub: "Mode gajian/piket, logo/kop, saklar, Telegram, CAPTCHA, Firebase", bawaan: true },
+  { kunci: "keamanan", label: "Keamanan", sub: "Login admin, 2FA, sandi, backup, pulihkan, reset", bawaan: true },
+  { kunci: "pengumuman", label: "Pengumuman", sub: "Notifikasi khusus yang dikirim admin", bawaan: true },
+  { kunci: "login-gagal", label: "Login Gagal", sub: "Percobaan masuk admin yang gagal (tanpa sandi)", bawaan: false },
+];
+
+export type SaklarRiwayat = Record<KelompokRiwayat, boolean>;
+
+export function saklarRiwayatBawaan(): SaklarRiwayat {
+  const hasil = {} as SaklarRiwayat;
+  for (const k of DAFTAR_KELOMPOK_RIWAYAT) hasil[k.kunci] = k.bawaan;
+  return hasil;
+}
+
 export interface KonfigTelegram {
   admins: AdminBotTelegram[];
   grupId: string;
   grupNama: string;
   topik: Record<JenisTopikTelegram, TopikTelegram>;
+  /** Saklar kelompok Riwayat Admin di topik General. */
+  riwayat: SaklarRiwayat;
+  /** Keadaan General terdeteksi: "ok" | "tertutup" (disembunyikan/
+      ditutup di grup) — diisi server dari jawaban Bot API/webhook. */
+  generalStatus: string;
   kirimFoto: boolean;
   kirimMaps: boolean;
   ambangAlpaMenit: number;
@@ -62,6 +103,8 @@ export function konfigTelegramBawaan(): KonfigTelegram {
     grupId: "",
     grupNama: "",
     topik,
+    riwayat: saklarRiwayatBawaan(),
+    generalStatus: "",
     kirimFoto: true,
     kirimMaps: true,
     ambangAlpaMenit: 20,
@@ -122,6 +165,13 @@ export function normalisasiKonfigTelegram(mentah: unknown): KonfigTelegram {
       };
     }
   }
+  if (o.riwayat && typeof o.riwayat === "object" && !Array.isArray(o.riwayat)) {
+    const r = o.riwayat as Record<string, unknown>;
+    for (const k of DAFTAR_KELOMPOK_RIWAYAT) {
+      if (typeof r[k.kunci] === "boolean") dasar.riwayat[k.kunci] = r[k.kunci] as boolean;
+    }
+  }
+  dasar.generalStatus = teks(o.generalStatus).slice(0, 40);
   dasar.kirimFoto = o.kirimFoto !== false;
   dasar.kirimMaps = o.kirimMaps !== false;
   const ambang = Number(o.ambangAlpaMenit);
@@ -540,4 +590,102 @@ export function deteksiAlpa(masukan: {
     hasil.push(e);
   }
   return hasil;
+}
+
+/* ---------- Format pesan Riwayat Admin (topik General) ----------
+   Gaya bot STB persis mockup: judul »/✓/✕/[!] RIWAYAT · KELOMPOK,
+   blok label Admin/Aksi/sasaran/Waktu. Penyaring rahasia di sini
+   adalah lapis terakhir: nilai yang mirip token/sandi/kode tidak
+   pernah lolos ke pesan walau pemanggil keliru menyertakannya. */
+
+export interface EntriRiwayatAdmin {
+  kelompok: KelompokRiwayat;
+  /** Simbol judul: "»" biasa, "✓" keputusan ACC, "✕" tolak,
+      "[!]" peringatan keamanan (reset/pulihkan/login gagal). */
+  simbol?: string;
+  admin: string;
+  aksi: string;
+  /** Baris sasaran/rincian berlabel (Guru, Periode, Nominal, …). */
+  baris?: [string, string][];
+  padaWib: string;
+  via: "Aplikasi" | "Telegram";
+  /** Kunci penggabungan anti-banjir (aksi sejenis beruntun). */
+  kunciGabung?: string;
+  /** Ringkasan satu baris untuk pesan gabungan. */
+  ringkas?: string;
+}
+
+const POLA_RAHASIA =
+  /(\b\d{6,10}:[A-Za-z0-9_-]{25,}\b|\b(?:sk|ghp|gho|glpat|xox[baprs])[-_][A-Za-z0-9_-]{10,}\b|-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|data:image\/[a-z]+;base64,[A-Za-z0-9+/=]{40,})/g;
+
+/** Buang pola mirip rahasia + potong panjang teks bebas. */
+export function saringRahasiaRiwayat(nilai: string, maks = 300): string {
+  return String(nilai ?? "")
+    .replace(POLA_RAHASIA, "[disembunyikan]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maks);
+}
+
+export function labelKelompokRiwayat(k: KelompokRiwayat): string {
+  return (
+    DAFTAR_KELOMPOK_RIWAYAT.find((d) => d.kunci === k)?.label ?? k
+  ).toUpperCase();
+}
+
+export function pesanRiwayatAdmin(e: EntriRiwayatAdmin): string {
+  const simbol = e.simbol || "»";
+  const baris: [string, string][] = [
+    ["Admin", saringRahasiaRiwayat(e.admin, 120) || "Admin Sekolah"],
+    ["Aksi", saringRahasiaRiwayat(e.aksi, 200)],
+  ];
+  for (const [k, v] of e.baris ?? []) {
+    const nilai = saringRahasiaRiwayat(v, 400);
+    if (nilai) baris.push([k.slice(0, 24), nilai]);
+  }
+  baris.push(["Waktu", `${e.padaWib} WIB via ${e.via}`]);
+  return blok(`${simbol} RIWAYAT · ${labelKelompokRiwayat(e.kelompok)}`, baris);
+}
+
+/** Pesan gabungan anti-banjir: satu ringkasan + rincian per aksi.
+    Rincian tidak pernah dibuang; bila sangat panjang, dipotong
+    pada batas pesan Telegram dengan penanda jumlah sisanya. */
+export function pesanRiwayatGabungan(
+  entri: EntriRiwayatAdmin[],
+): string {
+  const pertama = entri[0];
+  const simbol = pertama.simbol || "»";
+  const kepala: [string, string][] = [
+    ["Admin", saringRahasiaRiwayat(pertama.admin, 120) || "Admin Sekolah"],
+    ["Aksi", `${saringRahasiaRiwayat(pertama.aksi, 160)} (${entri.length} aksi)`],
+  ];
+  const rincian = entri.map((e, i) => {
+    const teksRingkas =
+      saringRahasiaRiwayat(e.ringkas || e.aksi, 220) || e.aksi;
+    return `${i + 1}. ${teksRingkas}`;
+  });
+  let teks =
+    blok(
+      `${simbol} RIWAYAT · ${labelKelompokRiwayat(pertama.kelompok)}`,
+      kepala,
+    ) +
+    `\n${GARIS_TELEGRAM}\n` +
+    rincian.join("\n") +
+    `\n${GARIS_TELEGRAM}\nWaktu : ${pertama.padaWib} WIB via ${pertama.via}`;
+  if (teks.length > 3900) {
+    let tampil = rincian.length;
+    while (tampil > 1 && teks.length > 3900) {
+      tampil -= 1;
+      teks =
+        blok(
+          `${simbol} RIWAYAT · ${labelKelompokRiwayat(pertama.kelompok)}`,
+          kepala,
+        ) +
+        `\n${GARIS_TELEGRAM}\n` +
+        rincian.slice(0, tampil).join("\n") +
+        `\n… dan ${rincian.length - tampil} aksi lain (lihat audit di aplikasi)` +
+        `\n${GARIS_TELEGRAM}\nWaktu : ${pertama.padaWib} WIB via ${pertama.via}`;
+    }
+  }
+  return teks;
 }

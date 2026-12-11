@@ -24,6 +24,9 @@ import {
   konfigTelegramBawaan,
   normalisasiKonfigTelegram,
   pesanAlpa,
+  pesanRiwayatAdmin,
+  pesanRiwayatGabungan,
+  saringRahasiaRiwayat,
   pesanBanding,
   pesanIzin,
   pesanPiket,
@@ -34,6 +37,8 @@ import {
   type AdminBotTelegram,
   type JenisTopikTelegram,
   type KeputusanTelegram,
+  type EntriRiwayatAdmin,
+  type KelompokRiwayat,
   type KonfigTelegram,
   type PesanTelegram,
 } from "./telegram-inti";
@@ -150,7 +155,14 @@ export interface StatusTelegram {
   konfig: KonfigTelegram;
   antreanMenunggu: number;
   antreanGagal: number;
-  auditTerakhir: { aksi: string; oleh: string; via: string; pada: string }[];
+  auditTerakhir: {
+    aksi: string;
+    oleh: string;
+    via: string;
+    pada: string;
+    kelompok: string;
+    ringkas: string;
+  }[];
   topikTerdeteksi: { threadId: number; nama: string }[];
 }
 
@@ -171,14 +183,25 @@ export async function statusTelegram(db: Client): Promise<StatusTelegram> {
       if (String(baris.status) === "gagal") gagal = Number(baris.n);
     }
     const a = await db.execute(
-      "SELECT aksi, oleh, via, pada FROM telegram_audit ORDER BY rowid DESC LIMIT 10",
+      "SELECT aksi, oleh, via, pada, kelompok, rincian FROM telegram_audit ORDER BY rowid DESC LIMIT 10",
     );
-    audit = a.rows.map((x) => ({
-      aksi: String(x.aksi),
-      oleh: String(x.oleh),
-      via: String(x.via),
-      pada: String(x.pada),
-    }));
+    audit = a.rows.map((x) => {
+      let ringkas = "";
+      try {
+        const r = JSON.parse(String(x.rincian || "{}")) as Item;
+        ringkas = teks(r.ringkas);
+      } catch {
+        ringkas = "";
+      }
+      return {
+        aksi: String(x.aksi),
+        oleh: String(x.oleh),
+        via: String(x.via),
+        pada: String(x.pada),
+        kelompok: String(x.kelompok ?? ""),
+        ringkas,
+      };
+    });
   } catch {
     /* tabel belum terbentuk pada DB lama — status tetap terbaca */
   }
@@ -342,6 +365,9 @@ interface PayloadAntrean {
   teks: string;
   tombol: PesanTelegram["tombol"];
   fotoId?: string;
+  /** Pesan Riwayat General tergabung: teks dibuat ulang dari
+      daftar entri di konteks telegram_pesan saat kirim/edit. */
+  riwayatKunciPesan?: string;
 }
 
 async function antrekan(
@@ -540,10 +566,10 @@ export async function cobaKirimAntreanTelegram(
   let gagal = 0;
   const rahasia = await bacaRahasiaBot(db);
   if (!rahasia) return { terkirim, gagal };
-  let baris: { kunci: string; payload: string; percobaan: number }[] = [];
+  let baris: { kunci: string; jenis: string; payload: string; percobaan: number }[] = [];
   try {
     const r = await db.execute({
-      sql: `SELECT kunci, payload, percobaan FROM telegram_antrean
+      sql: `SELECT kunci, jenis, payload, percobaan FROM telegram_antrean
             WHERE status = 'menunggu'
               AND (coba_lagi_pada = '' OR coba_lagi_pada <= datetime('now'))
             ORDER BY rowid LIMIT ?`,
@@ -551,6 +577,7 @@ export async function cobaKirimAntreanTelegram(
     });
     baris = r.rows.map((x) => ({
       kunci: String(x.kunci),
+      jenis: String(x.jenis ?? ""),
       payload: String(x.payload),
       percobaan: Number(x.percobaan) || 0,
     }));
@@ -570,6 +597,16 @@ export async function cobaKirimAntreanTelegram(
       continue;
     }
     const pesan: PesanTelegram = { teks: payload.teks, tombol: payload.tombol ?? [] };
+    if (payload.riwayatKunciPesan) {
+      // Teks gabungan dibuat ulang dari daftar entri terkini agar
+      // kiriman pertama yang tertunda pun memuat semua rincian.
+      const pGabung = await bacaPesan(db, payload.riwayatKunciPesan);
+      const daftar = Array.isArray(pGabung?.konteks.daftar)
+        ? (pGabung.konteks.daftar as EntriRiwayatAdmin[])
+        : [];
+      if (daftar.length === 1) pesan.teks = pesanRiwayatAdmin(daftar[0]);
+      else if (daftar.length > 1) pesan.teks = pesanRiwayatGabungan(daftar);
+    }
     let hasil: HasilApiTelegram;
     let berfoto = false;
     try {
@@ -635,6 +672,25 @@ export async function cobaKirimAntreanTelegram(
     } catch (e) {
       hasil = { ok: false, description: e instanceof Error ? e.message : "gagal kirim" };
     }
+    if (b.jenis === "general") {
+      // Deteksi General disembunyikan/ditutup dari jawaban Bot API
+      // agar menu Telegram bisa memperingatkan admin.
+      try {
+        const konfigKini = await bacaKonfigTelegram(db);
+        const tertutup =
+          !hasil.ok &&
+          /topic.*(closed|hidden)|general.*(closed|hidden)|message thread not found|TOPIC_CLOSED/i.test(
+            hasil.description ?? "",
+          );
+        const statusBaru = hasil.ok ? "ok" : tertutup ? "tertutup" : konfigKini.generalStatus;
+        if (statusBaru !== konfigKini.generalStatus) {
+          konfigKini.generalStatus = statusBaru;
+          await simpanKonfigTelegram(db, konfigKini);
+        }
+      } catch {
+        /* abaikan */
+      }
+    }
     if (hasil.ok) {
       await db.execute({
         sql: `UPDATE telegram_antrean
@@ -664,6 +720,191 @@ export async function cobaKirimAntreanTelegram(
     }
   }
   return { terkirim, gagal };
+}
+
+/* ---------- Riwayat Admin (topik General) ----------
+   SATU sumber audit: setiap aksi admin ditulis ke telegram_audit
+   (audit aplikasi di menu Telegram membaca tabel yang sama), lalu
+   — bila token + grup tertaut dan switch kelompoknya ON — dikirim
+   ke General TANPA message_thread_id lewat antrean yang sama.
+   Switch mati / belum ada token/grup: audit tetap tercatat,
+   kiriman diam jujur. Sandi/token/rahasia/kode tidak pernah
+   masuk: semua teks disaring saringRahasiaRiwayat dan pemanggil
+   hanya menyerahkan label aman. */
+
+export interface MasukanRiwayatAdmin {
+  kelompok: KelompokRiwayat;
+  simbol?: string;
+  admin: string;
+  aksi: string;
+  baris?: [string, string][];
+  via?: "Aplikasi" | "Telegram";
+  telegramId?: string;
+  /** Aksi sejenis beruntun dengan kunci sama digabung satu pesan
+      dalam jendela 2 menit (kirim langsung, lalu edit menambah
+      rincian — rincian tidak pernah hilang). */
+  kunciGabung?: string;
+  ringkas?: string;
+  /** Kunci entitas asal (mis. sesi:<id>) untuk audit keputusan. */
+  kunciEntitas?: string;
+}
+
+const JENDELA_GABUNG_MS = 2 * 60_000;
+
+export async function catatRiwayatAdmin(
+  db: Client,
+  masukan: MasukanRiwayatAdmin,
+): Promise<void> {
+  try {
+    const sekarang = Date.now();
+    const wib = bagianWibTelegram(sekarang);
+    const entri: EntriRiwayatAdmin = {
+      kelompok: masukan.kelompok,
+      simbol: masukan.simbol || "»",
+      admin: saringRahasiaRiwayat(masukan.admin, 120) || "Admin Sekolah",
+      aksi: saringRahasiaRiwayat(masukan.aksi, 200),
+      baris: (masukan.baris ?? [])
+        .map(
+          ([k, v]) =>
+            [k.slice(0, 24), saringRahasiaRiwayat(v, 400)] as [string, string],
+        )
+        .filter(([, v]) => v !== ""),
+      padaWib: `${labelTanggalPanjang(wib.tanggal)} · ${wib.jam}`,
+      via: masukan.via ?? "Aplikasi",
+      kunciGabung: masukan.kunciGabung,
+      ringkas: masukan.ringkas
+        ? saringRahasiaRiwayat(masukan.ringkas, 220)
+        : undefined,
+    };
+    if (!entri.aksi) return;
+    const alasan =
+      entri.baris?.find(([k]) => k === "Alasan")?.[1] ?? "";
+    const idAudit = `audit-${sekarang}-${randomBytes(4).toString("hex")}`;
+
+    const rahasia = await bacaRahasiaBot(db);
+    const konfig = rahasia ? await bacaKonfigTelegram(db) : null;
+    const bolehKirim = Boolean(
+      rahasia && konfig?.grupId && konfig.riwayat[entri.kelompok] !== false,
+    );
+
+    await db.execute({
+      sql: `INSERT INTO telegram_audit
+            (id, kunci, aksi, oleh, telegram_id, via, alasan, kelompok,
+             rincian, kunci_gabung, terkirim_general, pada_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        idAudit,
+        masukan.kunciEntitas ?? "",
+        entri.aksi,
+        entri.admin,
+        masukan.telegramId ?? "",
+        entri.via,
+        alasan,
+        entri.kelompok,
+        JSON.stringify({
+          simbol: entri.simbol,
+          baris: entri.baris,
+          ringkas: entri.ringkas ?? "",
+          padaWib: entri.padaWib,
+        }),
+        entri.kunciGabung ?? "",
+        bolehKirim ? 1 : 0,
+        sekarang,
+      ],
+    });
+    if (!bolehKirim || !konfig) return;
+
+    if (entri.kunciGabung) {
+      // Cari pesan gabungan sejenis yang masih dalam jendela 2 menit.
+      const r = await db.execute(
+        "SELECT kunci, konteks FROM telegram_pesan WHERE jenis='general' ORDER BY rowid DESC LIMIT 20",
+      );
+      let kunciPesan = "";
+      let daftar: EntriRiwayatAdmin[] = [];
+      for (const baris of r.rows) {
+        let konteks: Item = {};
+        try {
+          konteks = JSON.parse(String(baris.konteks)) as Item;
+        } catch {
+          continue;
+        }
+        if (
+          teks(konteks.kunciGabung) === entri.kunciGabung &&
+          sekarang - (Number(konteks.mulaiMs) || 0) < JENDELA_GABUNG_MS &&
+          Array.isArray(konteks.daftar)
+        ) {
+          kunciPesan = String(baris.kunci);
+          daftar = konteks.daftar as EntriRiwayatAdmin[];
+          break;
+        }
+      }
+      if (kunciPesan) {
+        daftar = [...daftar, entri];
+        const pesanLama = await bacaPesan(db, kunciPesan);
+        await db.execute({
+          sql: `UPDATE telegram_pesan SET konteks = ?, diubah_pada = datetime('now')
+                WHERE kunci = ?`,
+          args: [
+            JSON.stringify({
+              ...(pesanLama?.konteks ?? {}),
+              daftar,
+            }),
+            kunciPesan,
+          ],
+        });
+        await antrekan(
+          db,
+          `riwayat-gabung-edit:${kunciPesan}:${daftar.length}`,
+          "general",
+          {
+            aksi: "edit",
+            kunciPesan,
+            riwayatKunciPesan: kunciPesan,
+            teks: pesanRiwayatGabungan(daftar),
+            tombol: [],
+          },
+        );
+      } else {
+        kunciPesan = `riwayat-gabung:${entri.kunciGabung}:${sekarang}`;
+        daftar = [entri];
+        await db.execute({
+          sql: `INSERT OR IGNORE INTO telegram_pesan
+                (kunci, kode, jenis, chat_id, thread_id, konteks)
+                VALUES (?, ?, 'general', ?, 0, ?)`,
+          args: [
+            kunciPesan,
+            kodePesanBaru(),
+            konfig.grupId,
+            JSON.stringify({
+              kunciGabung: entri.kunciGabung,
+              mulaiMs: sekarang,
+              daftar,
+            }),
+          ],
+        });
+        await antrekan(db, `riwayat-gabung-kirim:${kunciPesan}`, "general", {
+          aksi: "pesan",
+          kunciPesan,
+          riwayatKunciPesan: kunciPesan,
+          chatId: konfig.grupId,
+          threadId: null,
+          teks: pesanRiwayatAdmin(entri),
+          tombol: [],
+        });
+      }
+    } else {
+      await antrekan(db, `riwayat:${idAudit}`, "general", {
+        aksi: "teks",
+        chatId: konfig.grupId,
+        threadId: null,
+        teks: pesanRiwayatAdmin(entri),
+        tombol: [],
+      });
+    }
+    await cobaKirimAntreanTelegram(db, 5);
+  } catch {
+    /* Riwayat tidak pernah menggagalkan aksi aplikasi */
+  }
 }
 
 /* ---------- Data pesan dari item domain ---------- */
@@ -839,7 +1080,9 @@ export async function prosesPerubahanDomainTelegram(
   lama: Item[],
   baru: Item[],
   aktorNama = "Admin Sekolah",
+  aktorPeran = "",
 ): Promise<void> {
+  const aktorAdmin = aktorPeran === "admin" || aktorPeran === "pemilik";
   try {
     if (!(await bacaRahasiaBot(db))) return;
     const lamaPeta = new Map(lama.map((it) => [teks(it.id), it]));
@@ -864,13 +1107,25 @@ export async function prosesPerubahanDomainTelegram(
             via: "Aplikasi",
             alasan: status === "tolak" ? teks(it.alasanTolak) : undefined,
           };
-          await catatKeputusanPesan(db, `sesi:${teks(it.id)}`, keputusan);
+          await catatKeputusanPesan(db, `sesi:${teks(it.id)}`, keputusan, {
+            aksi:
+              status === "acc"
+                ? it.jenis === "piket"
+                  ? "Menyetujui presensi piket"
+                  : "Menyetujui presensi mengajar"
+                : it.jenis === "piket"
+                  ? "Menolak presensi piket"
+                  : "Menolak presensi mengajar",
+            baris: barisRiwayatSesi(it),
+            ringkas: `${status === "acc" ? "ACC" : "Tolak"} ${it.jenis === "piket" ? "piket" : "presensi"} ${teks(it.guruNama)} — ${teks(it.mapel)} ${teks(it.kelas)}`,
+            kunciGabung: `keputusan:${aktorNama}`,
+          });
           await terbitkanPesanSesi(db, it, keputusan, true);
           // Banding atas sesi ini ikut selesai di topik Banding.
           const kode = kodeSesiDariItem(it);
           const pesanBandingLama = await bacaPesan(db, `banding:${kode}`);
           if (pesanBandingLama && !keputusanDariPesan(pesanBandingLama)) {
-            await catatKeputusanPesan(db, `banding:${kode}`, keputusan);
+            await catatKeputusanPesan(db, `banding:${kode}`, keputusan, false);
             await terbitkanPesanBanding(
               db,
               { id: kode, alasan: teks(pesanBandingLama.konteks.alasanBanding) },
@@ -886,6 +1141,14 @@ export async function prosesPerubahanDomainTelegram(
             args: [`sesi:${teks(it.id)}`],
           });
           await terbitkanPesanSesi(db, it, null, true);
+          await catatRiwayatAdmin(db, {
+            kelompok: "keputusan",
+            admin: aktorNama,
+            aksi: "Membatalkan verifikasi presensi (undo)",
+            baris: barisRiwayatSesi(it),
+            ringkas: `Undo verifikasi ${teks(it.guruNama)} — ${teks(it.mapel)}`,
+            kunciEntitas: `sesi:${teks(it.id)}`,
+          });
         }
       } else if (domain === "izin") {
         const status = teks(it.status) || "Menunggu";
@@ -904,7 +1167,22 @@ export async function prosesPerubahanDomainTelegram(
             via: "Aplikasi",
             alasan: status === "Ditolak" ? teks(it.alasanTolak) : undefined,
           };
-          await catatKeputusanPesan(db, `izin:${teks(it.id)}`, keputusan);
+          await catatKeputusanPesan(db, `izin:${teks(it.id)}`, keputusan, {
+            aksi: status === "Di-ACC" ? "Menyetujui izin" : "Menolak izin",
+            baris: [
+              ["Guru", teks(it.guru)],
+              ["Kategori", teks(it.kategori)],
+              [
+                "Tanggal",
+                teks(it.selesai) && teks(it.selesai) !== teks(it.mulai)
+                  ? `${labelTanggalPanjang(teks(it.mulai))} – ${labelTanggalPanjang(teks(it.selesai))}`
+                  : labelTanggalPanjang(teks(it.mulai)),
+              ],
+              ["Alasan Izin", teks(it.alasan)],
+            ],
+            ringkas: `${status === "Di-ACC" ? "ACC" : "Tolak"} izin ${teks(it.guru)} (${teks(it.kategori)})`,
+            kunciGabung: `keputusan:${aktorNama}`,
+          });
           await terbitkanPesanIzin(db, it, keputusan, true);
         } else if (
           status === "Menunggu" &&
@@ -912,10 +1190,70 @@ export async function prosesPerubahanDomainTelegram(
             JSON.stringify(it.pengganti ?? null)
         ) {
           await terbitkanPesanIzin(db, it, null, true);
+          if (aktorAdmin) {
+            const namaPengganti = Array.from(
+              new Set(
+                Object.values(normalisasiPetaPengganti(it.pengganti))
+                  .filter((x) => x.status === "ditunjuk")
+                  .map((x) => x.nama),
+              ),
+            );
+            await catatRiwayatAdmin(db, {
+              kelompok: "keputusan",
+              admin: aktorNama,
+              aksi: namaPengganti.length
+                ? "Menunjuk guru pengganti"
+                : "Menghapus penunjukan guru pengganti",
+              baris: [
+                ["Guru Izin", teks(it.guru)],
+                ["Pengganti", namaPengganti.join(", ")],
+                ["Tanggal", labelTanggalPanjang(teks(it.mulai))],
+              ],
+              ringkas: `Pengganti ${teks(it.guru)}: ${namaPengganti.join(", ") || "dihapus"}`,
+              kunciEntitas: `izin:${teks(it.id)}`,
+            });
+          }
         }
       } else if (domain === "banding") {
         if (!sebelum && teks(it.status) !== "selesai") {
           await terbitkanPesanBanding(db, it);
+        } else if (
+          sebelum &&
+          teks(sebelum.status) !== "selesai" &&
+          teks(it.status) === "selesai" &&
+          aktorAdmin
+        ) {
+          /* Banding selesai dari web: bila sesi berakhir Di-ACC,
+             keputusan sudah tercatat lewat domain sesi; bila sesi
+             tetap ditolak, inilah keputusan tolak bandingnya. */
+          const sesi = await bacaDomainTelegram(db, "sesi");
+          const cocok = sesi.find((x) => kodeSesiDariItem(x) === teks(it.id));
+          if (cocok && teks(cocok.statusVerifikasi) === "tolak") {
+            await catatRiwayatAdmin(db, {
+              kelompok: "keputusan",
+              simbol: "✕",
+              admin: aktorNama,
+              aksi: "Menolak banding presensi",
+              baris: [
+                ...barisRiwayatSesi(cocok),
+                ["Alasan Banding", teks(it.alasan)],
+              ],
+              ringkas: `Tolak banding ${teks(cocok.guruNama)} — ${teks(cocok.mapel)}`,
+              kunciGabung: `keputusan:${aktorNama}`,
+              kunciEntitas: `banding:${teks(it.id)}`,
+            });
+            const pesanBandingLama = await bacaPesan(db, `banding:${teks(it.id)}`);
+            if (pesanBandingLama && !keputusanDariPesan(pesanBandingLama)) {
+              const keputusan: KeputusanTelegram = {
+                status: "tolak",
+                oleh: aktorNama,
+                padaWib: sekarangWib,
+                via: "Aplikasi",
+              };
+              await catatKeputusanPesan(db, `banding:${teks(it.id)}`, keputusan, false);
+              await terbitkanPesanBanding(db, it, keputusan, true);
+            }
+          }
         }
       } else if (domain === "pengajuan-sandi" || domain === "lupa-sandi") {
         if (!sebelum) {
@@ -954,6 +1292,14 @@ async function catatKeputusanPesan(
   db: Client,
   kunci: string,
   keputusan: KeputusanTelegram,
+  riwayat?:
+    | {
+        aksi: string;
+        baris: [string, string][];
+        ringkas: string;
+        kunciGabung?: string;
+      }
+    | false,
 ): Promise<void> {
   const pesan = await bacaPesan(db, kunci);
   const konteks = { ...(pesan?.konteks ?? {}), keputusan };
@@ -971,19 +1317,61 @@ async function catatKeputusanPesan(
       kunci,
     ],
   });
-  await db.execute({
-    sql: `INSERT INTO telegram_audit (id, kunci, aksi, oleh, telegram_id, via, alasan)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    args: [
-      `audit-${Date.now()}-${randomBytes(4).toString("hex")}`,
-      kunci,
-      keputusan.status,
-      keputusan.oleh,
-      "",
-      keputusan.via,
-      keputusan.alasan ?? "",
+  if (riwayat) {
+    // Satu sumber audit: keputusan tercatat sebagai Riwayat Admin
+    // kelompok Keputusan (terkirim ke General bila switch ON).
+    await catatRiwayatAdmin(db, {
+      kelompok: "keputusan",
+      simbol: keputusan.status === "acc" ? "✓" : "✕",
+      admin: keputusan.oleh,
+      aksi: riwayat.aksi,
+      baris: [
+        ...riwayat.baris,
+        ...(keputusan.status === "tolak" && keputusan.alasan
+          ? [["Alasan", keputusan.alasan] as [string, string]]
+          : []),
+      ],
+      via: keputusan.via,
+      kunciGabung: riwayat.kunciGabung,
+      ringkas: riwayat.ringkas,
+      kunciEntitas: kunci,
+    });
+  } else if (riwayat !== false) {
+    await db.execute({
+      sql: `INSERT INTO telegram_audit (id, kunci, aksi, oleh, telegram_id, via, alasan, kelompok, pada_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'keputusan', ?)`,
+      args: [
+        `audit-${Date.now()}-${randomBytes(4).toString("hex")}`,
+        kunci,
+        keputusan.status,
+        keputusan.oleh,
+        "",
+        keputusan.via,
+        keputusan.alasan ?? "",
+        Date.now(),
+      ],
+    });
+  }
+}
+
+/** Baris sasaran keputusan sesi untuk Riwayat Admin. */
+function barisRiwayatSesi(it: Item): [string, string][] {
+  const piket = it.jenis === "piket";
+  return [
+    [piket ? "Pengganti" : "Guru", teks(it.guruNama)],
+    ...(piket && teks(it.menggantikan)
+      ? [["Digantikan", teks(it.menggantikan)] as [string, string]]
+      : []),
+    ["Mapel", teks(it.mapel)],
+    [
+      "Kelas",
+      [teks(it.kelas), teks(it.jenjang)].filter(Boolean).join(" · "),
     ],
-  });
+    [
+      "Jadwal",
+      `${labelTanggal(teks(it.tanggal))} · ${teks(it.jamMulai)}–${teks(it.jamSelesai)} · ${Number(it.jpRencana) || 0} JP`,
+    ],
+  ];
 }
 
 /* ---------- Keputusan dari bot (logika server yang sama) ---------- */
@@ -1120,11 +1508,23 @@ export async function putuskanDariTelegram(
       ),
     ]);
     const diperbarui = baru.find((x) => teks(x.id) === sesiId) as Item;
-    await catatKeputusanPesan(db, pesan.kunci, keputusan);
+    await catatKeputusanPesan(db, pesan.kunci, keputusan, {
+      aksi:
+        aksi === "acc"
+          ? it.jenis === "piket"
+            ? "Menyetujui presensi piket"
+            : "Menyetujui presensi mengajar"
+          : it.jenis === "piket"
+            ? "Menolak presensi piket"
+            : "Menolak presensi mengajar",
+      baris: barisRiwayatSesi(it),
+      ringkas: `${aksi === "acc" ? "ACC" : "Tolak"} ${it.jenis === "piket" ? "piket" : "presensi"} ${teks(it.guruNama)} — ${teks(it.mapel)} ${teks(it.kelas)}`,
+      kunciGabung: `keputusan:${oleh}`,
+    });
     await terbitkanPesanSesi(db, diperbarui, keputusan, true);
     const pesanBanding = await bacaPesan(db, `banding:${kodeBanding}`);
     if (pesanBanding && !keputusanDariPesan(pesanBanding)) {
-      await catatKeputusanPesan(db, `banding:${kodeBanding}`, keputusan);
+      await catatKeputusanPesan(db, `banding:${kodeBanding}`, keputusan, false);
       await terbitkanPesanBanding(
         db,
         { id: kodeBanding, alasan: teks(pesanBanding.konteks.alasanBanding) },
@@ -1194,7 +1594,22 @@ export async function putuskanDariTelegram(
       /* notifikasi pengganti gagal tidak membatalkan keputusan */
     }
     const diperbarui = baru.find((x) => teks(x.id) === izinId) as Item;
-    await catatKeputusanPesan(db, pesan.kunci, keputusan);
+    await catatKeputusanPesan(db, pesan.kunci, keputusan, {
+      aksi: aksi === "acc" ? "Menyetujui izin" : "Menolak izin",
+      baris: [
+        ["Guru", teks(it.guru)],
+        ["Kategori", teks(it.kategori)],
+        [
+          "Tanggal",
+          teks(it.selesai) && teks(it.selesai) !== teks(it.mulai)
+            ? `${labelTanggalPanjang(teks(it.mulai))} – ${labelTanggalPanjang(teks(it.selesai))}`
+            : labelTanggalPanjang(teks(it.mulai)),
+        ],
+        ["Alasan Izin", teks(it.alasan)],
+      ],
+      ringkas: `${aksi === "acc" ? "ACC" : "Tolak"} izin ${teks(it.guru)} (${teks(it.kategori)})`,
+      kunciGabung: `keputusan:${oleh}`,
+    });
     await terbitkanPesanIzin(db, diperbarui, keputusan, true);
     return {
       ok: true,
@@ -1264,7 +1679,12 @@ export async function putuskanDariTelegram(
       /* abaikan */
     }
     await tandaiSelesaiEntitasServer(db, `banding:${kodeBanding}`);
-    await catatKeputusanPesan(db, pesan.kunci, keputusan);
+    await catatKeputusanPesan(db, pesan.kunci, keputusan, {
+      aksi: aksi === "acc" ? "Menyetujui banding presensi" : "Menolak banding presensi",
+      baris: barisRiwayatSesi(it),
+      ringkas: `${aksi === "acc" ? "ACC" : "Tolak"} banding ${teks(it.guruNama)} — ${teks(it.mapel)}`,
+      kunciGabung: `keputusan:${oleh}`,
+    });
     await terbitkanPesanBanding(
       db,
       { id: kodeBanding, alasan: teks(pesan.konteks.alasanBanding) },
@@ -1291,6 +1711,8 @@ interface UpdateTelegram {
     message_thread_id?: number;
     reply_to_message?: { message_id?: number; text?: string };
     forum_topic_created?: { name?: string };
+    forum_topic_closed?: Record<string, unknown>;
+    forum_topic_reopened?: Record<string, unknown>;
   };
   callback_query?: {
     id?: string;
@@ -1410,6 +1832,19 @@ export async function tanganiUpdateTelegram(
   const admin = adminDariId(msg.from?.id);
   const isiTeks = teks(msg.text).trim();
 
+  // General ditutup/dibuka lagi di grup tertaut (thread 1 = General):
+  // catat agar menu Telegram memperingatkan riwayat tidak terkirim.
+  if (
+    (msg.forum_topic_closed || msg.forum_topic_reopened) &&
+    chatId &&
+    chatId === konfig.grupId &&
+    (!msg.message_thread_id || msg.message_thread_id === 1)
+  ) {
+    konfig.generalStatus = msg.forum_topic_closed ? "tertutup" : "ok";
+    await simpanKonfigTelegram(db, konfig);
+    return;
+  }
+
   // Topik forum baru dibuat di grup tertaut: catat untuk deteksi.
   if (msg.forum_topic_created && chatId && chatId === konfig.grupId) {
     const daftar = ((await bacaPengaturan(db, KUNCI_TOPIK_TERDETEKSI)) ?? []) as Item[];
@@ -1508,6 +1943,15 @@ export async function tanganiUpdateTelegram(
     return;
   }
   if (perintah === "/topik") {
+    if ((argumen[0] ?? "").toLowerCase() === "general") {
+      await kirimTeksLangsung(
+        db,
+        chatId,
+        "Topik General adalah topik bawaan grup ini dan tidak memakai ID topik. Riwayat Admin otomatis masuk ke General selama grup tertaut dan switch kelompoknya ON di menu Admin → Telegram. Pastikan General tidak disembunyikan/ditutup.",
+        msg.message_thread_id,
+      );
+      return;
+    }
     const jenis = (argumen[0] ?? "").toLowerCase() as JenisTopikTelegram;
     const sah = DAFTAR_TOPIK_TELEGRAM.some((t) => t.kunci === jenis);
     const threadId = msg.message_thread_id ?? 0;
@@ -1742,6 +2186,19 @@ export async function kirimPesanUjiTelegram(
     };
   }
   let diantrekan = 0;
+  // General — Riwayat Admin: tanpa ID topik, selama ada switch
+  // kelompok yang ON.
+  if (Object.values(konfig.riwayat).some(Boolean)) {
+    const isiGeneral = pesanUji("General — Riwayat Admin", konfig.botUsername);
+    await antrekan(db, `uji:general:${Date.now()}`, "general", {
+      aksi: "teks",
+      chatId: konfig.grupId,
+      threadId: null,
+      teks: isiGeneral.teks,
+      tombol: [],
+    });
+    diantrekan += 1;
+  }
   for (const t of DAFTAR_TOPIK_TELEGRAM) {
     const topik = konfig.topik[t.kunci];
     if (!topik.aktif || !topik.threadId) continue;
@@ -1758,7 +2215,7 @@ export async function kirimPesanUjiTelegram(
   if (!diantrekan) {
     return {
       ok: false,
-      pesan: "Belum ada topik ber-ID. Ketik /topik mengajar di tiap topik grup atau isi ID topik manual.",
+      pesan: "Belum ada topik ber-ID dan semua switch Riwayat General mati. Ketik /topik mengajar di tiap topik grup atau isi ID topik manual.",
       terkirim: 0,
     };
   }

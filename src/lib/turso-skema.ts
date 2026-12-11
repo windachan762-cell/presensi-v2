@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "8";
+export const VERSI_SKEMA = "9";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -400,6 +400,10 @@ export const SKEMA_DDL: string[] = [
     diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_telegram_pesan_kode ON telegram_pesan (kode)`,
+  /* Skema v9 (topik General): telegram_audit menjadi SATU sumber
+     audit aksi admin — kolom kelompok/rincian/kunci_gabung/
+     terkirim_general/pada_ms untuk Riwayat Admin. Basis lama
+     dimigrasi lewat KOLOM_TAMBAHAN (ALTER idempoten). */
   `CREATE TABLE IF NOT EXISTS telegram_audit (
     id TEXT PRIMARY KEY,
     kunci TEXT NOT NULL DEFAULT '',
@@ -408,8 +412,14 @@ export const SKEMA_DDL: string[] = [
     telegram_id TEXT NOT NULL DEFAULT '',
     via TEXT NOT NULL DEFAULT '',
     alasan TEXT NOT NULL DEFAULT '',
+    kelompok TEXT NOT NULL DEFAULT '',
+    rincian TEXT NOT NULL DEFAULT '{}',
+    kunci_gabung TEXT NOT NULL DEFAULT '',
+    terkirim_general INTEGER NOT NULL DEFAULT 0,
+    pada_ms INTEGER NOT NULL DEFAULT 0,
     pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
+  `CREATE INDEX IF NOT EXISTS idx_telegram_audit_gabung ON telegram_audit (kunci_gabung, pada_ms)`,
 ];
 
 /* Kolom tambahan skema v4 (audit 2026-12-09, butir S3): penanda
@@ -418,7 +428,7 @@ export const SKEMA_DDL: string[] = [
    jadi penegakannya dilakukan berkode di lib/turso-server
    (tegakkanKolomV4): periksa PRAGMA table_info, ALTER hanya bila
    kolom belum ada — idempoten dan tidak menyentuh data. */
-export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
+export const KOLOM_TAMBAHAN: { tabel: string; kolom: string; ddl: string }[] = [
   {
     tabel: "pedoman",
     kolom: "unggahan_id",
@@ -429,10 +439,19 @@ export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
     kolom: "unggahan_id",
     ddl: "ALTER TABLE pedoman_chunk ADD COLUMN unggahan_id TEXT NOT NULL DEFAULT ''",
   },
+  // Skema v9: kolom Riwayat Admin pada telegram_audit lama.
+  { tabel: "telegram_audit", kolom: "kelompok", ddl: "ALTER TABLE telegram_audit ADD COLUMN kelompok TEXT NOT NULL DEFAULT ''" },
+  { tabel: "telegram_audit", kolom: "rincian", ddl: "ALTER TABLE telegram_audit ADD COLUMN rincian TEXT NOT NULL DEFAULT '{}'" },
+  { tabel: "telegram_audit", kolom: "kunci_gabung", ddl: "ALTER TABLE telegram_audit ADD COLUMN kunci_gabung TEXT NOT NULL DEFAULT ''" },
+  { tabel: "telegram_audit", kolom: "terkirim_general", ddl: "ALTER TABLE telegram_audit ADD COLUMN terkirim_general INTEGER NOT NULL DEFAULT 0" },
+  { tabel: "telegram_audit", kolom: "pada_ms", ddl: "ALTER TABLE telegram_audit ADD COLUMN pada_ms INTEGER NOT NULL DEFAULT 0" },
 ];
 
+/** Nama lama dipertahankan untuk pemanggil yang sudah ada. */
+export const KOLOM_V4 = KOLOM_TAMBAHAN;
+
 /** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6", "7", "8"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql).
     Dipakai sebagai daftar CADANGAN/pengetahuan aplikasi — enumerasi

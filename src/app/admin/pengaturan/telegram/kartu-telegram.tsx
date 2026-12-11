@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { headerOtorisasi } from "../../../../lib/auth-klien";
 import { mintaPopupHasil } from "../../../../lib/popup-hasil";
 import {
+  DAFTAR_KELOMPOK_RIWAYAT,
   DAFTAR_TOPIK_TELEGRAM,
   MAKS_ADMIN_BOT,
   konfigTelegramBawaan,
@@ -26,7 +27,14 @@ interface StatusTelegramKlien {
   konfig: KonfigTelegram;
   antreanMenunggu: number;
   antreanGagal: number;
-  auditTerakhir: { aksi: string; oleh: string; via: string; pada: string }[];
+  auditTerakhir: {
+    aksi: string;
+    oleh: string;
+    via: string;
+    pada: string;
+    kelompok: string;
+    ringkas: string;
+  }[];
   topikTerdeteksi: { threadId: number; nama: string }[];
 }
 
@@ -414,11 +422,55 @@ export function KartuTelegram() {
             void panggil("uji", "/api/db/telegram/uji", { method: "POST", body: "{}" }, "Pesan Uji Telegram")
           }
         >
-          {sibuk === "uji" ? "Mengirim…" : "Kirim Pesan Uji ke Semua Topik"}
+          {sibuk === "uji" ? "Mengirim…" : "Kirim Pesan Uji ke Semua Topik + General"}
         </button>
       </div>
 
-      <h3 className="l-subjudul">4 · Pengaturan Kirim</h3>
+      <h3 className="l-subjudul">4 · General — Riwayat Admin</h3>
+      <p className="l-catatan">
+        Topik <strong>General</strong> adalah topik bawaan grup forum dan
+        tidak memakai ID topik. Semua aksi Admin Sekolah tercatat di sana:
+        keputusan ACC/tolak, cairkan honor (nominal per guru tampil), data
+        guru/mapel/jabatan/jadwal/libur, pengaturan, keamanan (login, 2FA,
+        backup, reset), dan pengumuman. Sandi, token, dan kode tidak pernah
+        dicatat; aktivitas guru biasa dan sekadar membuka halaman juga
+        tidak. Aksi sejenis beruntun digabung satu pesan ringkasan dalam
+        jendela 2 menit. Switch kelompok yang mati menghentikan kiriman ke
+        General, tetapi audit di aplikasi tetap tercatat.{" "}
+        <strong>
+          Grup ini wajib khusus Admin Sekolah karena nominal honor tampil di
+          General.
+        </strong>
+      </p>
+      {konfig.generalStatus === "tertutup" ? (
+        <div className="a-error l-jarak-atas" role="alert">
+          [!] Topik General terdeteksi disembunyikan/ditutup di grup —
+          Riwayat Admin tidak terkirim. Buka lagi General di pengaturan grup
+          Telegram, lalu tekan Kirim Pesan Uji.
+        </div>
+      ) : (
+        <p className="l-catatan">
+          {konfig.grupId
+            ? "Status General: siap menerima riwayat (tanpa ID topik)."
+            : "Status General: menunggu grup tertaut lewat /tautkan di grup forum."}
+        </p>
+      )}
+      {DAFTAR_KELOMPOK_RIWAYAT.map((k) => (
+        <Saklar
+          key={k.kunci}
+          label={`Riwayat ${k.label}`}
+          sub={k.sub}
+          aktif={konfig.riwayat[k.kunci]}
+          onUbah={(v) =>
+            void simpanKonfig({
+              ...konfig,
+              riwayat: { ...konfig.riwayat, [k.kunci]: v },
+            })
+          }
+        />
+      ))}
+
+      <h3 className="l-subjudul">5 · Pengaturan Kirim</h3>
       <Saklar
         label="Foto bukti ikut dikirim"
         sub="Foto presensi guru tampil di pesan topik Mengajar/Piket"
@@ -478,15 +530,24 @@ export function KartuTelegram() {
 
       {status && status.auditTerakhir.length > 0 && (
         <>
-          <h3 className="l-subjudul">Keputusan Terakhir</h3>
+          <h3 className="l-subjudul">Riwayat Admin Terakhir</h3>
+          <p className="l-catatan">
+            Catatan yang sama dengan yang dikirim ke topik General.
+          </p>
           {status.auditTerakhir.map((a, i) => (
             <div className="pn-baris" key={i}>
               <div className="pn-teks">
                 <span className="pn-label">
-                  {a.aksi === "acc" ? "Disetujui" : "Ditolak"} · {a.oleh}
+                  {a.ringkas ||
+                    (a.aksi === "acc"
+                      ? "Disetujui"
+                      : a.aksi === "tolak"
+                        ? "Ditolak"
+                        : a.aksi)}
                 </span>
                 <span className="pn-sub">
-                  via {a.via} · {a.pada}
+                  {a.oleh} · via {a.via} · {a.pada}
+                  {a.kelompok ? ` · ${a.kelompok}` : ""}
                 </span>
               </div>
             </div>

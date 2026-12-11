@@ -99,6 +99,7 @@ import {
 } from "../../../../lib/setelan-server";
 import { jalankanCronServer } from "../../../../lib/cron-server";
 import {
+  catatRiwayatAdmin,
   hapusTokenTelegram,
   idTelegramSah,
   kirimPesanUjiTelegram,
@@ -109,9 +110,16 @@ import {
   statusTelegram,
 } from "../../../../lib/telegram-server";
 import {
+  DAFTAR_KELOMPOK_RIWAYAT,
+  DAFTAR_TOPIK_TELEGRAM,
   MAKS_ADMIN_BOT,
   normalisasiKonfigTelegram,
 } from "../../../../lib/telegram-inti";
+import {
+  catatRiwayatDomain,
+  catatRiwayatSetelan,
+  type AktorRiwayat,
+} from "../../../../lib/riwayat-admin-server";
 import {
   bacaStatusFirebaseServer,
   hapusFirebaseServer,
@@ -174,6 +182,7 @@ import {
   buatAtauPerbaruiPengguna,
   buatUlangKodePemulihan,
   cabutTokenSesi,
+  cariPengguna,
   emailPasangan,
   konfirmasiPenyiapanTotp,
   migrasikanKredensial,
@@ -321,6 +330,14 @@ function cookieSesiHapus(): string {
 
 function tidakBerwenang(pesan = "Sesi tidak sah atau sudah berakhir. Silakan masuk kembali.") {
   return NextResponse.json({ ok: false, pesan }, { status: 401 });
+}
+
+function aktorRiwayatDari(konteks: KonteksSesi): AktorRiwayat {
+  return {
+    nama: konteks.pengguna.nama || "Admin Sekolah",
+    peran: konteks.pengguna.peran,
+    email: konteks.pengguna.email,
+  };
 }
 
 function peranDitolak() {
@@ -687,18 +704,40 @@ async function tanganiDataPostInti(
       "pengajuan-sandi",
       "lupa-sandi",
     ]);
-    const lamaTelegram = DOMAIN_TELEGRAM.has(domain)
-      ? ((await bacaDomain(db, def)) as ItemDomain[])
-      : null;
+    /* Riwayat Admin (topik General): potret lama domain yang
+       aksinya dicatat — hanya untuk aktor admin/pemilik. */
+    const DOMAIN_RIWAYAT = new Set([
+      "guru", "guru-edit", "guru-hapus", "admin", "mapel",
+      "mapel-guru", "jabatan", "jabatan-guru", "jadwal", "libur",
+      "katalog-penyesuaian", "penyesuaian", "gaji-cair",
+      "pengajuan-sandi", "lupa-sandi", "notifikasi",
+    ]);
+    const aktorAdmin = PERAN_ADMIN.includes(konteks.pengguna.peran);
+    const lamaPotret =
+      DOMAIN_TELEGRAM.has(domain) || (aktorAdmin && DOMAIN_RIWAYAT.has(domain))
+        ? ((await bacaDomain(db, def)) as ItemDomain[])
+        : null;
+    const lamaTelegram = DOMAIN_TELEGRAM.has(domain) ? lamaPotret : null;
     const sesudahTulisTelegram = async (hasilItems: unknown) => {
-      if (!lamaTelegram) return;
-      await prosesPerubahanDomainTelegram(
-        db,
-        domain,
-        lamaTelegram,
-        hasilItems as ItemDomain[],
-        konteks.pengguna.nama || "Admin Sekolah",
-      );
+      if (lamaTelegram) {
+        await prosesPerubahanDomainTelegram(
+          db,
+          domain,
+          lamaTelegram,
+          hasilItems as ItemDomain[],
+          konteks.pengguna.nama || "Admin Sekolah",
+          konteks.pengguna.peran,
+        );
+      }
+      if (aktorAdmin && lamaPotret && DOMAIN_RIWAYAT.has(domain)) {
+        await catatRiwayatDomain(
+          db,
+          domain,
+          lamaPotret,
+          hasilItems as ItemDomain[],
+          aktorRiwayatDari(konteks),
+        );
+      }
     };
     const dorongPush = async (hasilItems: unknown) => {
       if (!notifLama) return;
@@ -1427,7 +1466,7 @@ async function tanganiFotoLampiranGet(kunciMentah: string, konteks: KonteksSesi)
 
 /* ---------- backup & pulihkan ---------- */
 
-async function tanganiBackupGet() {
+async function tanganiBackupGet(konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) {
     return NextResponse.json(
       { ok: false, pesan: "Database belum terhubung di server." },
@@ -1438,6 +1477,18 @@ async function tanganiBackupGet() {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     const berkas = await bacaBackupDb(db);
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Mengunduh backup database",
+      baris: [
+        ["Akun", konteks.pengguna.email],
+        ["Tabel", `${Object.keys(berkas.tabel).length} tabel`],
+        ["Catatan", "Berkas backup tidak dikirim ke Telegram"],
+      ],
+      ringkas: "Backup database diunduh",
+    });
     const namaBerkas = `backup-db-presensi-v2-${berkas.dibuatPada.slice(0, 10)}.json`;
     return new NextResponse(JSON.stringify(berkas), {
       headers: {
@@ -1456,7 +1507,7 @@ async function tanganiBackupGet() {
   }
 }
 
-async function tanganiPulihkanPost(req: Request) {
+async function tanganiPulihkanPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) {
     return NextResponse.json(
       { ok: false, pesan: "Database belum terhubung di server." },
@@ -1482,6 +1533,18 @@ async function tanganiPulihkanPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Memulihkan database dari backup",
+      baris: [
+        ["Akun", konteks.pengguna.email],
+        ["Backup Dibuat", hasil.berkas.dibuatPada?.slice(0, 10) ?? ""],
+        ["Catatan", "Semua sesi tercabut; token bot perlu ditempel ulang"],
+      ],
+      ringkas: "Database dipulihkan dari backup",
+    });
     const ringkasan = await pulihkanBackupDb(db, hasil.berkas);
     /* Tahap B: backup TIDAK memuat sesi — pemulihan mencabut SEMUA
        sesi server (semua pengguna masuk lagi) dan menaikkan
@@ -1522,6 +1585,28 @@ async function tanganiResetPost(req: Request, konteks?: KonteksSesi) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    if (konteks) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "[!]",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi:
+          isi.cakupan === "total"
+            ? "RESET TOTAL data aplikasi"
+            : "Menghapus semua data presensi",
+        baris: [
+          ["Akun", konteks.pengguna.email],
+          [
+            "Cakupan",
+            isi.cakupan === "total"
+              ? "Seluruh data (akun pemilik dipertahankan)"
+              : "Sesi presensi saja",
+          ],
+        ],
+        ringkas:
+          isi.cakupan === "total" ? "RESET TOTAL" : "Hapus semua presensi",
+      });
+    }
     const terhapus = await bersihkanDbUntukReset(
       db,
       isi.cakupan as CakupanResetDb
@@ -1694,7 +1779,7 @@ async function tanganiPedomanFileGet(req: Request) {
   }
 }
 
-async function tanganiPedomanChunkPost(req: Request) {
+async function tanganiPedomanChunkPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: {
     peran?: unknown;
@@ -1782,6 +1867,19 @@ async function tanganiPedomanChunkPost(req: Request) {
       data: isi.data,
       unggahanId: (isi.unggahanId as string).trim(),
     });
+    if (tuntas) {
+      const meta = await ambilMetaPedoman(db, isi.peran).catch(() => null);
+      await catatRiwayatAdmin(db, {
+        kelompok: "pengaturan",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi:
+          isi.peran === "admin"
+            ? "Menerbitkan Pedoman Admin Sekolah"
+            : "Menerbitkan Pedoman Guru",
+        baris: [["Berkas", meta?.namaFile ?? namaFile ?? ""]],
+        ringkas: `Pedoman ${isi.peran === "admin" ? "Admin Sekolah" : "Guru"} diterbitkan`,
+      });
+    }
     return NextResponse.json({ ok: true, urutan, total, tuntas });
   } catch (e) {
     return NextResponse.json(
@@ -1791,7 +1889,7 @@ async function tanganiPedomanChunkPost(req: Request) {
   }
 }
 
-async function tanganiPedomanDelete(req: Request) {
+async function tanganiPedomanDelete(req: Request, konteks: KonteksSesi) {
   const peran = peranDariQuery(req);
   if (!peran) return peranTidakSah();
   if (!tursoTerkonfigurasi()) return belumTerhubung();
@@ -1799,6 +1897,16 @@ async function tanganiPedomanDelete(req: Request) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     await hapusPedoman(db, peran);
+    await catatRiwayatAdmin(db, {
+      kelompok: "pengaturan",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi:
+        peran === "admin"
+          ? "Menghapus Pedoman Admin Sekolah"
+          : "Menghapus Pedoman Guru",
+      baris: [["Pedoman", peran === "admin" ? "Admin Sekolah" : "Guru"]],
+      ringkas: `Pedoman ${peran === "admin" ? "Admin Sekolah" : "Guru"} dihapus`,
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -1851,7 +1959,7 @@ async function tanganiCaptchaAdminGet() {
   }
 }
 
-async function tanganiCaptchaConfigPost(req: Request) {
+async function tanganiCaptchaConfigPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: {
     aktif?: unknown;
@@ -1916,6 +2024,23 @@ async function tanganiCaptchaConfigPost(req: Request) {
       secretKey: secretBaru !== "" ? secretBaru : lama.secretKey,
     };
     await simpanKonfigCaptcha(db, baru);
+    const perubahanCaptcha: string[] = [];
+    if (lama.aktif !== baru.aktif) {
+      perubahanCaptcha.push(`CAPTCHA ${baru.aktif ? "diaktifkan" : "dimatikan"}`);
+    }
+    if (lama.mode !== baru.mode) perubahanCaptcha.push(`Mode: ${baru.mode}`);
+    if (lama.siteKey !== baru.siteKey) perubahanCaptcha.push("Site Key diganti");
+    if (secretBaru !== "") perubahanCaptcha.push("Secret Key diganti (nilai tidak dicatat)");
+    if (perubahanCaptcha.length) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "pengaturan",
+        simbol: lama.aktif && !baru.aktif ? "[!]" : "»",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengubah pengaturan CAPTCHA",
+        baris: [["Perubahan", perubahanCaptcha.join(", ")]],
+        ringkas: `CAPTCHA: ${perubahanCaptcha.join(", ")}`,
+      });
+    }
     return NextResponse.json({ ok: true, konfig: konfigCaptchaAdminDari(baru) });
   } catch (e) {
     return NextResponse.json(
@@ -1987,7 +2112,7 @@ async function tanganiNamaSekolahGet() {
   }
 }
 
-async function tanganiNamaSekolahPost(req: Request) {
+async function tanganiNamaSekolahPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { nama?: unknown; yayasan?: unknown; alamat?: unknown };
   try {
@@ -2009,12 +2134,31 @@ async function tanganiNamaSekolahPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const kopLama = await bacaKopSekolahServer(db).catch(() => null);
     const kop = await simpanKopSekolahServer(db, {
       nama,
       yayasan:
         typeof isi.yayasan === "string" ? isi.yayasan.trim() : undefined,
       alamat: typeof isi.alamat === "string" ? isi.alamat.trim() : undefined,
     });
+    if (
+      !kopLama ||
+      kopLama.nama !== kop.nama ||
+      kopLama.yayasan !== kop.yayasan ||
+      kopLama.alamat !== kop.alamat
+    ) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "pengaturan",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengubah nama sekolah / kop slip gaji",
+        baris: [
+          ["Sekolah", kop.nama],
+          ["Yayasan", kop.yayasan],
+          ["Alamat Kop", kop.alamat],
+        ],
+        ringkas: `Kop: ${kop.nama}`,
+      });
+    }
     return NextResponse.json({
       ok: true,
       nama: kop.nama,
@@ -2129,7 +2273,7 @@ async function tanganiSumberPetaGet() {
   }
 }
 
-async function tanganiSumberPetaPost(req: Request) {
+async function tanganiSumberPetaPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { provider?: unknown };
   try {
@@ -2149,7 +2293,17 @@ async function tanganiSumberPetaPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const providerLama = await bacaSumberPetaServer(db).catch(() => null);
     await simpanSumberPetaServer(db, isi.provider);
+    if (providerLama !== isi.provider) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "pengaturan",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengubah penyedia peta lokasi",
+        baris: [["Penyedia", isi.provider === "osm" ? "OpenStreetMap" : "Google Maps"]],
+        ringkas: `Peta: ${isi.provider === "osm" ? "OpenStreetMap" : "Google Maps"}`,
+      });
+    }
     return NextResponse.json({ ok: true, provider: isi.provider });
   } catch (e) {
     return NextResponse.json(
@@ -2186,7 +2340,7 @@ async function tanganiMetodePembayaranGet() {
   }
 }
 
-async function tanganiMetodePembayaranPost(req: Request) {
+async function tanganiMetodePembayaranPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { metode?: unknown };
   try {
@@ -2206,7 +2360,17 @@ async function tanganiMetodePembayaranPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const metodeLama = await bacaMetodePembayaranServer(db).catch(() => null);
     await simpanMetodePembayaranServer(db, isi.metode);
+    if (metodeLama !== isi.metode) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keuangan",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengubah metode pembayaran honor",
+        baris: [["Metode", isi.metode === "transfer" ? "Transfer Bank" : "Tunai"]],
+        ringkas: `Metode pembayaran: ${isi.metode === "transfer" ? "Transfer Bank" : "Tunai"}`,
+      });
+    }
     return NextResponse.json({ ok: true, metode: isi.metode });
   } catch (e) {
     return NextResponse.json(
@@ -2241,7 +2405,7 @@ async function tanganiKontakBantuanGet() {
   }
 }
 
-async function tanganiKontakBantuanPost(req: Request) {
+async function tanganiKontakBantuanPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { nomor?: unknown };
   try {
@@ -2259,7 +2423,24 @@ async function tanganiKontakBantuanPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const nomorLama = await bacaKontakBantuanServer(db).catch(() => "");
     await simpanKontakBantuanServer(db, hasil.nomor);
+    if (nomorLama !== hasil.nomor) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "pengaturan",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengubah kontak bantuan WhatsApp",
+        baris: [
+          [
+            "Nomor",
+            hasil.nomor
+              ? `••••${hasil.nomor.slice(-4)}`
+              : "Dikosongkan",
+          ],
+        ],
+        ringkas: "Kontak bantuan WhatsApp diperbarui",
+      });
+    }
     return NextResponse.json({ ok: true, nomor: hasil.nomor });
   } catch (e) {
     return NextResponse.json(
@@ -2334,9 +2515,15 @@ async function tanganiSetelanPost(req: Request, nama: string, konteks: KonteksSe
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    const nilaiLama =
-      nama === "mode-piket" ? await bacaSetelanServer(db, nama) : null;
+    const nilaiLama = await bacaSetelanServer(db, nama).catch(() => null);
     await simpanSetelanServer(db, nama, isi.nilai);
+    await catatRiwayatSetelan(
+      db,
+      nama,
+      nilaiLama,
+      isi.nilai,
+      aktorRiwayatDari(konteks),
+    );
     if (nama !== "versi-domain") {
       await naikkanVersiDomain(db, `setelan:${nama}`);
     }
@@ -2409,7 +2596,15 @@ async function tanganiSetelanDelete(nama: string, konteks: KonteksSesi) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const nilaiLamaHapus = await bacaSetelanServer(db, nama).catch(() => null);
     await hapusSetelanServer(db, nama);
+    await catatRiwayatSetelan(
+      db,
+      nama,
+      nilaiLamaHapus,
+      null,
+      aktorRiwayatDari(konteks),
+    );
     if (nama !== "versi-domain") {
       await naikkanVersiDomain(db, `setelan:${nama}`);
     }
@@ -2508,7 +2703,7 @@ async function tanganiTelegramGet() {
   }
 }
 
-async function tanganiTelegramTokenPost(req: Request) {
+async function tanganiTelegramTokenPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { token?: unknown; asalWeb?: unknown };
   try {
@@ -2533,6 +2728,16 @@ async function tanganiTelegramTokenPost(req: Request) {
         { status: 400 }
       );
     }
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Menghubungkan bot Telegram",
+      baris: [
+        ["Bot", hasil.status.botUsername ? `@${hasil.status.botUsername}` : hasil.status.botNama],
+        ["Catatan", "Token tidak dicatat"],
+      ],
+      ringkas: `Bot Telegram terhubung${hasil.status.botUsername ? ` @${hasil.status.botUsername}` : ""}`,
+    });
     return NextResponse.json(
       { ok: true, ...hasil.status },
       { headers: { "Cache-Control": "no-store" } }
@@ -2545,7 +2750,7 @@ async function tanganiTelegramTokenPost(req: Request) {
   }
 }
 
-async function tanganiTelegramKonfigPost(req: Request) {
+async function tanganiTelegramKonfigPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { konfig?: unknown };
   try {
@@ -2591,7 +2796,71 @@ async function tanganiTelegramKonfigPost(req: Request) {
     // Nama/username bot hanya ditulis server dari getMe.
     konfig.botUsername = sebelum.konfig.botUsername;
     konfig.botNama = sebelum.konfig.botNama;
+    // Keadaan General terdeteksi server, bukan dari klien.
+    konfig.generalStatus = sebelum.konfig.generalStatus;
     await simpanKonfigTelegram(db, konfig);
+    {
+      const lamaK = sebelum.konfig;
+      const perubahan: string[] = [];
+      const idBaru = new Set(konfig.admins.map((a) => a.id));
+      const idLamaSet = new Set(lamaK.admins.map((a) => a.id));
+      for (const a of konfig.admins) {
+        if (!idLamaSet.has(a.id)) {
+          perubahan.push(`Admin bot ditambah: ${a.nama || "Admin"} (ID ${a.id})`);
+        }
+      }
+      for (const a of lamaK.admins) {
+        if (!idBaru.has(a.id)) {
+          perubahan.push(`Admin bot dihapus: ${a.nama || "Admin"} (ID ${a.id})`);
+        }
+      }
+      if (lamaK.grupId !== konfig.grupId) {
+        perubahan.push(
+          konfig.grupId
+            ? `Grup tertaut: ${konfig.grupNama || konfig.grupId}`
+            : "Grup dilepas",
+        );
+      }
+      for (const t of DAFTAR_TOPIK_TELEGRAM) {
+        const a = lamaK.topik[t.kunci];
+        const b = konfig.topik[t.kunci];
+        if (a.threadId !== b.threadId) {
+          perubahan.push(`Topik ${t.label}: ${b.threadId ? `#${b.threadId}` : "belum diikat"}`);
+        }
+        if (a.aktif !== b.aktif) {
+          perubahan.push(`Topik ${t.label}: ${b.aktif ? "ON" : "OFF"}`);
+        }
+      }
+      for (const k of DAFTAR_KELOMPOK_RIWAYAT) {
+        if (lamaK.riwayat[k.kunci] !== konfig.riwayat[k.kunci]) {
+          perubahan.push(
+            `Riwayat ${k.label}: ${konfig.riwayat[k.kunci] ? "ON" : "OFF"}`,
+          );
+        }
+      }
+      if (lamaK.kirimFoto !== konfig.kirimFoto) {
+        perubahan.push(`Kirim foto bukti: ${konfig.kirimFoto ? "ON" : "OFF"}`);
+      }
+      if (lamaK.kirimMaps !== konfig.kirimMaps) {
+        perubahan.push(`Kirim tautan maps: ${konfig.kirimMaps ? "ON" : "OFF"}`);
+      }
+      if (lamaK.ambangAlpaMenit !== konfig.ambangAlpaMenit) {
+        perubahan.push(`Ambang alpa: ${konfig.ambangAlpaMenit} menit`);
+      }
+      if (lamaK.pengingatAntreanJam !== konfig.pengingatAntreanJam) {
+        perubahan.push(`Pengingat antrean: ${konfig.pengingatAntreanJam} jam`);
+      }
+      if (perubahan.length) {
+        await catatRiwayatAdmin(db, {
+          kelompok: "pengaturan",
+          simbol: perubahan.some((x) => x.includes("dihapus")) ? "[!]" : "»",
+          admin: konteks.pengguna.nama || "Admin Sekolah",
+          aksi: "Mengubah setelan Bot Telegram",
+          baris: [["Perubahan", perubahan.join(", ")]],
+          ringkas: `Telegram: ${perubahan.join(", ")}`,
+        });
+      }
+    }
     // Sapaan uji ke admin yang baru ditambah (gagal diam bila
     // admin belum pernah /start ke bot — batas Telegram).
     const idLama = new Set(sebelum.konfig.admins.map((a) => a.id));
@@ -2633,11 +2902,27 @@ async function tanganiTelegramUjiPost() {
   }
 }
 
-async function tanganiTelegramDelete() {
+async function tanganiTelegramDelete(konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const statusSebelum = await statusTelegram(db).catch(() => null);
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Memutuskan bot Telegram",
+      baris: [
+        [
+          "Bot",
+          statusSebelum?.botUsername
+            ? `@${statusSebelum.botUsername}`
+            : "Bot Presensi",
+        ],
+      ],
+      ringkas: "Bot Telegram diputuskan",
+    });
     await hapusTokenTelegram(db);
     const status = await statusTelegram(db);
     return NextResponse.json(
@@ -2652,7 +2937,7 @@ async function tanganiTelegramDelete() {
   }
 }
 
-async function tanganiFirebasePost(req: Request) {
+async function tanganiFirebasePost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { serviceAccount?: unknown };
   try {
@@ -2671,6 +2956,16 @@ async function tanganiFirebasePost(req: Request) {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     const status = await simpanFirebaseServer(db, hasil.obj);
+    await catatRiwayatAdmin(db, {
+      kelompok: "pengaturan",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Menghubungkan Firebase (push FCM)",
+      baris: [
+        ["Project", status.projectId],
+        ["Catatan", "Kunci Service Account tidak dicatat"],
+      ],
+      ringkas: `Firebase terhubung (${status.projectId})`,
+    });
     return NextResponse.json({ ok: true, ...status });
   } catch (e) {
     return NextResponse.json(
@@ -2680,12 +2975,20 @@ async function tanganiFirebasePost(req: Request) {
   }
 }
 
-async function tanganiFirebaseDelete() {
+async function tanganiFirebaseDelete(konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
     await hapusFirebaseServer(db);
+    await catatRiwayatAdmin(db, {
+      kelompok: "pengaturan",
+      simbol: "[!]",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Memutuskan Firebase (push FCM)",
+      baris: [["Firebase", "Service Account dihapus dari server"]],
+      ringkas: "Firebase diputuskan",
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -2837,7 +3140,7 @@ async function tanganiJadwalPdfFileGet(req: Request) {
   }
 }
 
-async function tanganiJadwalPdfChunkPost(req: Request) {
+async function tanganiJadwalPdfChunkPost(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: {
     id?: unknown;
@@ -2943,6 +3246,21 @@ async function tanganiJadwalPdfChunkPost(req: Request) {
       data: isi.data,
       unggahanId: (isi.unggahanId as string).trim(),
     });
+    if (tuntas) {
+      const daftar = await daftarJadwalPdfTersedia(db).catch(() => []);
+      const berkas = daftar.find((m) => m.id === isi.id);
+      await catatRiwayatAdmin(db, {
+        kelompok: "data",
+        admin: konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Menerbitkan dokumen jadwal PDF",
+        baris: [
+          ["Judul", berkas?.judul ?? judul ?? ""],
+          ["Jenjang", berkas?.jenjang ?? jenjang ?? ""],
+          ["Berkas", berkas?.namaBerkas ?? namaBerkas ?? ""],
+        ],
+        ringkas: `Jadwal PDF diterbitkan: ${berkas?.judul ?? judul ?? ""}`,
+      });
+    }
     return NextResponse.json({ ok: true, urutan, total, tuntas });
   } catch (e) {
     return NextResponse.json(
@@ -2952,7 +3270,7 @@ async function tanganiJadwalPdfChunkPost(req: Request) {
   }
 }
 
-async function tanganiJadwalPdfDelete(req: Request) {
+async function tanganiJadwalPdfDelete(req: Request, konteks: KonteksSesi) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   const id = new URL(req.url).searchParams.get("id") ?? "";
   if (!id || id.length > 200) {
@@ -2964,7 +3282,19 @@ async function tanganiJadwalPdfDelete(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const daftarSebelum = await daftarJadwalPdfTersedia(db).catch(() => []);
+    const berkasSebelum = daftarSebelum.find((m) => m.id === id);
     await hapusJadwalPdf(db, id);
+    await catatRiwayatAdmin(db, {
+      kelompok: "data",
+      admin: konteks.pengguna.nama || "Admin Sekolah",
+      aksi: "Menghapus dokumen jadwal PDF",
+      baris: [
+        ["Judul", berkasSebelum?.judul ?? id],
+        ["Jenjang", berkasSebelum?.jenjang ?? ""],
+      ],
+      ringkas: `Jadwal PDF dihapus: ${berkasSebelum?.judul ?? id}`,
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -2997,6 +3327,46 @@ function infoPerangkatDari(isi: Record<string, unknown>) {
         ? (info.lokasi as Record<string, unknown>)
         : null,
   };
+}
+
+function labelPerangkatRiwayat(isi: Record<string, unknown>): string {
+  const info = infoPerangkatDari(isi);
+  const apk = info.infoApk as Record<string, unknown> | null;
+  if (apk && (apk.model || apk.merek || apk.brand)) {
+    return `Aplikasi Android ${String(apk.merek ?? apk.brand ?? "")} ${String(apk.model ?? "")}`.trim();
+  }
+  const ua = info.ua;
+  if (/Android/i.test(ua)) return "Android";
+  if (/iPhone|iPad/i.test(ua)) return "iPhone/iPad";
+  if (/Windows/i.test(ua)) return "Windows";
+  if (/Macintosh/i.test(ua)) return "Mac";
+  if (/Linux/i.test(ua)) return "Linux";
+  return "";
+}
+
+async function catatLoginAdmin(
+  db: ReturnType<typeof buatKlienTurso>,
+  akun: { email: string; nama: string; peran: string },
+  isi: Record<string, unknown>,
+  ip: string | null,
+  lewat2fa: boolean,
+): Promise<void> {
+  if (!PERAN_ADMIN.includes(akun.peran)) return;
+  await catatRiwayatAdmin(db, {
+    kelompok: "keamanan",
+    simbol: "✓",
+    admin: akun.nama || "Admin Sekolah",
+    aksi: lewat2fa
+      ? "Login Admin Sekolah berhasil (2FA)"
+      : "Login Admin Sekolah berhasil",
+    baris: [
+      ["Akun", akun.email],
+      ["Peran", akun.peran === "pemilik" ? "Pemilik" : "Admin Sekolah"],
+      ["Perangkat", labelPerangkatRiwayat(isi)],
+      ["IP", ip ?? ""],
+    ],
+    ringkas: `Login ${akun.nama || akun.email}`,
+  });
 }
 
 function responsSesiBerhasil(hasil: {
@@ -3055,6 +3425,28 @@ async function tanganiAuthLogin(req: Request) {
       info: infoPerangkatDari(isi),
     });
     if (!hasil.ok) {
+      // Login gagal akun admin dicatat TANPA sandi; pengiriman ke
+      // General mengikuti switch Login Gagal (bawaan OFF).
+      try {
+        const sasaran = await cariPengguna(db, identitas);
+        if (sasaran && PERAN_ADMIN.includes(sasaran.peran)) {
+          await catatRiwayatAdmin(db, {
+            kelompok: "login-gagal",
+            simbol: "[!]",
+            admin: sasaran.nama || "Admin Sekolah",
+            aksi: "Login Admin Sekolah gagal",
+            baris: [
+              ["Akun", sasaran.email],
+              ["Perangkat", labelPerangkatRiwayat(isi)],
+              ["IP", ipDariPermintaan(req) ?? ""],
+              ["Keterangan", hasil.pesan ?? "Kredensial ditolak"],
+            ],
+            ringkas: `Login gagal ${sasaran.nama || sasaran.email}`,
+          });
+        }
+      } catch {
+        /* abaikan */
+      }
       return NextResponse.json(
         {
           ok: false,
@@ -3076,6 +3468,9 @@ async function tanganiAuthLogin(req: Request) {
         },
         { headers: { "Cache-Control": "no-store" } },
       );
+    }
+    if (hasil.akun) {
+      await catatLoginAdmin(db, hasil.akun, isi, ipDariPermintaan(req), false);
     }
     return responsSesiBerhasil(hasil, isi.ingatSaya === true);
   } catch (e) {
@@ -3136,6 +3531,9 @@ async function tanganiAuthVerifikasi(req: Request) {
         },
         { status: 401, headers: { "Cache-Control": "no-store" } },
       );
+    }
+    if (hasil.akun) {
+      await catatLoginAdmin(db, hasil.akun, isi, ipDariPermintaan(req), true);
     }
     return responsSesiBerhasil(hasil, isi.ingatSaya === true);
   } catch (e) {
@@ -3308,6 +3706,16 @@ async function tanganiAuthSandi(req: Request) {
     }
     // Sesi perangkat ini dipertahankan; sesi lain pengguna tercabut.
     await aturSandiPengguna(db, pengguna, sandiBaru, sesi.id);
+    if (PERAN_ADMIN.includes(pengguna.peran)) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "[!]",
+        admin: pengguna.nama || "Admin Sekolah",
+        aksi: "Mengganti kata sandi sendiri",
+        baris: [["Akun", pengguna.email]],
+        ringkas: `Ganti sandi ${pengguna.nama || pengguna.email}`,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -3354,6 +3762,41 @@ async function tanganiAuthAturSandi(req: Request) {
       return peranDitolak();
     }
     await aturSandiPengguna(db, sasaran, sandiBaru);
+    /* Bila ini penerapan ACC pengajuan ubah/lupa sandi, keputusan
+       dicatat lewat diff domain pengajuan — jangan dobel. Di luar
+       itu (atur sandi awal dari Data Guru / reset), catat di sini. */
+    let adaPengajuanMenunggu = false;
+    try {
+      for (const domain of ["pengajuan-sandi", "lupa-sandi"]) {
+        const def = DEFINISI_DOMAIN[domain];
+        if (!def) continue;
+        const items = (await bacaDomain(db, def)) as Record<string, unknown>[];
+        if (
+          items.some(
+            (it) =>
+              String(it.email ?? "").toLowerCase() === email &&
+              String(it.status ?? "menunggu") === "menunggu",
+          )
+        ) {
+          adaPengajuanMenunggu = true;
+        }
+      }
+    } catch {
+      /* abaikan */
+    }
+    if (!adaPengajuanMenunggu) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "[!]",
+        admin: gerbang.konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengatur kata sandi akun",
+        baris: [
+          ["Akun", sasaran.nama ? `${sasaran.nama} (${sasaran.email})` : sasaran.email],
+          ["Catatan", "Kata sandi tidak dicatat"],
+        ],
+        ringkas: `Atur sandi ${sasaran.nama || sasaran.email}`,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -3405,6 +3848,17 @@ async function tanganiAuthAturEmail(req: Request) {
       sql: "UPDATE sesi_server SET email = ? WHERE pengguna_id = ?",
       args: [emailBaru, pengguna.id],
     });
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: pengguna.nama || "Pemilik",
+      aksi: "Mengubah email akun pemilik",
+      baris: [
+        ["Email Lama", pengguna.email],
+        ["Email Baru", emailBaru],
+      ],
+      ringkas: "Email pemilik diganti",
+    });
     return NextResponse.json({ ok: true, email: emailBaru });
   } catch (e) {
     return NextResponse.json(
@@ -3435,11 +3889,32 @@ async function tanganiAuthPengguna(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const sebelumPengguna = await penggunaDariEmail(db, email).catch(() => null);
     const pengguna = await buatAtauPerbaruiPengguna(db, {
       email,
       nama: teksIsi(isi, "nama"),
       peran,
       sandi: teksIsi(isi, "sandi") || undefined,
+    });
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: peran === "guru" ? "[!]" : "»",
+      admin: gerbang.konteks.pengguna.nama || "Pemilik",
+      aksi: sebelumPengguna
+        ? "Mengubah akun pengguna"
+        : "Menambah akun pengguna",
+      baris: [
+        ["Akun", pengguna.nama ? `${pengguna.nama} (${pengguna.email})` : pengguna.email],
+        [
+          "Peran",
+          peran === "pemilik"
+            ? "Pemilik"
+            : peran === "admin"
+              ? "Admin Sekolah"
+              : "Guru",
+        ],
+      ],
+      ringkas: `${sebelumPengguna ? "Ubah" : "Tambah"} akun ${pengguna.nama || pengguna.email} (${peran})`,
     });
     return NextResponse.json({
       ok: true,
@@ -3475,6 +3950,8 @@ async function tanganiAuthPenggunaCabut(req: Request) {
         { status: 400 },
       );
     }
+    const namaSasaranCabut = sasaran.nama;
+    const emailSasaranCabut = sasaran.email;
     // Cabut hak admin: pengguna yang juga guru dataset kembali
     // menjadi guru; pengguna khusus admin dinonaktifkan.
     if (sasaran.guruId) {
@@ -3492,6 +3969,21 @@ async function tanganiAuthPenggunaCabut(req: Request) {
         args: [sasaran.id],
       });
     }
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: gerbang.konteks.pengguna.nama || "Pemilik",
+      aksi: "Mencabut hak Admin Sekolah",
+      baris: [
+        [
+          "Akun",
+          namaSasaranCabut
+            ? `${namaSasaranCabut} (${emailSasaranCabut})`
+            : emailSasaranCabut,
+        ],
+      ],
+      ringkas: `Cabut admin ${namaSasaranCabut || emailSasaranCabut}`,
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -3590,6 +4082,16 @@ async function tanganiAuthResetOperator(req: Request) {
       );
     }
     await aturSandiPengguna(db, sasaran, sandiBaru);
+    await catatRiwayatAdmin(db, {
+      kelompok: "keamanan",
+      simbol: "[!]",
+      admin: "Operator",
+      aksi: "Reset kata sandi lewat jalur operator",
+      baris: [
+        ["Akun", sasaran.nama ? `${sasaran.nama} (${sasaran.email})` : sasaran.email],
+      ],
+      ringkas: `Reset sandi operator ${sasaran.nama || sasaran.email}`,
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -3670,6 +4172,16 @@ async function tanganiAuthTotpKonfirmasi(req: Request) {
         { status: 401 },
       );
     }
+    if (PERAN_ADMIN.includes(gerbang.konteks.pengguna.peran)) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "✓",
+        admin: gerbang.konteks.pengguna.nama || "Admin Sekolah",
+        aksi: "Mengaktifkan 2FA (autentikator)",
+        baris: [["Akun", gerbang.konteks.pengguna.email]],
+        ringkas: `2FA aktif ${gerbang.konteks.pengguna.nama || gerbang.konteks.pengguna.email}`,
+      });
+    }
     return NextResponse.json(
       { ok: true, kodePemulihan: hasil.kodePemulihan ?? [] },
       { headers: { "Cache-Control": "no-store" } },
@@ -3736,6 +4248,16 @@ async function tanganiAuthTotpNonaktif(req: Request) {
       );
     }
     await nonaktifkanTotpServer(db, pengguna);
+    if (PERAN_ADMIN.includes(pengguna.peran)) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "[!]",
+        admin: pengguna.nama || "Admin Sekolah",
+        aksi: "Menonaktifkan 2FA (autentikator)",
+        baris: [["Akun", pengguna.email]],
+        ringkas: `2FA nonaktif ${pengguna.nama || pengguna.email}`,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(
@@ -3781,6 +4303,19 @@ async function tanganiAuthKodePemulihanBuat(req: Request) {
           daftar.map((kode) => ({ kode, terpakai: false })),
         );
       }
+    }
+    if (PERAN_ADMIN.includes(pengguna.peran)) {
+      await catatRiwayatAdmin(db, {
+        kelompok: "keamanan",
+        simbol: "[!]",
+        admin: pengguna.nama || "Admin Sekolah",
+        aksi: "Membuat ulang kode pemulihan 2FA",
+        baris: [
+          ["Akun", pengguna.email],
+          ["Catatan", "Kode tidak dicatat"],
+        ],
+        ringkas: `Kode pemulihan dibuat ulang ${pengguna.nama || pengguna.email}`,
+      });
     }
     return NextResponse.json(
       { ok: true, kodePemulihan: daftar },
@@ -3932,7 +4467,7 @@ export async function GET(req: Request, { params }: Konteks) {
   // Pemilik saja: backup memuat hash sandi & secret TOTP.
   if (j.length === 1 && j[0] === "backup") {
     const g = await gerbangSesi(req, PERAN_PEMILIK);
-    return "respons" in g ? g.respons : tanganiBackupGet();
+    return "respons" in g ? g.respons : tanganiBackupGet(g.konteks);
   }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config-admin") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
@@ -4009,7 +4544,7 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "auth" && j[1] === "atur-sandi") return tanganiAuthAturSandi(req);
   if (j.length === 1 && j[0] === "pulihkan") {
     const g = await gerbangSesi(req, PERAN_PEMILIK);
-    return "respons" in g ? g.respons : tanganiPulihkanPost(req);
+    return "respons" in g ? g.respons : tanganiPulihkanPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "reset") {
     const g = await gerbangSesi(req, PERAN_PEMILIK);
@@ -4017,39 +4552,39 @@ export async function POST(req: Request, { params }: Konteks) {
   }
   if (j.length === 2 && j[0] === "captcha" && j[1] === "config") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiCaptchaConfigPost(req);
+    return "respons" in g ? g.respons : tanganiCaptchaConfigPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "pedoman" && j[1] === "chunk") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiPedomanChunkPost(req);
+    return "respons" in g ? g.respons : tanganiPedomanChunkPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "nama-sekolah") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiNamaSekolahPost(req);
+    return "respons" in g ? g.respons : tanganiNamaSekolahPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "sumber-peta") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiSumberPetaPost(req);
+    return "respons" in g ? g.respons : tanganiSumberPetaPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "metode-pembayaran") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiMetodePembayaranPost(req);
+    return "respons" in g ? g.respons : tanganiMetodePembayaranPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "kontak-bantuan") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiKontakBantuanPost(req);
+    return "respons" in g ? g.respons : tanganiKontakBantuanPost(req, g.konteks);
   }
   if (j.length === 1 && j[0] === "firebase") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiFirebasePost(req);
+    return "respons" in g ? g.respons : tanganiFirebasePost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "telegram" && j[1] === "token") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiTelegramTokenPost(req);
+    return "respons" in g ? g.respons : tanganiTelegramTokenPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "telegram" && j[1] === "konfig") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiTelegramKonfigPost(req);
+    return "respons" in g ? g.respons : tanganiTelegramKonfigPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "telegram" && j[1] === "uji") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
@@ -4061,7 +4596,7 @@ export async function POST(req: Request, { params }: Konteks) {
   }
   if (j.length === 2 && j[0] === "jadwal-pdf" && j[1] === "chunk") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiJadwalPdfChunkPost(req);
+    return "respons" in g ? g.respons : tanganiJadwalPdfChunkPost(req, g.konteks);
   }
   // Pemilik saja.
   if (j.length === 2 && j[0] === "auth" && j[1] === "atur-email") return tanganiAuthAturEmail(req);
@@ -4074,7 +4609,7 @@ export async function DELETE(req: Request, { params }: Konteks) {
   const j = params.jalur ?? [];
   if (j.length === 1 && j[0] === "pedoman") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiPedomanDelete(req);
+    return "respons" in g ? g.respons : tanganiPedomanDelete(req, g.konteks);
   }
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") {
     const g = await gerbangSesi(req);
@@ -4086,11 +4621,11 @@ export async function DELETE(req: Request, { params }: Konteks) {
   }
   if (j.length === 1 && j[0] === "firebase") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiFirebaseDelete();
+    return "respons" in g ? g.respons : tanganiFirebaseDelete(g.konteks);
   }
   if (j.length === 1 && j[0] === "telegram") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiTelegramDelete();
+    return "respons" in g ? g.respons : tanganiTelegramDelete(g.konteks);
   }
   if (j.length === 2 && j[0] === "fcm" && j[1] === "token") {
     const g = await gerbangSesi(req);
@@ -4098,7 +4633,7 @@ export async function DELETE(req: Request, { params }: Konteks) {
   }
   if (j.length === 1 && j[0] === "jadwal-pdf") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
-    return "respons" in g ? g.respons : tanganiJadwalPdfDelete(req);
+    return "respons" in g ? g.respons : tanganiJadwalPdfDelete(req, g.konteks);
   }
   return jalurTidakDikenal();
 }
