@@ -324,6 +324,19 @@ export default function IzinPage() {
       );
       return;
     }
+    /* Mode Ditunjuk: guru pengganti dihitung per jam sesi, jadi
+       sesi wajib dipilih dulu bila ada jadwal pada tanggal mulai —
+       tanpa sesi, tidak ada yang bisa ditunjuk menggantikan. */
+    if (
+      modePiket === "ditunjuk" &&
+      sesiPilihan.length > 0 &&
+      sesiIds.length === 0
+    ) {
+      setError(
+        "Mode Ditunjuk aktif: pilih sesi/jadwal dulu pada kartu Pilih Mata Pelajaran & JP, lalu pilih guru pengganti yang kosong di jam sesi tersebut.",
+      );
+      return;
+    }
     if (!alasan.trim()) {
       setError("Alasan izin wajib diisi.");
       return;
@@ -729,7 +742,7 @@ export default function IzinPage() {
               </div>
             </section>
 
-            {modePiket === "ditunjuk" && sesiIds.length > 0 && (
+            {modePiket === "ditunjuk" && (
               <section className="p-card">
                 <div className="z-card-head">
                   <h2 className="z-card-title">Guru Pengganti</h2>
@@ -740,6 +753,22 @@ export default function IzinPage() {
                   yang muncul. Pilihan wajib; guru terpilih menerima
                   notifikasi penunjukan.
                 </p>
+                {sesiPilihan.length === 0 ? (
+                  <p className="zg-petunjuk" role="note">
+                    Tidak ada jadwal mengajar pada tanggal ini, jadi
+                    tidak ada sesi yang perlu digantikan. Izin tetap
+                    dapat diajukan; bila ada sesi pada hari lain dalam
+                    rentang ini, Admin Sekolah dapat menunjuk
+                    pengganti manual dari halaman Pengajuan.
+                  </p>
+                ) : sesiIds.length === 0 ? (
+                  <p className="zg-petunjuk" role="note">
+                    Pilih sesi/jadwal dulu pada kartu{" "}
+                    <strong>Pilih Mata Pelajaran &amp; JP</strong> di
+                    atas, lalu pilih guru pengganti yang kosong di jam
+                    sesi tersebut di sini.
+                  </p>
+                ) : null}
                 {sesiPilihan
                   .filter((sesi) => sesiIds.includes(sesi.id))
                   .map((sesi) => {

@@ -24,10 +24,13 @@
 import {
   daftarPenggantiTersedia,
   daftarReservasi,
+  hariDariYmd,
   normalisasiPetaPengganti,
   sesiIzinBerlakuPada,
+  slugPengganti,
   targetDariSesiIzin,
   validasiPenunjukanIzin,
+  ymdDariLabelTanggal,
   type GuruKandidatPengganti,
   type IzinLike,
   type KonteksPengganti,
@@ -334,9 +337,29 @@ function gabungIzin(
     // pengajuan tetap terkirim dan Admin Sekolah dinotifikasi
     // untuk penunjukan manual (notifikasiPerubahanPengganti).
     if (keadaan?.modePiket === "ditunjuk") {
-      for (const sesiId of Array.isArray(item.sesiIds)
+      // Tanpa sesi terpilih tidak ada jam yang bisa ditunjuk
+      // penggantinya. Bila guru punya jadwal pada tanggal mulai,
+      // sesi wajib dipilih dulu (form menampilkan petunjuknya);
+      // tanpa jadwal hari itu izin tetap sah tanpa pengganti.
+      const sesiIdsItem = Array.isArray(item.sesiIds)
         ? (item.sesiIds as string[])
-        : []) {
+        : [];
+      if (sesiIdsItem.length === 0) {
+        const hariMulai = hariDariYmd(ymdDariLabelTanggal(teks(item.mulai)));
+        const slugIzin = slugPengganti(teks(item.guru));
+        const adaJadwal = keadaan.konteks.jadwal.some(
+          (e) => e.guruSlug === slugIzin && e.hari === hariMulai,
+        );
+        if (adaJadwal) {
+          return {
+            ok: false,
+            status: 400,
+            pesan:
+              "Mode Ditunjuk aktif: pilih sesi/jadwal dulu, lalu pilih guru pengganti yang kosong di jam sesi tersebut.",
+          };
+        }
+      }
+      for (const sesiId of sesiIdsItem) {
         if (peta[sesiId]?.status === "ditunjuk") continue;
         const target = targetDariSesiIzin(
           item as unknown as IzinLike,

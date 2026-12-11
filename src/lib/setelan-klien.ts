@@ -170,6 +170,7 @@ function tarikSetelan(nama: string, opsi: OpsiTarikSetelan, paksa: boolean): voi
     try {
       const r = await fetch(`/api/db/setelan/${encodeURIComponent(nama)}`, {
         cache: "no-store",
+        headers: { ...headerOtorisasi() },
       });
       if (!r.ok) return;
       const data = (await r.json()) as { ok?: boolean; nilai?: unknown };
@@ -231,6 +232,7 @@ export async function hapusSetelanDiServer(nama: string): Promise<boolean> {
   try {
     const r = await fetch(`/api/db/setelan/${encodeURIComponent(nama)}`, {
       method: "DELETE",
+      headers: { ...headerOtorisasi() },
     });
     return r.ok;
   } catch {
