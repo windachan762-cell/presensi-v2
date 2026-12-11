@@ -189,8 +189,6 @@ export function normalisasiKonfigTelegram(mentah: unknown): KonfigTelegram {
 
 /* ---------- Format pesan gaya bot STB ---------- */
 
-export const GARIS_TELEGRAM = "━━━━━━━━━━━━━━━━━━━━━━";
-
 export interface TombolTelegram {
   teks: string;
   /** callback_data (maks 64 byte) — salah satu callback/url. */
@@ -203,13 +201,117 @@ export interface PesanTelegram {
   tombol: TombolTelegram[][];
 }
 
-function blok(judul: string, baris: [string, string][]): string {
-  const lebar = Math.max(...baris.map(([k]) => k.length));
-  const isi = baris
-    .filter(([, v]) => v !== "")
-    .map(([k, v]) => `${k.padEnd(lebar)} : ${v}`)
-    .join("\n");
-  return `${judul}\n${GARIS_TELEGRAM}\n${isi}`;
+/* Format Opsi B — Tabel Monospace (pilihan user 11 Des 2026):
+   judul tebal ber-simbol, isi blok <pre> label:titik dua sejajar
+   presisi, nilai panjang dibungkus menjorok sejajar (tidak hilang
+   terpotong), tautan di luar blok kode agar bisa diklik. Semua
+   pesan bot lewat formatter bersama ini; teks dinamis di-escape
+   HTML dan pengiriman memakai parse_mode HTML. */
+export const LEBAR_BARIS_TELEGRAM = 34;
+
+export function escapeHtmlTelegram(nilai: string): string {
+  return String(nilai ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/** Bungkus nilai selebar kolom; kata lebih panjang dari kolom
+    (mis. username bot) dipotong keras tanpa kehilangan isi. */
+function bungkusNilai(nilai: string, lebarKolom: number): string[] {
+  const hasil: string[] = [];
+  for (const segmen of String(nilai).split("\n")) {
+    const kata = segmen.split(/\s+/).filter(Boolean);
+    if (!kata.length) continue;
+    let baris = "";
+    for (const k of kata) {
+      let sisa = k;
+      if (sisa.length > lebarKolom) {
+        // Potong seimbang (username bot/email) agar tidak menyisakan
+        // serpihan 1-2 huruf di baris terakhir.
+        const jumlahPotong = Math.ceil(sisa.length / lebarKolom);
+        const lebarPotong = Math.ceil(sisa.length / jumlahPotong);
+        while (sisa.length > lebarPotong) {
+          if (baris) {
+            hasil.push(baris);
+            baris = "";
+          }
+          hasil.push(sisa.slice(0, lebarPotong));
+          sisa = sisa.slice(lebarPotong);
+        }
+      }
+      if (!baris) baris = sisa;
+      else if (baris.length + 1 + sisa.length <= lebarKolom) baris += ` ${sisa}`;
+      else {
+        hasil.push(baris);
+        baris = sisa;
+      }
+    }
+    if (baris) hasil.push(baris);
+  }
+  return hasil.length ? hasil : [""];
+}
+
+function barisTabel(baris: [string, string][]): string[] {
+  const bersih = baris.filter(([, v]) => String(v ?? "").trim() !== "");
+  const lebar = Math.max(...bersih.map(([k]) => k.length), 1);
+  const lebarNilai = Math.max(LEBAR_BARIS_TELEGRAM - lebar - 2, 10);
+  const indent = " ".repeat(lebar + 2);
+  const hasil: string[] = [];
+  for (const [k, v] of bersih) {
+    const potongan = bungkusNilai(String(v), lebarNilai);
+    hasil.push(`${k.padEnd(lebar)}: ${potongan[0]}`);
+    for (const lanjutan of potongan.slice(1)) hasil.push(`${indent}${lanjutan}`);
+  }
+  return hasil;
+}
+
+export interface OpsiBlokTelegram {
+  /** Tautan di luar blok kode (mis. Maps) agar bisa diklik. */
+  tautan?: { teks: string; url: string };
+  /** Baris bebas di dalam blok sesudah tabel (rincian gabungan). */
+  rincian?: string[];
+}
+
+export function blok(
+  judul: string,
+  baris: [string, string][],
+  opsi: OpsiBlokTelegram = {},
+): string {
+  const isi = barisTabel(baris);
+  if (opsi.rincian?.length) {
+    isi.push("-".repeat(LEBAR_BARIS_TELEGRAM));
+    for (const r of opsi.rincian) {
+      const cocok = /^(\d+\.\s)(.*)$/.exec(r);
+      const awalan = cocok ? cocok[1] : "";
+      const potongan = bungkusNilai(
+        cocok ? cocok[2] : r,
+        LEBAR_BARIS_TELEGRAM - awalan.length,
+      );
+      isi.push(`${awalan}${potongan[0]}`);
+      for (const lanjutan of potongan.slice(1)) {
+        isi.push(`${" ".repeat(awalan.length)}${lanjutan}`);
+      }
+    }
+  }
+  let teks = `<b>${escapeHtmlTelegram(judul)}</b>\n<pre>${escapeHtmlTelegram(isi.join("\n"))}</pre>`;
+  if (opsi.tautan?.url) {
+    teks += `\n<a href="${escapeHtmlTelegram(opsi.tautan.url).replace(/"/g, "&quot;")}">${escapeHtmlTelegram(opsi.tautan.teks)}</a>`;
+  }
+  return teks;
+}
+
+/** Potong teks HTML terformat pada batas baris agar tag tidak
+    terbelah (caption foto Telegram maks 1024). */
+export function potongHtmlTelegram(teks: string, maks: number): string {
+  if (teks.length <= maks) return teks;
+  const penutup = "\n…</pre>";
+  const batas = maks - penutup.length;
+  let potong = teks.slice(0, batas);
+  const barisTerakhir = potong.lastIndexOf("\n");
+  if (barisTerakhir > 0) potong = potong.slice(0, barisTerakhir);
+  if (!potong.includes("</pre>")) potong += penutup;
+  return potong;
 }
 
 export interface KeputusanTelegram {
@@ -287,7 +389,15 @@ export function pesanPresensiMengajar(
       tombol.push([{ teks: "Lihat di Maps", url: d.mapsUrl }]);
     }
   }
-  return { teks: blok(judul, baris), tombol };
+  return {
+    teks: blok(judul, baris, {
+      tautan:
+        tampilMaps && d.mapsUrl
+          ? { teks: "Lihat lokasi di Maps", url: d.mapsUrl }
+          : undefined,
+    }),
+    tombol,
+  };
 }
 
 export function pesanPiket(
@@ -325,7 +435,15 @@ export function pesanPiket(
       tombol.push([{ teks: "Lihat di Maps", url: d.mapsUrl }]);
     }
   }
-  return { teks: blok(judul, baris), tombol };
+  return {
+    teks: blok(judul, baris, {
+      tautan:
+        tampilMaps && d.mapsUrl
+          ? { teks: "Lihat lokasi di Maps", url: d.mapsUrl }
+          : undefined,
+    }),
+    tombol,
+  };
 }
 
 export interface DataPesanIzin {
@@ -472,11 +590,11 @@ export function pesanSandi(d: {
   };
 }
 
-export function pesanRingkasan(judul: string, isi: string): PesanTelegram {
-  return {
-    teks: `${judul}\n${GARIS_TELEGRAM}\n${isi}`,
-    tombol: [],
-  };
+export function pesanRingkasan(
+  judul: string,
+  baris: [string, string][],
+): PesanTelegram {
+  return { teks: blok(judul, baris), tombol: [] };
 }
 
 export function pesanUji(jenisLabel: string, botUsername: string): PesanTelegram {
@@ -643,7 +761,7 @@ export function pesanRiwayatAdmin(e: EntriRiwayatAdmin): string {
     const nilai = saringRahasiaRiwayat(v, 400);
     if (nilai) baris.push([k.slice(0, 24), nilai]);
   }
-  baris.push(["Waktu", `${e.padaWib} WIB via ${e.via}`]);
+  baris.push(["Waktu", `${e.padaWib} WIB · via ${e.via}`]);
   return blok(`${simbol} RIWAYAT · ${labelKelompokRiwayat(e.kelompok)}`, baris);
 }
 
@@ -658,33 +776,25 @@ export function pesanRiwayatGabungan(
   const kepala: [string, string][] = [
     ["Admin", saringRahasiaRiwayat(pertama.admin, 120) || "Admin Sekolah"],
     ["Aksi", `${saringRahasiaRiwayat(pertama.aksi, 160)} (${entri.length} aksi)`],
+    ["Waktu", `${pertama.padaWib} WIB · via ${pertama.via}`],
   ];
   const rincian = entri.map((e, i) => {
     const teksRingkas =
       saringRahasiaRiwayat(e.ringkas || e.aksi, 220) || e.aksi;
     return `${i + 1}. ${teksRingkas}`;
   });
-  let teks =
-    blok(
-      `${simbol} RIWAYAT · ${labelKelompokRiwayat(pertama.kelompok)}`,
-      kepala,
-    ) +
-    `\n${GARIS_TELEGRAM}\n` +
-    rincian.join("\n") +
-    `\n${GARIS_TELEGRAM}\nWaktu : ${pertama.padaWib} WIB via ${pertama.via}`;
+  const judul = `${simbol} RIWAYAT · ${labelKelompokRiwayat(pertama.kelompok)}`;
+  let teks = blok(judul, kepala, { rincian });
   if (teks.length > 3900) {
     let tampil = rincian.length;
     while (tampil > 1 && teks.length > 3900) {
       tampil -= 1;
-      teks =
-        blok(
-          `${simbol} RIWAYAT · ${labelKelompokRiwayat(pertama.kelompok)}`,
-          kepala,
-        ) +
-        `\n${GARIS_TELEGRAM}\n` +
-        rincian.slice(0, tampil).join("\n") +
-        `\n… dan ${rincian.length - tampil} aksi lain (lihat audit di aplikasi)` +
-        `\n${GARIS_TELEGRAM}\nWaktu : ${pertama.padaWib} WIB via ${pertama.via}`;
+      teks = blok(judul, kepala, {
+        rincian: [
+          ...rincian.slice(0, tampil),
+          `… dan ${rincian.length - tampil} aksi lain (lihat audit di aplikasi)`,
+        ],
+      });
     }
   }
   return teks;

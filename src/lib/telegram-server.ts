@@ -18,7 +18,10 @@ import { normalisasiSaklarJenisGlobal, type ItemNotif, type PeristiwaNotif } fro
 import { normalisasiPetaPengganti, targetDariSesiIzin, type EntriJadwalLike } from "./pengganti-inti";
 import { kodeSesiDariItem } from "./kebijakan-akses-server";
 import {
+  blok,
   DAFTAR_TOPIK_TELEGRAM,
+  escapeHtmlTelegram,
+  potongHtmlTelegram,
   deteksiAlpa,
   idTelegramSah,
   konfigTelegramBawaan,
@@ -597,6 +600,8 @@ export async function cobaKirimAntreanTelegram(
       continue;
     }
     const pesan: PesanTelegram = { teks: payload.teks, tombol: payload.tombol ?? [] };
+    // Antrean lama format polos: escape agar parse_mode HTML tidak menolak.
+    if (!pesan.teks.startsWith("<b>")) pesan.teks = escapeHtmlTelegram(pesan.teks);
     if (payload.riwayatKunciPesan) {
       // Teks gabungan dibuat ulang dari daftar entri terkini agar
       // kiriman pertama yang tertunda pun memuat semua rincian.
@@ -616,10 +621,11 @@ export async function cobaKirimAntreanTelegram(
         const params: Record<string, unknown> = {
           chat_id: p.chatId,
           message_id: p.messageId,
+          parse_mode: "HTML",
           reply_markup: markupTombol(pesan) ?? { inline_keyboard: [] },
         };
         if (p.berfoto) {
-          params.caption = pesan.teks.slice(0, 1024);
+          params.caption = potongHtmlTelegram(pesan.teks, 1024);
           hasil = await apiTelegram(rahasia.token, "editMessageCaption", params);
         } else {
           params.text = pesan.teks;
@@ -631,7 +637,7 @@ export async function cobaKirimAntreanTelegram(
         }
       } else {
         const chatId = payload.chatId ?? "";
-        const params: Record<string, unknown> = { chat_id: chatId };
+        const params: Record<string, unknown> = { chat_id: chatId, parse_mode: "HTML" };
         if (payload.threadId) params.message_thread_id = payload.threadId;
         const markup = markupTombol(pesan);
         if (markup) params.reply_markup = markup;
@@ -639,7 +645,7 @@ export async function cobaKirimAntreanTelegram(
           ? await fotoBuktiUntukTelegram(db, payload.fotoId)
           : null;
         if (foto) {
-          params.caption = pesan.teks.slice(0, 1024);
+          params.caption = potongHtmlTelegram(pesan.teks, 1024);
           hasil = await apiTelegram(rahasia.token, "sendPhoto", params, foto);
           berfoto = hasil.ok;
           if (!hasil.ok) {
@@ -769,7 +775,7 @@ export async function catatRiwayatAdmin(
             [k.slice(0, 24), saringRahasiaRiwayat(v, 400)] as [string, string],
         )
         .filter(([, v]) => v !== ""),
-      padaWib: `${labelTanggalPanjang(wib.tanggal)} · ${wib.jam}`,
+      padaWib: `${labelTanggal(wib.tanggal)} · ${wib.jam}`,
       via: masukan.via ?? "Aplikasi",
       kunciGabung: masukan.kunciGabung,
       ringkas: masukan.ringkas
@@ -1750,7 +1756,7 @@ async function kirimTeksLangsung(
 ): Promise<number> {
   const rahasia = await bacaRahasiaBot(db);
   if (!rahasia) return 0;
-  const params: Record<string, unknown> = { chat_id: chatId, text: isi };
+  const params: Record<string, unknown> = { chat_id: chatId, text: isi, parse_mode: "HTML" };
   if (threadId) params.message_thread_id = threadId;
   if (replyTo) params.reply_to_message_id = replyTo;
   if (forceReply) params.reply_markup = { force_reply: true, selective: true };
@@ -1807,7 +1813,11 @@ export async function tanganiUpdateTelegram(
     const promptId = await kirimTeksLangsung(
       db,
       chatId,
-      `» ALASAN PENOLAKAN\n━━━━━━━━━━━━━━━━━━━━━━\n${admin.nama || "Admin Sekolah"}, balas pesan ini dengan alasan menolak.\nAlasan akan sampai ke guru. Ketik batal untuk membatalkan.`,
+      blok("» ALASAN PENOLAKAN", [
+        ["Admin", admin.nama || "Admin Sekolah"],
+        ["Tugas", "Balas pesan ini dengan alasan menolak"],
+        ["Catatan", "Alasan akan sampai ke guru. Ketik batal untuk membatalkan"],
+      ]),
       cb.message?.message_thread_id ?? (pesan.threadId || undefined),
       cb.message?.message_id,
       true,
@@ -1882,11 +1892,11 @@ export async function tanganiUpdateTelegram(
       delete pending[String(admin.id)];
       await simpanPengaturan(db, KUNCI_TOLAK_PENDING, pending);
       if (/^batal$/i.test(isiTeks)) {
-        await kirimTeksLangsung(db, chatId, "Penolakan dibatalkan. Pengajuan tetap menunggu keputusan.", msg.message_thread_id);
+        await kirimTeksLangsung(db, chatId, blok("» PENOLAKAN DIBATALKAN", [["Status", "Pengajuan tetap menunggu keputusan"]]), msg.message_thread_id);
         return;
       }
       const hasil = await putuskanDariTelegram(db, milik.kode, "tolak", admin, isiTeks.slice(0, 500));
-      await kirimTeksLangsung(db, chatId, hasil.pesan, msg.message_thread_id);
+      await kirimTeksLangsung(db, chatId, blok(hasil.ok ? "✓ KEPUTUSAN TERCATAT" : "[!] KEPUTUSAN GAGAL", [["Keterangan", hasil.pesan]]), msg.message_thread_id);
       return;
     }
   }
@@ -1899,7 +1909,10 @@ export async function tanganiUpdateTelegram(
     await kirimTeksLangsung(
       db,
       chatId,
-      `ID Telegram Anda: ${msg.from?.id ?? "-"}\nBerikan ID ini ke Admin Sekolah untuk didaftarkan sebagai admin bot (maksimal 5).`,
+      blok("» ID TELEGRAM ANDA", [
+        ["ID", String(msg.from?.id ?? "-")],
+        ["Langkah", "Berikan ID ini ke Admin Sekolah untuk didaftarkan sebagai admin bot (maksimal 5)"],
+      ]),
       msg.message_thread_id,
     );
     return;
@@ -1909,8 +1922,16 @@ export async function tanganiUpdateTelegram(
       db,
       chatId,
       admin
-        ? `Assalamu'alaikum, ${admin.nama || "Admin Sekolah"}. Anda terdaftar sebagai admin bot Presensi. Keputusan ACC/Tolak dilakukan dari tombol di grup Admin Sekolah.`
-        : "Assalamu'alaikum. Bot ini khusus Admin Sekolah. Ketik /id untuk melihat ID Telegram Anda.",
+        ? blok("» BOT PRESENSI", [
+            ["Salam", `Assalamu'alaikum, ${admin.nama || "Admin Sekolah"}`],
+            ["Status", "Anda terdaftar sebagai admin bot Presensi"],
+            ["Keputusan", "ACC/Tolak dari tombol di grup Admin Sekolah"],
+          ])
+        : blok("» BOT PRESENSI", [
+            ["Salam", "Assalamu'alaikum"],
+            ["Status", "Bot ini khusus Admin Sekolah"],
+            ["Langkah", "Ketik /id untuk melihat ID Telegram Anda"],
+          ]),
       msg.message_thread_id,
     );
     return;
@@ -1920,7 +1941,10 @@ export async function tanganiUpdateTelegram(
       await kirimTeksLangsung(
         db,
         chatId,
-        "Akun ini tidak terdaftar sebagai Admin Sekolah. Daftarkan ID Telegram Anda dulu di menu Admin → Telegram.",
+        blok("[!] TIDAK TERDAFTAR", [
+          ["Status", "Akun ini tidak terdaftar sebagai Admin Sekolah"],
+          ["Langkah", "Daftarkan ID Telegram Anda dulu di menu Admin → Telegram"],
+        ]),
         msg.message_thread_id,
       );
     }
@@ -1928,7 +1952,7 @@ export async function tanganiUpdateTelegram(
   }
   if (perintah === "/tautkan") {
     if (tipeChat !== "group" && tipeChat !== "supergroup") {
-      await kirimTeksLangsung(db, chatId, "Perintah /tautkan dipakai di dalam grup forum Admin Sekolah.", msg.message_thread_id);
+      await kirimTeksLangsung(db, chatId, blok("[!] PERINTAH /TAUTKAN", [["Keterangan", "Dipakai di dalam grup forum Admin Sekolah"]]), msg.message_thread_id);
       return;
     }
     konfig.grupId = chatId;
@@ -1937,7 +1961,11 @@ export async function tanganiUpdateTelegram(
     await kirimTeksLangsung(
       db,
       chatId,
-      `» GRUP TERTAUT\n━━━━━━━━━━━━━━━━━━━━━━\nGrup : ${konfig.grupNama || chatId}\nStatus : Terhubung ✓\nLangkah berikut: di tiap topik ketik /topik mengajar, /topik piket, /topik izin, /topik alpa (dan banding/sandi/ringkasan bila dipakai), atau isi ID topik manual di menu Admin → Telegram.`,
+      blok("» GRUP TERTAUT", [
+        ["Grup", konfig.grupNama || chatId],
+        ["Status", "Terhubung ✓"],
+        ["Langkah", "Di tiap topik ketik /topik mengajar, /topik piket, /topik izin, /topik alpa (dan banding/sandi/ringkasan bila dipakai), atau isi ID topik manual di menu Admin → Telegram"],
+      ]),
       msg.message_thread_id,
     );
     return;
@@ -1947,7 +1975,11 @@ export async function tanganiUpdateTelegram(
       await kirimTeksLangsung(
         db,
         chatId,
-        "Topik General adalah topik bawaan grup ini dan tidak memakai ID topik. Riwayat Admin otomatis masuk ke General selama grup tertaut dan switch kelompoknya ON di menu Admin → Telegram. Pastikan General tidak disembunyikan/ditutup.",
+        blok("» TOPIK GENERAL", [
+          ["Keterangan", "Topik bawaan grup ini, tidak memakai ID topik"],
+          ["Riwayat", "Otomatis masuk ke General selama grup tertaut dan switch kelompoknya ON di menu Admin → Telegram"],
+          ["Pastikan", "General tidak disembunyikan/ditutup"],
+        ]),
         msg.message_thread_id,
       );
       return;
@@ -1959,7 +1991,10 @@ export async function tanganiUpdateTelegram(
       await kirimTeksLangsung(
         db,
         chatId,
-        "Pakai perintah ini di dalam topik grup: /topik mengajar | piket | izin | alpa | banding | sandi | ringkasan",
+        blok("[!] PERINTAH /TOPIK", [
+          ["Pakai", "Di dalam topik grup"],
+          ["Pilihan", "/topik mengajar | piket | izin | alpa | banding | sandi | ringkasan"],
+        ]),
         msg.message_thread_id,
       );
       return;
@@ -1974,7 +2009,11 @@ export async function tanganiUpdateTelegram(
     await kirimTeksLangsung(
       db,
       chatId,
-      `✓ Topik ini sekarang untuk notifikasi ${label} (topik #${threadId}).`,
+      blok("✓ TOPIK TERTAUT", [
+        ["Notifikasi", label ?? jenis],
+        ["Topik", `#${threadId}`],
+        ["Status", "Aktif ✓"],
+      ]),
       threadId,
     );
   }
@@ -2128,10 +2167,12 @@ export async function jalankanCronTelegram(
         return !Number.isNaN(t) && sekarangMs - t > batasMs;
       });
       if (lama.length) {
-        const isi = pesanRingkasan(
-          "[!] PENGINGAT ANTREAN ACC",
-          `Ada ${lama.length} pengajuan menunggu lebih dari ${konfig.pengingatAntreanJam} jam.\nTotal menunggu: ${menungguSesi.length} presensi · ${menungguIzin.length} izin.\nPutuskan dari tombol di topik masing-masing atau dari aplikasi.`,
-        );
+        const isi = pesanRingkasan("[!] PENGINGAT ANTREAN ACC", [
+          ["Terlambat", `${lama.length} pengajuan menunggu lebih dari ${konfig.pengingatAntreanJam} jam`],
+          ["Presensi", `${menungguSesi.length} menunggu`],
+          ["Izin", `${menungguIzin.length} menunggu`],
+          ["Tindakan", "Putuskan dari tombol di topik masing-masing atau dari aplikasi"],
+        ]);
         const baru = await antrekan(
           db,
           `pengingat-antrean:${wib.tanggal}`,
@@ -2147,10 +2188,12 @@ export async function jalankanCronTelegram(
         if (baru) hasil.pengingat += 1;
       }
       if (wib.menit >= 6 * 60 + 30 && (menungguSesi.length || menungguIzin.length)) {
-        const isi = pesanRingkasan(
-          "» RINGKASAN ANTREAN PAGI",
-          `${labelTanggalPanjang(wib.tanggal)}\nMenunggu keputusan: ${menungguSesi.length} presensi · ${menungguIzin.length} izin.\nPutuskan dari tombol di topik masing-masing atau dari aplikasi.`,
-        );
+        const isi = pesanRingkasan("» RINGKASAN ANTREAN PAGI", [
+          ["Tanggal", labelTanggalPanjang(wib.tanggal)],
+          ["Presensi", `${menungguSesi.length} menunggu keputusan`],
+          ["Izin", `${menungguIzin.length} menunggu keputusan`],
+          ["Tindakan", "Putuskan dari tombol di topik masing-masing atau dari aplikasi"],
+        ]);
         const baru = await antrekan(db, `ringkasan-pagi:${wib.tanggal}`, "ringkasan", {
           aksi: "teks",
           chatId: konfig.grupId,
@@ -2240,7 +2283,13 @@ export async function sapaAdminBaruTelegram(
   const konfig = await bacaKonfigTelegram(db);
   const hasil = await apiTelegram(rahasia.token, "sendMessage", {
     chat_id: admin.id,
-    text: `Assalamu'alaikum, ${admin.nama || "Admin Sekolah"}. Anda terdaftar sebagai admin bot Presensi${konfig.botUsername ? ` @${konfig.botUsername}` : ""}. Tombol Setujui/Tolak di grup Admin Sekolah kini bekerja dari akun Anda.`,
+    parse_mode: "HTML",
+    text: blok("» ADMIN BOT PRESENSI", [
+      ["Salam", `Assalamu'alaikum, ${admin.nama || "Admin Sekolah"}`],
+      ["Bot", konfig.botUsername ? `@${konfig.botUsername}` : "Bot Presensi"],
+      ["Status", "Anda terdaftar sebagai admin bot Presensi"],
+      ["Tombol", "Setujui/Tolak di grup Admin Sekolah kini bekerja dari akun Anda"],
+    ]),
   });
   return hasil.ok;
 }
