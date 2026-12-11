@@ -18,6 +18,7 @@ import { naikkanVersiDomain } from "./versi-domain-server";
 import { kirimPushNotifikasiBaru } from "./fcm-server";
 import { itemNotifBaru } from "./fcm-inti";
 import type { ItemNotif } from "./notifikasi-inti";
+import { jalankanCronTelegram } from "./telegram-server";
 
 export interface RingkasanCron {
   ok: true;
@@ -31,6 +32,9 @@ export interface RingkasanCron {
   fotoTerhapus: number;
   antreanMenunggu: number;
   antreanLama: number;
+  telegramTerkirim: number;
+  telegramGagal: number;
+  telegramAlpa: number;
 }
 
 /** Perbandingan kunci tahan timing; kunci kosong selalu ditolak. */
@@ -104,6 +108,17 @@ export async function jalankanCronServer(
     if (baru.length) await kirimPushNotifikasiBaru(db, baru);
   }
   const foto = await hapusFotoBuktiKedaluwarsa(db);
+  // Bot Telegram: antrean ulang kirim, deteksi guru alpa,
+  // pengingat antrean ACC + ringkasan pagi ke topik ringkasan.
+  // Tanpa token bot tugas ini diam (nol) — cron lain tetap jalan.
+  const telegram = await jalankanCronTelegram(db, sekarangMs).catch(() => ({
+    antreanTerkirim: 0,
+    antreanGagal: 0,
+    alpaBaru: 0,
+    alpaDiperbarui: 0,
+    pengingat: 0,
+    ringkasan: 0,
+  }));
   const domainBerubah: string[] = [];
   if (hasil.sesiBerubah) domainBerubah.push("sesi");
   if (hasil.notifikasiBerubah) domainBerubah.push("notifikasi");
@@ -122,6 +137,9 @@ export async function jalankanCronServer(
     fotoTerhapus: foto.terhapus,
     antreanMenunggu: hasil.hitungan.antreanMenunggu,
     antreanLama: hasil.hitungan.antreanLama,
+    telegramTerkirim: telegram.antreanTerkirim,
+    telegramGagal: telegram.antreanGagal,
+    telegramAlpa: telegram.alpaBaru,
   };
   // Status "Terakhir dijalankan" untuk kartu Cron Eksternal admin.
   await simpanSetelanServer(db, "cron-terakhir", ringkasan);

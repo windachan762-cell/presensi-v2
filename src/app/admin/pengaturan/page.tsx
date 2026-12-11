@@ -248,6 +248,7 @@ export default function PengaturanAdminPage() {
   const [subMode, setSubMode] = useState("Per 2 Minggu");
   const [subModePiket, setSubModePiket] = useState("Mode Bebas");
   const [subFb, setSubFb] = useState("Belum terhubung");
+  const [subTelegram, setSubTelegram] = useState("ACC dari grup Telegram — belum terhubung");
   const [subAntrean, setSubAntrean] = useState("Reset, lupa & ubah kata sandi guru");
   const [modalKeluar, setModalKeluar] = useState(false);
   const [sedangKeluar, setSedangKeluar] = useState(false);
@@ -332,6 +333,25 @@ export default function PengaturanAdminPage() {
           /* abaikan — subjudul mengikuti cermin lokal */
         }
       })();
+      void (async () => {
+        try {
+          const r = await fetch("/api/db/telegram", { cache: "no-store", headers: { ...headerOtorisasi() } });
+          if (!r.ok) return;
+          const data = (await r.json()) as {
+            ok?: boolean;
+            terhubung?: boolean;
+            botUsername?: string;
+            konfig?: { grupNama?: string };
+          };
+          if (data.ok && data.terhubung) {
+            setSubTelegram(
+              `Terhubung · @${data.botUsername || "bot"}${data.konfig?.grupNama ? ` · ${data.konfig.grupNama}` : ""}`,
+            );
+          }
+        } catch {
+          /* abaikan */
+        }
+      })();
       const fb = window.localStorage.getItem(KUNCI_FIREBASE_SA);
       if (fb) {
         try {
@@ -379,6 +399,7 @@ export default function PengaturanAdminPage() {
     { href: "/admin/pengaturan/kontak", judul: "Kontak Bantuan", sub: "Nomor WhatsApp tujuan tombol bantuan guru", ikon: <ChatIcon /> },
     { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Semua jenis notifikasi Admin & Guru + saklar ON/OFF", ikon: <BellIcon /> },
     { href: "/admin/pengaturan/firebase", judul: "Firebase — Notifikasi Push", sub: subFb, ikon: <FlameIcon /> },
+    { href: "/admin/pengaturan/telegram", judul: "Telegram", sub: subTelegram, ikon: <ChatIcon /> },
     { href: "/admin/pengaturan/cron", judul: "Cron Eksternal", sub: "Selesai sesi otomatis lewat cron eksternal", ikon: <RefreshIcon /> },
   ];
 

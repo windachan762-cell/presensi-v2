@@ -1,0 +1,543 @@
+/* Inti murni Bot Telegram Presensi V2 — tanpa akses DB/jaringan,
+   agar format pesan (gaya bot STB: tanpa emoji, simbol ✓/✗/[!],
+   blok label), normalisasi konfigurasi, dan deteksi guru alpa
+   dapat diuji di Node. Dipakai telegram-server + menu Admin. */
+
+export type JenisTopikTelegram =
+  | "mengajar"
+  | "piket"
+  | "izin"
+  | "alpa"
+  | "banding"
+  | "sandi"
+  | "ringkasan";
+
+export const DAFTAR_TOPIK_TELEGRAM: {
+  kunci: JenisTopikTelegram;
+  label: string;
+  sub: string;
+}[] = [
+  { kunci: "mengajar", label: "Presensi Mengajar", sub: "Foto bukti + maps + tombol ACC" },
+  { kunci: "piket", label: "Piket", sub: "Siapa menggantikan siapa + tombol ACC" },
+  { kunci: "izin", label: "Izin", sub: "Izin masuk + kabar sesudah di-ACC" },
+  { kunci: "alpa", label: "Guru Alpa", sub: "Ada JP tapi tidak presensi, tanpa tombol" },
+  { kunci: "banding", label: "Banding", sub: "Banding presensi ditolak + tombol keputusan" },
+  { kunci: "sandi", label: "Pengajuan Sandi", sub: "Pengajuan ubah/lupa kata sandi masuk" },
+  { kunci: "ringkasan", label: "Ringkasan & Pengingat", sub: "Ringkasan pagi + pengingat antrean ACC" },
+];
+
+export interface AdminBotTelegram {
+  /** ID Telegram angka (bukan username). */
+  id: number;
+  nama: string;
+}
+
+export interface TopikTelegram {
+  threadId: number | null;
+  aktif: boolean;
+}
+
+export interface KonfigTelegram {
+  admins: AdminBotTelegram[];
+  grupId: string;
+  grupNama: string;
+  topik: Record<JenisTopikTelegram, TopikTelegram>;
+  kirimFoto: boolean;
+  kirimMaps: boolean;
+  ambangAlpaMenit: number;
+  pengingatAntreanJam: number;
+  botUsername: string;
+  botNama: string;
+}
+
+export const MAKS_ADMIN_BOT = 5;
+
+export function konfigTelegramBawaan(): KonfigTelegram {
+  const topik = {} as Record<JenisTopikTelegram, TopikTelegram>;
+  for (const t of DAFTAR_TOPIK_TELEGRAM) {
+    topik[t.kunci] = { threadId: null, aktif: true };
+  }
+  return {
+    admins: [],
+    grupId: "",
+    grupNama: "",
+    topik,
+    kirimFoto: true,
+    kirimMaps: true,
+    ambangAlpaMenit: 20,
+    pengingatAntreanJam: 6,
+    botUsername: "",
+    botNama: "",
+  };
+}
+
+const teks = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** ID Telegram sah: angka bulat positif (boleh string angka). */
+export function idTelegramSah(v: unknown): number | null {
+  const n =
+    typeof v === "number"
+      ? v
+      : typeof v === "string" && /^\d{1,15}$/.test(v.trim())
+        ? Number(v.trim())
+        : Number.NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export function normalisasiKonfigTelegram(mentah: unknown): KonfigTelegram {
+  const dasar = konfigTelegramBawaan();
+  if (!mentah || typeof mentah !== "object" || Array.isArray(mentah)) {
+    return dasar;
+  }
+  const o = mentah as Record<string, unknown>;
+  if (Array.isArray(o.admins)) {
+    const terlihat = new Set<number>();
+    for (const a of o.admins) {
+      if (!a || typeof a !== "object") continue;
+      const id = idTelegramSah((a as Record<string, unknown>).id);
+      if (!id || terlihat.has(id)) continue;
+      terlihat.add(id);
+      dasar.admins.push({
+        id,
+        nama: teks((a as Record<string, unknown>).nama).slice(0, 80),
+      });
+      if (dasar.admins.length >= MAKS_ADMIN_BOT) break;
+    }
+  }
+  dasar.grupId = teks(o.grupId).slice(0, 40);
+  dasar.grupNama = teks(o.grupNama).slice(0, 120);
+  if (o.topik && typeof o.topik === "object" && !Array.isArray(o.topik)) {
+    const t = o.topik as Record<string, unknown>;
+    for (const d of DAFTAR_TOPIK_TELEGRAM) {
+      const v = t[d.kunci];
+      if (!v || typeof v !== "object") continue;
+      const vv = v as Record<string, unknown>;
+      const thread =
+        typeof vv.threadId === "number" && Number.isSafeInteger(vv.threadId) && vv.threadId > 0
+          ? vv.threadId
+          : null;
+      dasar.topik[d.kunci] = {
+        threadId: thread,
+        aktif: vv.aktif !== false,
+      };
+    }
+  }
+  dasar.kirimFoto = o.kirimFoto !== false;
+  dasar.kirimMaps = o.kirimMaps !== false;
+  const ambang = Number(o.ambangAlpaMenit);
+  if (Number.isFinite(ambang)) {
+    dasar.ambangAlpaMenit = Math.min(240, Math.max(0, Math.round(ambang)));
+  }
+  const pengingat = Number(o.pengingatAntreanJam);
+  if (Number.isFinite(pengingat)) {
+    dasar.pengingatAntreanJam = Math.min(72, Math.max(1, Math.round(pengingat)));
+  }
+  dasar.botUsername = teks(o.botUsername).slice(0, 64);
+  dasar.botNama = teks(o.botNama).slice(0, 120);
+  return dasar;
+}
+
+/* ---------- Format pesan gaya bot STB ---------- */
+
+export const GARIS_TELEGRAM = "━━━━━━━━━━━━━━━━━━━━━━";
+
+export interface TombolTelegram {
+  teks: string;
+  /** callback_data (maks 64 byte) — salah satu callback/url. */
+  callback?: string;
+  url?: string;
+}
+
+export interface PesanTelegram {
+  teks: string;
+  tombol: TombolTelegram[][];
+}
+
+function blok(judul: string, baris: [string, string][]): string {
+  const lebar = Math.max(...baris.map(([k]) => k.length));
+  const isi = baris
+    .filter(([, v]) => v !== "")
+    .map(([k, v]) => `${k.padEnd(lebar)} : ${v}`)
+    .join("\n");
+  return `${judul}\n${GARIS_TELEGRAM}\n${isi}`;
+}
+
+export interface KeputusanTelegram {
+  status: "acc" | "tolak";
+  oleh: string;
+  padaWib: string;
+  via: "Telegram" | "Aplikasi";
+  alasan?: string;
+}
+
+function barisStatusKeputusan(
+  labelAcc: string,
+  labelTolak: string,
+  k: KeputusanTelegram,
+): [string, string][] {
+  const baris: [string, string][] = [
+    [
+      "Status",
+      k.status === "acc" ? labelAcc : labelTolak,
+    ],
+    [
+      k.status === "acc" ? "Disetujui oleh" : "Ditolak oleh",
+      `${k.oleh} · ${k.padaWib} WIB via ${k.via}`,
+    ],
+  ];
+  if (k.status === "tolak" && k.alasan) baris.push(["Alasan", k.alasan]);
+  return baris;
+}
+
+export interface DataPesanSesi {
+  guru: string;
+  mapel: string;
+  kelas: string;
+  jenjang: string;
+  jadwal: string;
+  jp: number;
+  presensiPada: string;
+  lokasiTeks: string;
+  mapsUrl: string;
+  menggantikan?: string;
+  modePiket?: string;
+  keputusan?: KeputusanTelegram | null;
+}
+
+export function pesanPresensiMengajar(
+  d: DataPesanSesi,
+  kode: string,
+  tampilMaps: boolean,
+): PesanTelegram {
+  const judul = d.keputusan
+    ? d.keputusan.status === "acc"
+      ? "✓ PRESENSI DISETUJUI"
+      : "✕ PRESENSI DITOLAK"
+    : "» PRESENSI MENGAJAR";
+  const baris: [string, string][] = [
+    ["Guru", d.guru],
+    ["Mapel", d.mapel],
+    ["Kelas", [d.kelas, d.jenjang].filter(Boolean).join(" · ")],
+    ["Jadwal", `${d.jadwal} · ${d.jp} JP`],
+    ["Presensi", d.presensiPada],
+  ];
+  if (tampilMaps && d.lokasiTeks) baris.push(["Lokasi", d.lokasiTeks]);
+  if (d.keputusan) {
+    baris.push(...barisStatusKeputusan("DISETUJUI", "DITOLAK", d.keputusan));
+  } else {
+    baris.push(["Status", "MENUNGGU ACC"]);
+  }
+  const tombol: TombolTelegram[][] = [];
+  if (!d.keputusan) {
+    tombol.push([
+      { teks: "✓ Setujui", callback: `a:${kode}` },
+      { teks: "✕ Tolak", callback: `t:${kode}` },
+    ]);
+    if (tampilMaps && d.mapsUrl) {
+      tombol.push([{ teks: "Lihat di Maps", url: d.mapsUrl }]);
+    }
+  }
+  return { teks: blok(judul, baris), tombol };
+}
+
+export function pesanPiket(
+  d: DataPesanSesi,
+  kode: string,
+  tampilMaps: boolean,
+): PesanTelegram {
+  const judul = d.keputusan
+    ? d.keputusan.status === "acc"
+      ? "✓ PIKET DISETUJUI"
+      : "✕ PIKET DITOLAK"
+    : "» PIKET MENGGANTIKAN";
+  const baris: [string, string][] = [
+    ["Pengganti", d.guru],
+    ["Digantikan", d.menggantikan ?? ""],
+    ["Mapel", d.mapel],
+    ["Kelas", [d.kelas, d.jenjang].filter(Boolean).join(" · ")],
+    ["Jadwal", `${d.jadwal} · ${d.jp} JP`],
+    ["Mode", d.modePiket ?? ""],
+    ["Presensi", d.presensiPada],
+  ];
+  if (tampilMaps && d.lokasiTeks) baris.push(["Lokasi", d.lokasiTeks]);
+  if (d.keputusan) {
+    baris.push(...barisStatusKeputusan("DISETUJUI", "DITOLAK", d.keputusan));
+  } else {
+    baris.push(["Status", "MENUNGGU ACC"]);
+  }
+  const tombol: TombolTelegram[][] = [];
+  if (!d.keputusan) {
+    tombol.push([
+      { teks: "✓ Setujui", callback: `a:${kode}` },
+      { teks: "✕ Tolak", callback: `t:${kode}` },
+    ]);
+    if (tampilMaps && d.mapsUrl) {
+      tombol.push([{ teks: "Lihat di Maps", url: d.mapsUrl }]);
+    }
+  }
+  return { teks: blok(judul, baris), tombol };
+}
+
+export interface DataPesanIzin {
+  guru: string;
+  kategori: string;
+  alasan: string;
+  rentang: string;
+  sesiTeks: string;
+  penggantiTeks: string;
+  diajukanPada: string;
+  keputusan?: KeputusanTelegram | null;
+}
+
+export function pesanIzin(d: DataPesanIzin, kode: string): PesanTelegram {
+  const judul = d.keputusan
+    ? d.keputusan.status === "acc"
+      ? "✓ IZIN DISETUJUI"
+      : "✕ IZIN DITOLAK"
+    : "» PENGAJUAN IZIN";
+  const baris: [string, string][] = [
+    ["Guru", d.guru],
+    ["Kategori", d.kategori],
+    ["Alasan", d.alasan],
+    ["Tanggal", d.rentang],
+    ["Sesi izin", d.sesiTeks],
+    ["Pengganti", d.penggantiTeks],
+    ["Diajukan", d.diajukanPada],
+  ];
+  if (d.keputusan) {
+    baris.push(...barisStatusKeputusan("DISETUJUI", "DITOLAK", d.keputusan));
+  } else {
+    baris.push(["Status", "MENUNGGU ACC"]);
+  }
+  const tombol: TombolTelegram[][] = d.keputusan
+    ? []
+    : [
+        [
+          { teks: "✓ Setujui", callback: `a:${kode}` },
+          { teks: "✕ Tolak", callback: `t:${kode}` },
+        ],
+      ];
+  return { teks: blok(judul, baris), tombol };
+}
+
+export interface DataPesanAlpa {
+  guru: string;
+  mapel: string;
+  kelas: string;
+  jenjang: string;
+  jadwal: string;
+  jp: number;
+  keterangan: string;
+  /** Terisi bila guru kemudian presensi terlambat. */
+  sudahPresensiPada?: string;
+}
+
+export function pesanAlpa(d: DataPesanAlpa, urlAplikasi: string): PesanTelegram {
+  const judul = d.sudahPresensiPada ? "✓ GURU ALPA — SUDAH PRESENSI" : "[!] GURU ALPA";
+  const baris: [string, string][] = [
+    ["Guru", d.guru],
+    ["Mapel", d.mapel],
+    ["Kelas", [d.kelas, d.jenjang].filter(Boolean).join(" · ")],
+    ["Jadwal", d.jadwal],
+    ["JP hilang", `${d.jp} JP tidak diajar`],
+    ["Keterangan", d.keterangan],
+    [
+      "Status",
+      d.sudahPresensiPada
+        ? `Sudah presensi ${d.sudahPresensiPada} WIB (terlambat)`
+        : "ALPA — PERLU DITINDAKLANJUTI",
+    ],
+  ];
+  return {
+    teks: blok(judul, baris),
+    tombol: urlAplikasi
+      ? [[{ teks: "Buka Data Guru di Aplikasi", url: urlAplikasi }]]
+      : [],
+  };
+}
+
+export interface DataPesanBanding {
+  guru: string;
+  mapel: string;
+  kelas: string;
+  jadwal: string;
+  alasanBanding: string;
+  diajukanPada: string;
+  keputusan?: KeputusanTelegram | null;
+}
+
+export function pesanBanding(d: DataPesanBanding, kode: string): PesanTelegram {
+  const judul = d.keputusan
+    ? d.keputusan.status === "acc"
+      ? "✓ BANDING DISETUJUI"
+      : "✕ BANDING DITOLAK"
+    : "» BANDING PRESENSI";
+  const baris: [string, string][] = [
+    ["Guru", d.guru],
+    ["Mapel", [d.mapel, d.kelas].filter(Boolean).join(" · ")],
+    ["Jadwal", d.jadwal],
+    ["Alasan banding", d.alasanBanding],
+    ["Diajukan", d.diajukanPada],
+  ];
+  if (d.keputusan) {
+    baris.push(
+      ...barisStatusKeputusan(
+        "DISETUJUI — presensi Di-ACC",
+        "DITOLAK — presensi tetap ditolak",
+        d.keputusan,
+      ),
+    );
+  } else {
+    baris.push(["Status", "MENUNGGU KEPUTUSAN"]);
+  }
+  const tombol: TombolTelegram[][] = d.keputusan
+    ? []
+    : [
+        [
+          { teks: "✓ Setujui Banding", callback: `a:${kode}` },
+          { teks: "✕ Tolak Banding", callback: `t:${kode}` },
+        ],
+      ];
+  return { teks: blok(judul, baris), tombol };
+}
+
+export function pesanSandi(d: {
+  nama: string;
+  email: string;
+  jenis: string;
+  diajukanPada: string;
+  urlAplikasi: string;
+}): PesanTelegram {
+  return {
+    teks: blok("» PENGAJUAN KATA SANDI", [
+      ["Nama", d.nama],
+      ["Email", d.email],
+      ["Jenis", d.jenis],
+      ["Diajukan", d.diajukanPada],
+      ["Status", "MENUNGGU KEPUTUSAN DI APLIKASI"],
+    ]),
+    tombol: d.urlAplikasi
+      ? [[{ teks: "Putuskan di Aplikasi", url: d.urlAplikasi }]]
+      : [],
+  };
+}
+
+export function pesanRingkasan(judul: string, isi: string): PesanTelegram {
+  return {
+    teks: `${judul}\n${GARIS_TELEGRAM}\n${isi}`,
+    tombol: [],
+  };
+}
+
+export function pesanUji(jenisLabel: string, botUsername: string): PesanTelegram {
+  return {
+    teks: blok("» PESAN UJI", [
+      ["Topik", jenisLabel],
+      ["Bot", botUsername ? `@${botUsername}` : "Bot Presensi"],
+      ["Status", "Sambungan Telegram bekerja ✓"],
+    ]),
+    tombol: [],
+  };
+}
+
+/* ---------- Deteksi guru alpa (murni) ---------- */
+
+export interface EntriJadwalAlpa {
+  id: string;
+  guruSlug: string;
+  guruNama: string;
+  hari: string;
+  jamMulai: string;
+  jamSelesai: string;
+  jp: number;
+  mapel: string;
+  jenjang: string;
+  kelas: string;
+}
+
+export interface SesiAlpaLike {
+  guruNama?: string;
+  guruId?: string;
+  tanggal?: string;
+  jamMulai?: string;
+  jamSelesai?: string;
+  jenis?: string;
+  statusVerifikasi?: string;
+  menggantikan?: string;
+}
+
+export interface IzinAlpaLike {
+  guru?: string;
+  mulai?: string;
+  selesai?: string;
+  status?: string;
+  sesiIds?: string[];
+}
+
+function menitDariJam(jam: string): number {
+  const m = /^(\d{1,2})[.:](\d{2})$/.exec(jam.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+}
+
+function tumpangTindih(aMulai: number, aSelesai: number, bMulai: number, bSelesai: number): boolean {
+  return aMulai < bSelesai && bMulai < aSelesai;
+}
+
+/**
+ * Entri jadwal hari ini yang sudah melewati ambang alpa dan belum
+ * ada presensi guru itu / piket pengganti / izin Di-ACC yang
+ * menutupinya. Libur diperiksa pemanggil (hari libur = kosong).
+ */
+export function deteksiAlpa(masukan: {
+  tanggal: string;
+  hari: string;
+  menitSekarangWib: number;
+  ambangMenit: number;
+  jadwal: EntriJadwalAlpa[];
+  sesi: SesiAlpaLike[];
+  izin: IzinAlpaLike[];
+  slugDariNama: (nama: string) => string;
+}): EntriJadwalAlpa[] {
+  const hasil: EntriJadwalAlpa[] = [];
+  for (const e of masukan.jadwal) {
+    if (e.hari !== masukan.hari) continue;
+    const mulai = menitDariJam(e.jamMulai);
+    const selesai = menitDariJam(e.jamSelesai);
+    if (Number.isNaN(mulai) || Number.isNaN(selesai)) continue;
+    if (masukan.menitSekarangWib < mulai + masukan.ambangMenit) continue;
+    // Izin Di-ACC yang mencakup tanggal + sesi ini menutupi alpa.
+    const tertutupIzin = masukan.izin.some((iz) => {
+      if (iz.status !== "Di-ACC") return false;
+      if (masukan.slugDariNama(iz.guru ?? "") !== e.guruSlug) return false;
+      const mulaiIz = iz.mulai ?? "";
+      const selesaiIz = iz.selesai ?? mulaiIz;
+      if (masukan.tanggal < mulaiIz || masukan.tanggal > selesaiIz) return false;
+      const ids = iz.sesiIds ?? [];
+      // Izin hari penuh (tanpa sesi terpilih) menutupi semua sesi;
+      // izin per sesi hanya sesi jadwal yang dipilih.
+      return ids.length === 0 || ids.includes(`jadwal:${e.id}`) || ids.includes(e.id);
+    });
+    if (tertutupIzin) continue;
+    // Presensi guru itu sendiri atau piket pengganti pada jam sama.
+    const adaSesi = masukan.sesi.some((s) => {
+      if (s.tanggal !== masukan.tanggal) return false;
+      if (s.statusVerifikasi === "tolak") return false;
+      const sMulai = menitDariJam(s.jamMulai ?? "");
+      const sSelesai = menitDariJam(s.jamSelesai ?? "");
+      if (Number.isNaN(sMulai) || Number.isNaN(sSelesai)) return false;
+      if (!tumpangTindih(mulai, selesai, sMulai, sSelesai)) return false;
+      const slugSesi = masukan.slugDariNama(s.guruNama ?? "");
+      if (slugSesi === e.guruSlug) return true;
+      if (
+        s.jenis === "piket" &&
+        masukan.slugDariNama(s.menggantikan ?? "") === e.guruSlug
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (adaSesi) continue;
+    hasil.push(e);
+  }
+  return hasil;
+}

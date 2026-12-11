@@ -80,6 +80,9 @@ export const TABEL_TANPA_BACKUP = [
   // mendaftar ulang sendiri saat aplikasi dibuka; memulihkan token
   // lama hanya menghidupkan perangkat yang mungkin sudah berganti.
   "token_fcm",
+  // Antrean kirim Telegram: keadaan hidup; pesan yang belum terkirim
+  // tidak dihidupkan lagi sesudah pemulihan.
+  "telegram_antrean",
 ];
 
 /** Baca SEMUA tabel yang ada menjadi satu berkas backup terstruktur. */
@@ -88,11 +91,18 @@ export async function bacaBackupDb(db: Client): Promise<BerkasBackupDb> {
   for (const nama of await daftarTabelDb(db)) {
     if (TABEL_TANPA_BACKUP.includes(nama)) continue;
     const r = await db.execute(`SELECT * FROM "${nama}"`);
-    tabel[nama] = r.rows.map((baris) => {
-      const o: Record<string, unknown> = {};
-      for (const k of Object.keys(baris)) o[k] = nilaiAman(baris[k]);
-      return o;
-    });
+    tabel[nama] = r.rows
+      // Token bot Telegram tidak pernah ikut berkas backup yang bisa
+      // dibagikan — sesudah pulihkan, tempel token lagi di menu.
+      .filter(
+        (baris) =>
+          !(nama === "pengaturan" && String(baris.kunci) === "telegram-bot"),
+      )
+      .map((baris) => {
+        const o: Record<string, unknown> = {};
+        for (const k of Object.keys(baris)) o[k] = nilaiAman(baris[k]);
+        return o;
+      });
   }
   return {
     aplikasi: "presensi-v2",
@@ -221,6 +231,9 @@ export const TABEL_RESET_DB: Record<CakupanResetDb, string[]> = {
     "piket_klaim",
     "jadwal_pdf",
     "jadwal_pdf_chunk",
+    "telegram_antrean",
+    "telegram_pesan",
+    "telegram_audit",
   ],
 };
 
@@ -235,7 +248,7 @@ export const TABEL_RESET_DB: Record<CakupanResetDb, string[]> = {
  * memakai awalan ini dan tidak disentuh.
  */
 export const AWALAN_SETELAN_RESET = "setelan:";
-export const KUNCI_PENGATURAN_RESET: string[] = ["firebase-sa"];
+export const KUNCI_PENGATURAN_RESET: string[] = ["firebase-sa", "telegram-bot", "telegram-konfig"];
 
 /** Kosongkan tabel-tabel cakupan reset; kembalikan jumlah baris
     terhapus per tabel. */

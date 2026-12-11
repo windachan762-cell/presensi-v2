@@ -4,7 +4,7 @@
    Model: kolom inti untuk saring/urut + kolom `payload` JSON untuk
    keluwesan tahap frontend; rincian kolom dirapikan pada tahap migrasi. */
 
-export const VERSI_SKEMA = "7";
+export const VERSI_SKEMA = "8";
 
 export const SKEMA_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS _meta (
@@ -365,6 +365,51 @@ export const SKEMA_DDL: string[] = [
     diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
   `CREATE INDEX IF NOT EXISTS idx_token_fcm_email ON token_fcm (email)`,
+  /* Skema v8 (Bot Telegram): antrean kirim anti-duplikat per
+     peristiwa (kunci), pelacakan pesan terkirim per entitas agar
+     bisa diperbarui sesudah diputuskan, dan audit keputusan.
+     Token bot + konfigurasi hidup di tabel pengaturan
+     (kunci "telegram-bot" / "telegram-konfig"). */
+  `CREATE TABLE IF NOT EXISTS telegram_antrean (
+    kunci TEXT PRIMARY KEY,
+    jenis TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'menunggu',
+    percobaan INTEGER NOT NULL DEFAULT 0,
+    coba_lagi_pada TEXT NOT NULL DEFAULT '',
+    galat TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    terkirim_pada TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_telegram_antrean_status ON telegram_antrean (status, coba_lagi_pada)`,
+  `CREATE TABLE IF NOT EXISTS telegram_pesan (
+    kunci TEXT PRIMARY KEY,
+    kode TEXT NOT NULL DEFAULT '',
+    jenis TEXT NOT NULL DEFAULT '',
+    chat_id TEXT NOT NULL DEFAULT '',
+    thread_id INTEGER NOT NULL DEFAULT 0,
+    message_id INTEGER NOT NULL DEFAULT 0,
+    berfoto INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'menunggu',
+    konteks TEXT NOT NULL DEFAULT '{}',
+    diputuskan_oleh TEXT NOT NULL DEFAULT '',
+    diputuskan_pada TEXT NOT NULL DEFAULT '',
+    via TEXT NOT NULL DEFAULT '',
+    alasan TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now')),
+    diubah_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_telegram_pesan_kode ON telegram_pesan (kode)`,
+  `CREATE TABLE IF NOT EXISTS telegram_audit (
+    id TEXT PRIMARY KEY,
+    kunci TEXT NOT NULL DEFAULT '',
+    aksi TEXT NOT NULL DEFAULT '',
+    oleh TEXT NOT NULL DEFAULT '',
+    telegram_id TEXT NOT NULL DEFAULT '',
+    via TEXT NOT NULL DEFAULT '',
+    alasan TEXT NOT NULL DEFAULT '',
+    pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
 ];
 
 /* Kolom tambahan skema v4 (audit 2026-12-09, butir S3): penanda
@@ -387,7 +432,7 @@ export const KOLOM_V4: { tabel: string; kolom: string; ddl: string }[] = [
 ];
 
 /** Daftar versi skema yang dikenal route Pulihkan DB. */
-export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6", "7"];
+export const VERSI_SKEMA_DIKENAL = ["1", "2", "3", "4", "5", "6", "7", "8"];
 
 /** Nama tabel aplikasi V2 (di luar tabel internal sqlite/libsql).
     Dipakai sebagai daftar CADANGAN/pengetahuan aplikasi — enumerasi
@@ -435,4 +480,7 @@ export const TABEL_V2 = [
   "kode_pemulihan_server",
   "login_gagal",
   "token_fcm",
+  "telegram_antrean",
+  "telegram_pesan",
+  "telegram_audit",
 ];

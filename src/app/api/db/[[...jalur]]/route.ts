@@ -99,6 +99,20 @@ import {
 } from "../../../../lib/setelan-server";
 import { jalankanCronServer } from "../../../../lib/cron-server";
 import {
+  hapusTokenTelegram,
+  idTelegramSah,
+  kirimPesanUjiTelegram,
+  prosesPerubahanDomainTelegram,
+  sapaAdminBaruTelegram,
+  simpanKonfigTelegram,
+  simpanTokenTelegram,
+  statusTelegram,
+} from "../../../../lib/telegram-server";
+import {
+  MAKS_ADMIN_BOT,
+  normalisasiKonfigTelegram,
+} from "../../../../lib/telegram-inti";
+import {
   bacaStatusFirebaseServer,
   hapusFirebaseServer,
   simpanFirebaseServer,
@@ -663,6 +677,29 @@ async function tanganiDataPostInti(
       domain === "notifikasi"
         ? ((await bacaDomain(db, def)) as ItemNotif[])
         : null;
+    /* Telegram: potret lama domain yang dipantau bot agar diff
+       tulisan (pengajuan baru / keputusan web) menerbitkan atau
+       memperbarui pesan topik yang benar. */
+    const DOMAIN_TELEGRAM = new Set([
+      "sesi",
+      "izin",
+      "banding",
+      "pengajuan-sandi",
+      "lupa-sandi",
+    ]);
+    const lamaTelegram = DOMAIN_TELEGRAM.has(domain)
+      ? ((await bacaDomain(db, def)) as ItemDomain[])
+      : null;
+    const sesudahTulisTelegram = async (hasilItems: unknown) => {
+      if (!lamaTelegram) return;
+      await prosesPerubahanDomainTelegram(
+        db,
+        domain,
+        lamaTelegram,
+        hasilItems as ItemDomain[],
+        konteks.pengguna.nama || "Admin Sekolah",
+      );
+    };
     const dorongPush = async (hasilItems: unknown) => {
       if (!notifLama) return;
       try {
@@ -834,6 +871,7 @@ async function tanganiDataPostInti(
       }
       await gantiDomain(db, def, hasil.items);
       await dorongPush(hasil.items);
+      await sesudahTulisTelegram(hasil.items);
       if (domain === "izin" && tambahan.pengganti) {
         await notifikasiPerubahanPengganti(
           db,
@@ -871,6 +909,7 @@ async function tanganiDataPostInti(
       ];
       await gantiDomain(db, def, gabungan as ItemDomain[]);
       await dorongPush(gabungan);
+      await sesudahTulisTelegram(gabungan);
       return NextResponse.json({ ok: true, jumlah: gabungan.length });
     }
     /* Gerbang eskalasi Peran Akun dataset: record guru dengan
@@ -965,6 +1004,7 @@ async function tanganiDataPostInti(
     }
     await gantiDomain(db, def, data);
     await dorongPush(data);
+    await sesudahTulisTelegram(data);
     if (domain === "izin" && izinLamaAdmin) {
       await notifikasiPerubahanPengganti(
         db,
@@ -2447,6 +2487,171 @@ async function tanganiFirebaseGet() {
   }
 }
 
+
+/* ---------- Bot Telegram (Admin Sekolah) ---------- */
+
+async function tanganiTelegramGet() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const status = await statusTelegram(db);
+    return NextResponse.json(
+      { ok: true, ...status },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Status Telegram gagal dibaca." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiTelegramTokenPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { token?: unknown; asalWeb?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await simpanTokenTelegram(
+      db,
+      typeof isi.token === "string" ? isi.token : "",
+      typeof isi.asalWeb === "string" ? isi.asalWeb : new URL(req.url).origin,
+    );
+    if (!hasil.ok) {
+      return NextResponse.json(
+        { ok: false, pesan: hasil.pesan },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json(
+      { ok: true, ...hasil.status },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Token Telegram gagal disimpan." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiTelegramKonfigPost(req: Request) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { konfig?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json(
+      { ok: false, pesan: "Isi permintaan bukan JSON yang sah." },
+      { status: 400 }
+    );
+  }
+  const mentah = (isi.konfig ?? {}) as Record<string, unknown>;
+  // Admin bot: cukup ID Telegram angka, maksimal 5, tanpa kembar.
+  if (Array.isArray(mentah.admins)) {
+    if (mentah.admins.length > MAKS_ADMIN_BOT) {
+      return NextResponse.json(
+        { ok: false, pesan: `Admin bot maksimal ${MAKS_ADMIN_BOT} orang.` },
+        { status: 400 }
+      );
+    }
+    const terlihat = new Set<number>();
+    for (const a of mentah.admins as Record<string, unknown>[]) {
+      const id = idTelegramSah(a?.id);
+      if (!id) {
+        return NextResponse.json(
+          { ok: false, pesan: "ID Telegram admin harus berupa angka. Periksa lagi ID yang dimasukkan." },
+          { status: 400 }
+        );
+      }
+      if (terlihat.has(id)) {
+        return NextResponse.json(
+          { ok: false, pesan: `ID Telegram ${id} sudah terdaftar.` },
+          { status: 400 }
+        );
+      }
+      terlihat.add(id);
+    }
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const sebelum = await statusTelegram(db);
+    const konfig = normalisasiKonfigTelegram(mentah);
+    // Nama/username bot hanya ditulis server dari getMe.
+    konfig.botUsername = sebelum.konfig.botUsername;
+    konfig.botNama = sebelum.konfig.botNama;
+    await simpanKonfigTelegram(db, konfig);
+    // Sapaan uji ke admin yang baru ditambah (gagal diam bila
+    // admin belum pernah /start ke bot — batas Telegram).
+    const idLama = new Set(sebelum.konfig.admins.map((a) => a.id));
+    const sapaan: Record<string, boolean> = {};
+    for (const a of konfig.admins) {
+      if (!idLama.has(a.id)) {
+        sapaan[String(a.id)] = await sapaAdminBaruTelegram(db, a).catch(() => false);
+      }
+    }
+    const status = await statusTelegram(db);
+    return NextResponse.json(
+      { ok: true, ...status, sapaan },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Konfigurasi Telegram gagal disimpan." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiTelegramUjiPost() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const hasil = await kirimPesanUjiTelegram(db);
+    const status = await statusTelegram(db);
+    return NextResponse.json(
+      { ok: hasil.ok, pesan: hasil.pesan, terkirim: hasil.terkirim, ...status },
+      { status: hasil.ok ? 200 : 400, headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Pesan uji Telegram gagal." },
+      { status: 500 }
+    );
+  }
+}
+
+async function tanganiTelegramDelete() {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    await hapusTokenTelegram(db);
+    const status = await statusTelegram(db);
+    return NextResponse.json(
+      { ok: true, ...status },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Token Telegram gagal dihapus." },
+      { status: 500 }
+    );
+  }
+}
+
 async function tanganiFirebasePost(req: Request) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
   let isi: { serviceAccount?: unknown };
@@ -3741,6 +3946,10 @@ export async function GET(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiLaporanErrorGet();
   }
+  if (j.length === 1 && j[0] === "telegram") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiTelegramGet();
+  }
   return jalurTidakDikenal();
 }
 
@@ -3834,6 +4043,18 @@ export async function POST(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebasePost(req);
   }
+  if (j.length === 2 && j[0] === "telegram" && j[1] === "token") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiTelegramTokenPost(req);
+  }
+  if (j.length === 2 && j[0] === "telegram" && j[1] === "konfig") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiTelegramKonfigPost(req);
+  }
+  if (j.length === 2 && j[0] === "telegram" && j[1] === "uji") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiTelegramUjiPost();
+  }
   if (j.length === 2 && j[0] === "firebase" && j[1] === "uji") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebaseUjiPost(g.konteks);
@@ -3866,6 +4087,10 @@ export async function DELETE(req: Request, { params }: Konteks) {
   if (j.length === 1 && j[0] === "firebase") {
     const g = await gerbangSesi(req, PERAN_ADMIN);
     return "respons" in g ? g.respons : tanganiFirebaseDelete();
+  }
+  if (j.length === 1 && j[0] === "telegram") {
+    const g = await gerbangSesi(req, PERAN_ADMIN);
+    return "respons" in g ? g.respons : tanganiTelegramDelete();
   }
   if (j.length === 2 && j[0] === "fcm" && j[1] === "token") {
     const g = await gerbangSesi(req);
