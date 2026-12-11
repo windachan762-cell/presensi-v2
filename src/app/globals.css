@@ -1947,6 +1947,13 @@ a.j-presensi-btn {
   height: clamp(20px, 5.4vw, 24px);
 }
 
+/* Panah bulan mentok di batas navigasi: redup & tidak bisa diketuk. */
+.r-arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
 /* Ringkasan hijau */
 .r-summary {
   margin-top: clamp(16px, 4.6vw, 22px);

@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import LogoSekolah from "../../components/LogoSekolah";
-import { bacaIzin, type PengajuanIzin } from "../../lib/izin";
+import {
+  bacaDaftarIzin,
+  bacaIzin,
+  type PengajuanIzin,
+} from "../../lib/izin";
 import type { SesiPresensi } from "../../lib/sesi";
 import {
   bacaSesiGabungan,
   formatTanggalSesi,
   labelStatusSesi,
 } from "../../lib/sesi-tampil";
-import { NAMA_BULAN, hariIniWIB } from "../../lib/periode";
+import {
+  NAMA_BULAN,
+  batasBulanNavigasi,
+  geserKunciBulan,
+  hariIniWIB,
+  jepitKunciBulan,
+} from "../../lib/periode";
 import { identitasGuruBerjalan, sesiMilikSlug } from "../../lib/identitas-guru";
 import { slugGuru } from "../../lib/jadwal-guru";
 import NotifBell from "../../components/NotifBell";
@@ -461,6 +471,9 @@ export default function RiwayatPage() {
   const [filter, setFilter] = useState<Filter>("Semua");
   const [izin, setIzin] = useState<PengajuanIzin | null>(null);
   const [daftar, setDaftar] = useState<SesiPresensi[]>([]);
+  /* Tanggal mulai semua izin milik guru ini — ikut menentukan batas
+     bawah navigasi bulan (data hasil pulihkan backup). */
+  const [tanggalIzin, setTanggalIzin] = useState<string[]>([]);
   /* Bulan yang sedang ditampilkan — panah menggeser state ini; label
      & ringkasan dihitung dari sesi bulan tersebut (bukan literal). */
   const [bulan, setBulan] = useState<{ y: number; m: number }>(() => {
@@ -485,16 +498,53 @@ export default function RiwayatPage() {
       setDaftar(
         bacaSesiGabungan().filter((s) => sesiMilikSlug(s, identitas.slug)),
       );
+      setTanggalIzin(
+        bacaDaftarIzin()
+          .filter(
+            (p) =>
+              typeof p.guru === "string" &&
+              slugGuru(p.guru) === identitas.slug,
+          )
+          .map((p) => p.mulai),
+      );
     };
     muat();
     window.addEventListener(EVENT_SINKRON_SERVER, muat);
     return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
 
+  /* Batas navigasi bulan: mentok bulan jangkar gajian / data nyata
+     paling awal (termasuk hasil pulihkan backup) di bawah, dan bulan
+     berjalan WIB di atas — panah tidak bisa melewatinya. */
+  const batas = useMemo(
+    () =>
+      batasBulanNavigasi([
+        ...daftar.map((s) => s.tanggal),
+        ...tanggalIzin,
+      ]),
+    [daftar, tanggalIzin],
+  );
+  const kunciBulanIni = `${bulan.y}-${String(bulan.m).padStart(2, "0")}`;
+  const diBatasBawah = kunciBulanIni <= batas.bawah;
+  const diBatasAtas = kunciBulanIni >= batas.atas;
+
+  /* Bulan terpilih tidak pernah keluar batas walau data/setelan
+     berubah di tengah jalan (realtime/pulihkan): jepit masuk. */
+  useEffect(() => {
+    const terjepit = jepitKunciBulan(kunciBulanIni, batas);
+    if (terjepit !== kunciBulanIni) {
+      const [y, m] = terjepit.split("-").map(Number);
+      setBulan({ y, m });
+    }
+  }, [kunciBulanIni, batas]);
+
   function geserBulan(delta: number) {
     setBulan((b) => {
-      const total = b.y * 12 + (b.m - 1) + delta;
-      return { y: Math.floor(total / 12), m: (total % 12) + 1 };
+      const kunci = `${b.y}-${String(b.m).padStart(2, "0")}`;
+      const [y, m] = geserKunciBulan(kunci, delta, batas)
+        .split("-")
+        .map(Number);
+      return { y, m };
     });
   }
 
@@ -534,6 +584,7 @@ export default function RiwayatPage() {
             type="button"
             className="r-arrow-btn"
             aria-label="Bulan sebelumnya"
+            disabled={diBatasBawah}
             onClick={() => geserBulan(-1)}
           >
             <ChevronLeftIcon />
@@ -546,6 +597,7 @@ export default function RiwayatPage() {
             type="button"
             className="r-arrow-btn"
             aria-label="Bulan berikutnya"
+            disabled={diBatasAtas}
             onClick={() => geserBulan(1)}
           >
             <ChevronRightIcon />

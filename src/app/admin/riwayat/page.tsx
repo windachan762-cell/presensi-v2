@@ -235,6 +235,15 @@ export default function RiwayatAdminPage() {
     return Array.from(set).sort((a, b) => b - a);
   }, [guruAktif]);
 
+  /* Tahun saringan tidak pernah menunjuk tahun yang tak tersedia
+     (guru berganti / data berubah): kembali ke Semua Tahun. */
+  useEffect(() => {
+    if (tahun !== "semua" && !tahunTersedia.includes(Number(tahun))) {
+      setTahun("semua");
+      setHalaman(1);
+    }
+  }, [tahun, tahunTersedia]);
+
   const sesiTersaring = useMemo(() => {
     if (!guruAktif) return [] as BarisSesi[];
     return guruAktif.sesi.filter((s) => {

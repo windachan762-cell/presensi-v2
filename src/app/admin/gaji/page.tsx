@@ -1,7 +1,7 @@
 "use client";
 import { namaTampil } from "../../../lib/nama-gelar";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import NamaSekolah from "../../../components/NamaSekolah";
 import LogoSekolah from "../../../components/LogoSekolah";
 import Link from "next/link";
@@ -14,13 +14,22 @@ import { formatRp } from "../../../lib/admin";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
 import {
   bacaPengaturanHonor,
+  bacaPenyesuaian,
   bacaPenyesuaianPeriode,
   type PenyesuaianGuru,
 } from "../../../lib/pengaturan-honor";
 import {
+  NAMA_BULAN,
+  bacaJangkar,
+  bacaModeGajian,
+  daftarPeriode,
+  hariIniWIB,
   labelPeriode,
+  labelRentang,
   periodeBerjalan,
   periodePertama,
+  statusPeriode,
+  type PeriodeGajian,
 } from "../../../lib/periode";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
 import { tarikTtdSekali } from "../../../lib/ttd";
@@ -50,6 +59,7 @@ import {
   type GuruGaji,
 } from "../../../lib/admin-gaji";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
+import { bacaDaftarIzin } from "../../../lib/izin";
 import { kirimNotif } from "../../../lib/notifikasi";
 import { bacaMetodePembayaranCermin, labelMetodePembayaran } from "../../../lib/metode-pembayaran";
 import "../admin.css";
@@ -121,15 +131,6 @@ function DownloadIcon() {
   );
 }
 
-function VerifiedIcon() {
-  return (
-    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8.5 12.2 2.4 2.4 4.6-5" />
-    </svg>
-  );
-}
-
 function CloseIcon() {
   return (
     <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -167,8 +168,12 @@ export default function AdminGajiPage() {
   /** Nominal tercatat saat pencairan sah, per id guru. */
   const [nominalCair, setNominalCair] = useState<Record<string, number>>({});
   const [labelMode, setLabelMode] = useState("Periode Penggajian 2 Minggu");
-  /** Label periode dari resolver periode berjalan (bukan label statis). */
-  const [labelPeriodeAktif, setLabelPeriodeAktif] = useState("");
+  /** Seluruh periode gajian sah (pertama s.d. berjalan) + terpilih. */
+  const [daftarPeriodeGaji, setDaftarPeriodeGaji] = useState<PeriodeGajian[]>([]);
+  const [periodeTerpilih, setPeriodeTerpilih] = useState<PeriodeGajian | null>(null);
+  const [sheetPeriode, setSheetPeriode] = useState(false);
+  const kunciPeriodeRef = useRef("");
+  const labelPeriodeAktif = periodeTerpilih ? labelPeriode(periodeTerpilih) : "";
   /** Tarif per JP yang berlaku dari Pengaturan Honor. */
   const [tarifJp, setTarifJp] = useState(100000);
   /** Tunjangan jabatan per id guru gaji (dari dataset Data Guru). */
@@ -198,12 +203,32 @@ export default function AdminGajiPage() {
      tanpa ini halaman yang dibuka sebelum tarikan selesai
      menampilkan nominal basi (kelas bug yang sama dengan
      halaman Data). */
-  function muatGaji() {
-    setIdCair(bacaIdCair());
-    setNominalCair(bacaNominalCair());
+  function muatGaji(kunciTarget: string = kunciPeriodeRef.current) {
     setLabelMode(bacaLabelModeGajian());
-    const periode = periodeBerjalan() ?? periodePertama();
-    setLabelPeriodeAktif(labelPeriode(periode));
+    /* Seluruh periode sah: dari periode pertama (jangkar/data paling
+       awal hasil pulihkan) sampai periode sedang berjalan — mentok
+       di kedua ujung, tanpa periode masa depan. */
+    const mode = bacaModeGajian();
+    const jangkar = bacaJangkar();
+    const tanggalData = [
+      ...bacaSesiGabungan().map((x) => x.tanggal),
+      ...bacaPenyesuaian().map((x) => x.tanggal),
+      ...bacaDaftarIzin().map((x) => x.mulai),
+    ];
+    const semua = daftarPeriode(mode, jangkar, hariIniWIB(), tanggalData);
+    const sah = semua.filter((x) => statusPeriode(x) !== "Akan Datang");
+    const daftar = sah.length > 0 ? sah : semua.slice(0, 1);
+    setDaftarPeriodeGaji(daftar);
+    const berjalan = periodeBerjalan(mode, jangkar);
+    const periode =
+      daftar.find((x) => x.kunci === kunciTarget) ??
+      (berjalan && daftar.find((x) => x.kunci === berjalan.kunci)) ??
+      daftar[daftar.length - 1] ??
+      periodePertama(jangkar);
+    kunciPeriodeRef.current = periode.kunci;
+    setPeriodeTerpilih(periode);
+    setIdCair(bacaIdCair(periode.kunci));
+    setNominalCair(bacaNominalCair(periode.kunci));
     setTarifJp(bacaPengaturanHonor().tarifJp);
     /* F2: susun daftar dari DATASET GURU PENUH (gabungGuru, pola yang
        sama dengan halaman Data). JP mengajar & piket dihitung dari
@@ -312,10 +337,13 @@ export default function AdminGajiPage() {
     let pewaktu: number | undefined;
     if (cerminMenetap) {
       pewaktu = window.setTimeout(() => {
-        const dipangkas = pangkasBenderaCairBasi(nominalTerbaruRef.current);
+        const dipangkas = pangkasBenderaCairBasi(
+          nominalTerbaruRef.current,
+          kunciPeriodeRef.current || undefined,
+        );
         if (dipangkas.length > 0) {
-          setIdCair(bacaIdCair());
-          setNominalCair(bacaNominalCair());
+          setIdCair(bacaIdCair(kunciPeriodeRef.current));
+          setNominalCair(bacaNominalCair(kunciPeriodeRef.current));
         }
       }, 2500);
     }
@@ -328,7 +356,7 @@ export default function AdminGajiPage() {
 
   /** Susun masukan slip guru ini (dipakai bersama Unduh & Pratinjau). */
   function bangunMasukanSlip(g: GuruGaji): MasukanSlipAdmin {
-    const periode = periodeBerjalan() ?? periodePertama();
+    const periode = periodeTerpilih ?? periodeBerjalan() ?? periodePertama();
     const slug = slugGuru(g.nama);
     const sesi = bacaSesiGabungan().filter(
       (s) =>
@@ -499,7 +527,7 @@ export default function AdminGajiPage() {
       const baru = Array.from(
         new Set([...prev, ...diproses.map((g) => g.id)]),
       );
-      simpanIdCair(baru, undefined, catatanBaru);
+      simpanIdCair(baru, kunciPeriodeRef.current || undefined, catatanBaru);
       return baru;
     });
     setNominalCair((prev) => ({
@@ -531,6 +559,48 @@ export default function AdminGajiPage() {
           ? `\n${dilewati} guru dilewati karena nominal bersihnya Rp0 atau minus.`
           : ""),
     });
+  }
+
+  const totalJpPeriode = daftarGaji.reduce((n, g) => n + g.jp + g.piket, 0);
+  const totalSudahCair = daftarCair.reduce((n, g) => n + bersihAkhir(g), 0);
+  const indeksPeriode = periodeTerpilih
+    ? daftarPeriodeGaji.findIndex((x) => x.kunci === periodeTerpilih.kunci)
+    : -1;
+  const periodeSebelum =
+    indeksPeriode > 0 ? daftarPeriodeGaji[indeksPeriode - 1] : null;
+  const periodeSesudah =
+    indeksPeriode >= 0 && indeksPeriode < daftarPeriodeGaji.length - 1
+      ? daftarPeriodeGaji[indeksPeriode + 1]
+      : null;
+  const statusTerpilih = periodeTerpilih
+    ? statusPeriode(periodeTerpilih)
+    : null;
+  /* Grup pemilih: Tahun → Bulan mulai (pola sheet Honor guru). */
+  const grupPeriode = useMemo(() => {
+    const perTahun = new Map<number, Map<number, PeriodeGajian[]>>();
+    for (const x of daftarPeriodeGaji) {
+      const y = Number(x.dari.slice(0, 4));
+      const m = Number(x.dari.slice(5, 7));
+      if (!perTahun.has(y)) perTahun.set(y, new Map());
+      const perBulan = perTahun.get(y)!;
+      if (!perBulan.has(m)) perBulan.set(m, []);
+      perBulan.get(m)!.push(x);
+    }
+    return Array.from(perTahun.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([tahun, perBulan]) => ({
+        tahun,
+        bulan: Array.from(perBulan.entries())
+          .sort((a, b) => b[0] - a[0])
+          .map(([bln, items]) => ({
+            nama: NAMA_BULAN[bln - 1],
+            items: [...items].reverse(),
+          })),
+      }));
+  }, [daftarPeriodeGaji]);
+  function pilihPeriode(x: PeriodeGajian) {
+    setSheetPeriode(false);
+    if (x.kunci !== kunciPeriodeRef.current) muatGaji(x.kunci);
   }
 
   return (
@@ -567,15 +637,67 @@ export default function AdminGajiPage() {
               </span>
               <h2 className="g-judul-periode">Periode: {labelPeriodeAktif || "…"}</h2>
             </div>
-            <span className="a-pill a-pill-mint">
+            <span
+              className={
+                "a-pill " +
+                (statusTerpilih === "Sedang Berjalan"
+                  ? "a-pill-mint"
+                  : "a-pill-abu")
+              }
+            >
               <span className="g-dot" />
-              {daftarBelum.length > 0
-                ? "Siap Dicairkan"
-                : daftarCair.length > 0
-                  ? "Semua Sudah Cair"
-                  : "Belum Ada Honor"}
+              {statusTerpilih ?? "…"}
             </span>
           </div>
+
+          {/* Pemilih seluruh periode gajian: panah mentok di periode
+              pertama & periode berjalan; sheet Tahun → Bulan. */}
+          <div className="g-pemilih-periode">
+            <button
+              type="button"
+              className="g-panah-periode"
+              aria-label="Periode sebelumnya"
+              disabled={!periodeSebelum}
+              onClick={() => periodeSebelum && pilihPeriode(periodeSebelum)}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="g-tombol-periode"
+              onClick={() => setSheetPeriode(true)}
+              aria-haspopup="dialog"
+            >
+              <CalendarIcon />
+              <span>
+                {periodeTerpilih
+                  ? labelRentang(
+                      periodeTerpilih.dari,
+                      periodeTerpilih.akhirInklusif,
+                    )
+                  : "…"}
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button
+              type="button"
+              className="g-panah-periode"
+              aria-label="Periode berikutnya"
+              disabled={!periodeSesudah}
+              onClick={() => periodeSesudah && pilihPeriode(periodeSesudah)}
+            >
+              ›
+            </button>
+          </div>
+          <p className="g-catatan-periode">
+            {daftarBelum.length > 0
+              ? statusTerpilih === "Arsip"
+                ? "Periode arsip — tunggakan yang belum cair tetap bisa dicairkan."
+                : "Siap dicairkan."
+              : daftarCair.length > 0
+                ? "Semua sudah cair pada periode ini."
+                : "Belum ada honor pada periode ini."}
+          </p>
 
           <div className="g-kotak-total">
             <p className="g-total-label">Total Anggaran Gaji Seluruh Guru</p>
@@ -585,12 +707,20 @@ export default function AdminGajiPage() {
             </div>
             <div className="g-rincian-cair">
               <div>
+                <p className="g-rincian-label">Total JP (Mengajar + Piket)</p>
+                <p className="g-rincian-nilai">{totalJpPeriode} JP</p>
+              </div>
+              <div>
                 <p className="g-rincian-label">Sudah Cair</p>
-                <p className="g-rincian-nilai g-nilai-hijau">{daftarCair.length} Guru</p>
+                <p className="g-rincian-nilai g-nilai-hijau">
+                  {daftarCair.length} Guru · {formatRp(totalSudahCair)}
+                </p>
               </div>
               <div>
                 <p className="g-rincian-label">Belum Cair</p>
-                <p className="g-rincian-nilai g-nilai-merah">{daftarBelum.length} Guru</p>
+                <p className="g-rincian-nilai g-nilai-merah">
+                  {daftarBelum.length} Guru · {formatRp(totalBelum)}
+                </p>
               </div>
             </div>
           </div>
@@ -640,7 +770,7 @@ export default function AdminGajiPage() {
         {/* Daftar guru */}
         <h2 className="a-judul-seksi g-judul">
           Daftar Gaji &amp; Honor Guru
-          <span className="a-kanan">Menampilkan data periode aktif</span>
+          <span className="a-kanan">Periode {labelPeriodeAktif || "…"}</span>
         </h2>
         <div className="g-daftar">
           {tampil.map((g) => {
@@ -687,7 +817,13 @@ export default function AdminGajiPage() {
                   <span>
                     {g.jp} JP + {g.piket} Piket
                   </span>
-                  <span className="g-potongan">Potongan: -{formatRp(g.potongan)}</span>
+                  {g.potongan > 0 ? (
+                    <span className="g-potongan">
+                      Potongan: -{formatRp(g.potongan)}
+                    </span>
+                  ) : (
+                    <span className="g-potongan-nol">Potongan: {formatRp(0)}</span>
+                  )}
                 </div>
 
                 <div className="g-kartu-bawah">
@@ -700,16 +836,7 @@ export default function AdminGajiPage() {
                       </p>
                     )}
                   </div>
-                  {status === "sudah-cair" ? (
-                    <span className="a-btn a-btn-abu g-terkirim" aria-disabled="true">
-                      <VerifiedIcon />
-                      Terkirim
-                    </span>
-                  ) : status === "tanpa-honor" ? (
-                    <span className="a-btn a-btn-abu g-terkirim" aria-disabled="true">
-                      Belum Ada Honor
-                    </span>
-                  ) : (
+                  {status !== "belum-cair" ? null : (
                     <button
                       type="button"
                       className="a-btn a-btn-oranye"
@@ -876,7 +1003,13 @@ export default function AdminGajiPage() {
               </div>
               <div className="g-slip-baris">
                 <span className="g-slip-label">Potongan</span>
-                <span className="g-slip-nilai merah">-{formatRp(modal.guru.potongan)}</span>
+                {modal.guru.potongan > 0 ? (
+                  <span className="g-slip-nilai merah">
+                    -{formatRp(modal.guru.potongan)}
+                  </span>
+                ) : (
+                  <span className="g-slip-nilai">{formatRp(0)}</span>
+                )}
               </div>
               {(penyesuaian[modal.guru.id] ?? 0) !== 0 && (
                 <div className="g-slip-baris">
@@ -936,6 +1069,83 @@ export default function AdminGajiPage() {
               >
                 Tutup
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sheet pemilih seluruh periode gajian: Tahun → Bulan mulai */}
+      {sheetPeriode && (
+        <div
+          className="a-modal-latar"
+          onClick={() => setSheetPeriode(false)}
+        >
+          <div
+            className="a-modal g-sheet-periode"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pilih periode gajian"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="a-modal-x"
+              aria-label="Tutup"
+              onClick={() => setSheetPeriode(false)}
+            >
+              <CloseIcon />
+            </button>
+            <h2>Pilih Periode Gajian</h2>
+            <p className="a-modal-sub">
+              Seluruh periode dari yang pertama sampai yang sedang
+              berjalan.
+            </p>
+            <div className="g-sheet-isi">
+              {grupPeriode.map((g) => (
+                <div key={g.tahun}>
+                  <p className="g-sheet-tahun">{g.tahun}</p>
+                  {g.bulan.map((b) => (
+                    <div key={b.nama}>
+                      <p className="g-sheet-bulan">{b.nama}</p>
+                      {b.items.map((x) => {
+                        const st = statusPeriode(x);
+                        const aktif = x.kunci === periodeTerpilih?.kunci;
+                        return (
+                          <button
+                            key={x.kunci}
+                            type="button"
+                            className={
+                              "g-baris-periode" + (aktif ? " aktif" : "")
+                            }
+                            aria-current={aktif || undefined}
+                            onClick={() => pilihPeriode(x)}
+                          >
+                            <span className="g-baris-periode-label">
+                              {x.label}
+                              <small>
+                                {labelRentang(x.dari, x.akhirInklusif)}
+                              </small>
+                            </span>
+                            <span
+                              className={
+                                "a-pill " +
+                                (st === "Sedang Berjalan"
+                                  ? "a-pill-mint"
+                                  : "a-pill-abu")
+                              }
+                            >
+                              {st}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {daftarPeriodeGaji.length === 0 && (
+                <p className="a-kosong">Belum ada periode gajian.</p>
+              )}
             </div>
           </div>
         </div>

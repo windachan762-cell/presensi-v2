@@ -11,6 +11,7 @@ import ModeSwitch from "../../../components/ModeSwitch";
 import {
   bacaJangkar,
   bacaModeGajian,
+  batasBulanNavigasi,
   daftarPeriode,
   hariIniWIB,
   labelPeriode,
@@ -31,6 +32,7 @@ import {
 } from "../../../lib/pengaturan-honor";
 import { jpEfektifSesi, type SesiPresensi } from "../../../lib/sesi";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
+import { bacaDaftarIzin } from "../../../lib/izin";
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
@@ -181,6 +183,7 @@ export default function RekapPage() {
   const [jangkar, setJangkar] = useState("2026-12-07");
   const [semuaSesi, setSemuaSesi] = useState<SesiPresensi[]>([]);
   const [semuaPenyesuaian, setSemuaPenyesuaian] = useState<PenyesuaianGuru[]>([]);
+  const [tanggalIzin, setTanggalIzin] = useState<string[]>([]);
   const [tarif, setTarif] = useState(100000);
   const [guruAdmin, setGuruAdmin] = useState<GuruAdmin[]>([]);
   const [katalogJabatan, setKatalogJabatan] = useState<Jabatan[]>([]);
@@ -215,6 +218,7 @@ export default function RekapPage() {
     // grid & ekspor Excel produksi hanya memuat sesi nyata.
     setSemuaSesi(bacaSesiGabungan());
     setSemuaPenyesuaian(bacaPenyesuaian());
+    setTanggalIzin(bacaDaftarIzin().map((x) => x.mulai));
     setTarif(bacaPengaturanHonor().tarifJp);
     setGuruAdmin(gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()));
     setKatalogJabatan(bacaJabatan());
@@ -257,11 +261,59 @@ export default function RekapPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [modalGuru]);
 
-  const daftarPeriodeMode = useMemo(
-    () => daftarPeriode(mode, jangkar),
-    [mode, jangkar]
+  /* Tanggal data nyata (semua guru) penentu batas bawah pemilih —
+     sesudah pulihkan backup lama batas mengikuti isi data. */
+  const tanggalData = useMemo(
+    () => [
+      ...semuaSesi.map((x) => x.tanggal),
+      ...semuaPenyesuaian.map((x) => x.tanggal),
+      ...tanggalIzin,
+    ],
+    [semuaSesi, semuaPenyesuaian, tanggalIzin],
   );
-  const daftarBulan = useMemo(() => daftarPeriode("bulan", jangkar), [jangkar]);
+  const batas = useMemo(
+    () => batasBulanNavigasi(tanggalData, jangkar),
+    [tanggalData, jangkar],
+  );
+  const daftarPeriodeMode = useMemo(
+    () => daftarPeriode(mode, jangkar, hariIniWIB(), tanggalData),
+    [mode, jangkar, tanggalData]
+  );
+  const daftarBulan = useMemo(
+    () => daftarPeriode("bulan", jangkar, hariIniWIB(), tanggalData),
+    [jangkar, tanggalData]
+  );
+
+  /* Pilihan tidak pernah keluar daftar mentok walau data/setelan
+     berubah di tengah jalan (realtime/pulihkan): jepit masuk. */
+  useEffect(() => {
+    if (!siap) return;
+    if (
+      daftarPeriodeMode.length > 0 &&
+      !daftarPeriodeMode.some((x) => x.kunci === kunciPeriode)
+    ) {
+      const berjalan = periodeBerjalan(mode, jangkar);
+      const tujuan =
+        (berjalan &&
+          daftarPeriodeMode.find((x) => x.kunci === berjalan.kunci)) ||
+        daftarPeriodeMode[daftarPeriodeMode.length - 1];
+      if (tujuan && tujuan.kunci !== kunciPeriode) {
+        setKunciPeriode(tujuan.kunci);
+      }
+    }
+    if (
+      daftarBulan.length > 0 &&
+      !daftarBulan.some((x) => x.kunci === kunciBulan)
+    ) {
+      const berjalan = periodeBerjalan("bulan", jangkar);
+      const tujuan =
+        (berjalan && daftarBulan.find((x) => x.kunci === berjalan.kunci)) ||
+        daftarBulan[daftarBulan.length - 1];
+      if (tujuan && tujuan.kunci !== kunciBulan) {
+        setKunciBulan(tujuan.kunci);
+      }
+    }
+  }, [siap, daftarPeriodeMode, daftarBulan, kunciPeriode, kunciBulan, mode, jangkar]);
 
   const periodeAktif: PeriodeGajian | null = useMemo(() => {
     if (tampilan === "bulanan") {
@@ -585,7 +637,14 @@ export default function RekapPage() {
     );
   }
 
-  const tahunPilihan = [2025, 2026, 2027];
+  const tahunPilihan = (() => {
+    const awal = Number(batas.bawah.slice(0, 4));
+    const akhir = Number(batas.atas.slice(0, 4)) + 1;
+    return Array.from(
+      { length: Math.max(1, akhir - awal + 1) },
+      (_, i) => awal + i,
+    );
+  })();
   const opsiPeriode =
     tampilan === "bulanan" ? daftarBulan : daftarPeriodeMode;
   const kunciAktif = tampilan === "bulanan" ? kunciBulan : kunciPeriode;

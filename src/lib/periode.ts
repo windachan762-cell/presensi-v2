@@ -275,17 +275,29 @@ export function periodeDuaMingguanUntukTanggal(
   };
 }
 
-/** Periode 2 minggu yang MULAI tepat pada `dari` (harus sejajar
- *  jangkar DAN tidak sebelum jangkar — domain mulai di jangkar). */
+/**
+ * Periode 2 minggu yang MULAI tepat pada `dari` (harus sejajar grid
+ * jangkar). Blok SEBELUM jangkar hanya sah sebagai perpanjangan
+ * pemilih ke data lama hasil pulihkan backup (daftarPeriode yang
+ * membatasinya lewat batasBulanNavigasi) — periode yang sedang
+ * berjalan tetap tidak pernah sebelum jangkar
+ * (periodeDuaMingguanUntukTanggal mengembalikan null di sana).
+ */
 export function periodeDuaMingguanDariMulai(
   jangkar: string,
   dari: string
 ): PeriodeGajian | null {
-  if (!ymdValid(dari)) return null;
-  if (dari < jangkar) return null;
+  if (!ymdValid(dari) || !ymdValid(jangkar)) return null;
   if (selisihHari(jangkar, dari) % 14 !== 0) return null;
-  const p = periodeDuaMingguanUntukTanggal(jangkar, dari);
-  return p && p.dari === dari ? p : null;
+  const sampai = tambahHari(dari, 14);
+  return {
+    mode: "2minggu",
+    dari,
+    sampai,
+    akhirInklusif: tambahHari(sampai, -1),
+    label: labelRentang(dari, tambahHari(sampai, -1)),
+    kunci: dari,
+  };
 }
 
 /* ---------------- Umum ---------------- */
@@ -342,33 +354,130 @@ export function periodeDariKunci(
   return periodeBulanan(year, month - 1);
 }
 
+/* ---------------- Batas navigasi bulan/periode ----------------
+   SATU-SATUNYA aturan mentok untuk semua navigator bulan/periode
+   (Riwayat guru, Honor, slip bulanan, Rekap periode & bulanan):
+   - Batas BAWAH = bulan paling awal yang bermakna: yang lebih awal
+     antara bulan jangkar gajian (setelan admin) dan bulan data nyata
+     paling awal yang relevan (sesi presensi/izin/penyesuaian).
+     Sesudah memulihkan backup lama, batas mengikuti isi data hasil
+     pulihan — bukan tanggal karangan. Tanpa data & tanpa jangkar
+     sah: mentok di bulan berjalan.
+   - Batas ATAS navigasi bulan = bulan berjalan WIB. Pemilih periode
+     gajian tetap memuat SATU periode "Akan Datang" sesudah periode
+     berjalan (keputusan lama yang disengaja, chip statusnya jelas),
+     tidak lebih. */
+
+export interface BatasBulanNavigasi {
+  /** Bulan paling awal yang boleh dituju ("yyyy-mm"). */
+  bawah: string;
+  /** Bulan berjalan WIB ("yyyy-mm") — mentok navigasi bulan. */
+  atas: string;
+  /** Tanggal paling awal yang bermakna ("yyyy-mm-dd"). */
+  tanggalBawah: string;
+}
+
+/** Tanggal data paling awal yang sah & masuk akal, atau null. */
+function tanggalDataPalingAwal(
+  tanggalData: readonly (string | null | undefined)[] | undefined
+): string | null {
+  if (!tanggalData) return null;
+  let awal: string | null = null;
+  for (const t of tanggalData) {
+    if (!ymdValid(t)) continue;
+    const tahun = Number(t.slice(0, 4));
+    if (tahun < 2000 || tahun > 2100) continue;
+    if (awal === null || t < awal) awal = t;
+  }
+  return awal;
+}
+
+export function batasBulanNavigasi(
+  tanggalData?: readonly (string | null | undefined)[],
+  jangkar: string = bacaJangkar(),
+  hariIni: string = hariIniWIB()
+): BatasBulanNavigasi {
+  const atas = hariIni.slice(0, 7);
+  const kandidat: string[] = [];
+  if (ymdValid(jangkar)) kandidat.push(jangkar);
+  const dataAwal = tanggalDataPalingAwal(tanggalData);
+  if (dataAwal) kandidat.push(dataAwal);
+  const tanggalBawah =
+    kandidat.length > 0 ? kandidat.sort()[0] : hariIni;
+  const bawahMentah = tanggalBawah.slice(0, 7);
+  // Jangkar/data yang semuanya di masa depan tidak menggeser batas
+  // bawah melewati bulan berjalan.
+  return {
+    bawah: bawahMentah < atas ? bawahMentah : atas,
+    atas,
+    tanggalBawah,
+  };
+}
+
+/** Jepit kunci bulan ("yyyy-mm") ke dalam batas navigasi. */
+export function jepitKunciBulan(
+  kunci: string,
+  batas: BatasBulanNavigasi
+): string {
+  if (!/^\d{4}-\d{2}$/.test(kunci)) return batas.atas;
+  if (kunci < batas.bawah) return batas.bawah;
+  if (kunci > batas.atas) return batas.atas;
+  return kunci;
+}
+
+/** Geser kunci bulan sejauh delta, mentok di kedua batas. */
+export function geserKunciBulan(
+  kunci: string,
+  delta: number,
+  batas: BatasBulanNavigasi
+): string {
+  const [y, m] = jepitKunciBulan(kunci, batas).split("-").map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  const hasil = `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+  return jepitKunciBulan(hasil, batas);
+}
+
 /**
- * Daftar periode untuk pemilih (urut menaik menurut tanggal mulai):
- * - bulan   : 11 bulan sebelum bulan berjalan s.d. 1 bulan sesudahnya;
- * - 2minggu : dari PERIODE PERTAMA (jangkar) s.d. periode yang sedang
- *   berjalan DITAMBAH 1 periode berikutnya. Bila periode pertama pun
- *   belum mulai, daftar memuat periode pertama + berikutnya.
+ * Daftar periode untuk pemilih (urut menaik menurut tanggal mulai),
+ * mentok mengikuti batasBulanNavigasi:
+ * - bulan   : bulan batas bawah s.d. 1 bulan sesudah bulan berjalan
+ *   (satu "Akan Datang", keputusan lama);
+ * - 2minggu : blok yang memuat tanggal batas bawah (jangkar, atau
+ *   data lama hasil pulihkan yang lebih awal dari jangkar — blok
+ *   sejajar grid jangkar) s.d. periode berjalan + 1 berikutnya.
+ *   Bila periode pertama pun belum mulai, daftar memuat periode
+ *   pertama + berikutnya.
+ * `tanggalData` = tanggal data nyata relevan (sesi/izin/penyesuaian)
+ * agar batas bawah mengikuti isi data, termasuk hasil pulihkan.
  */
 export function daftarPeriode(
   mode: ModeGajian = bacaModeGajian(),
   jangkar: string = bacaJangkar(),
-  hariIni: string = hariIniWIB()
+  hariIni: string = hariIniWIB(),
+  tanggalData?: readonly (string | null | undefined)[]
 ): PeriodeGajian[] {
   const out: PeriodeGajian[] = [];
+  const batas = batasBulanNavigasi(tanggalData, jangkar, hariIni);
   if (mode === "2minggu") {
     const aktif = periodeDuaMingguanUntukTanggal(jangkar, hariIni);
     const kBerjalan = aktif ? selisihHari(jangkar, aktif.dari) / 14 : 0;
     const kMax = kBerjalan + 1; // + 1 periode berikutnya
-    for (let k = 0; k <= kMax; k++) {
+    const kMin =
+      batas.tanggalBawah < jangkar
+        ? Math.floor(selisihHari(jangkar, batas.tanggalBawah) / 14)
+        : 0;
+    for (let k = kMin; k <= kMax; k++) {
       const p = periodeDuaMingguanDariMulai(jangkar, tambahHari(jangkar, k * 14));
       if (p) out.push(p);
     }
     return out;
   }
-  const aktif = periodeBulananUntukTanggal(hariIni);
-  const [y, m] = aktif.dari.split("-").map(Number);
-  for (let k = -11; k <= 1; k++) {
-    out.push(periodeBulanan(y, m - 1 + k));
+  const [yBawah, mBawah] = batas.bawah.split("-").map(Number);
+  const [yAtas, mAtas] = batas.atas.split("-").map(Number);
+  const totalBawah = yBawah * 12 + (mBawah - 1);
+  const totalAtas = yAtas * 12 + (mAtas - 1) + 1; // +1 Akan Datang
+  for (let total = totalBawah; total <= totalAtas; total++) {
+    out.push(periodeBulanan(Math.floor(total / 12), total % 12));
   }
   return out;
 }

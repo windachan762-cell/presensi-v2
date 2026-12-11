@@ -16,6 +16,7 @@ import {
   NAMA_BULAN_SINGKAT,
   bacaJangkar,
   bacaModeGajian,
+  batasBulanNavigasi,
   daftarPeriode,
   hariIniWIB,
   periodeBerjalan,
@@ -28,6 +29,7 @@ import {
 } from "../../lib/periode";
 import {
   bacaPengaturanHonor,
+  bacaPenyesuaianGuru,
   bacaPenyesuaianPeriode,
   formatRp,
   labelPenyesuaian,
@@ -72,6 +74,7 @@ import {
   type CatatanCair,
 } from "../../lib/admin-gaji";
 import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
+import { bacaDaftarIzin } from "../../lib/izin";
 
 /**
  * Id guru yang sedang masuk = slug nama AKUN SESI EFEKTIF (F1) —
@@ -584,7 +587,9 @@ export default function HonorPage() {
   const [siap, setSiap] = useState(false);
   const [mode, setMode] = useState<ModeGajian>("2minggu");
   const [jangkar, setJangkar] = useState("2026-12-07");
-  const [daftar, setDaftar] = useState<PeriodeGajian[]>([]);
+  /* Tanggal data nyata milik guru ini (sesi/penyesuaian/izin) —
+     penentu batas bawah daftar periode, termasuk hasil pulihkan. */
+  const [tanggalData, setTanggalData] = useState<string[]>([]);
   const [kunciPeriode, setKunciPeriode] = useState("");
   const [semuaSesi, setSemuaSesi] = useState<SesiPresensi[]>([]);
   const [tunjangan, setTunjangan] = useState<{
@@ -598,7 +603,7 @@ export default function HonorPage() {
   >(null);
   const [modeSlip, setModeSlip] = useState<ModeSlip>("periode");
   const [tanggalHarian, setTanggalHarian] = useState("");
-  const [daftarBulanSlip, setDaftarBulanSlip] = useState<PeriodeGajian[]>([]);
+
   const [kunciBulanSlip, setKunciBulanSlip] = useState("");
   const [mengunduh, setMengunduh] = useState(false);
   const [membagikan, setMembagikan] = useState(false);
@@ -609,49 +614,117 @@ export default function HonorPage() {
     nama: string;
   } | null>(null);
 
+  /* Daftar periode mentok batas navigasi (jangkar/data nyata) —
+     turunan state agar realtime/pulihkan data langsung menyesuaikan
+     tanpa lompatan pilihan yang masih sah. */
+  const batas = useMemo(
+    () => batasBulanNavigasi(tanggalData, jangkar),
+    [tanggalData, jangkar],
+  );
+  const daftar = useMemo(
+    () => daftarPeriode(mode, jangkar, hariIniWIB(), tanggalData),
+    [mode, jangkar, tanggalData],
+  );
+  const daftarBulanSlip = useMemo(
+    () => daftarPeriode("bulan", jangkar, hariIniWIB(), tanggalData),
+    [jangkar, tanggalData],
+  );
+
   useEffect(() => {
     /* Tarik setelan TTD sejak halaman dimuat agar cermin siap
        sebelum slip dibangun (balapan unduh pertama). */
     tarikTtdSekali();
-    const m = bacaModeGajian();
-    const j = bacaJangkar();
-    const d = daftarPeriode(m, j);
-    const berjalan = periodeBerjalan(m, j) ?? d[0];
-    setMode(m);
-    setJangkar(j);
-    setDaftar(d);
-    setKunciPeriode(berjalan ? berjalan.kunci : "");
-    /* Identitas sesi efektif (F1) + daftar gabungan yang sama dengan
-       Riwayat/Beranda (sumber tunggal F5). */
-    const identitas = identitasGuruBerjalan();
-    setGuruId(identitas.slug);
-    setSemuaSesi(bacaSesiGabungan());
-    /* Tunjangan jabatan — aturan tunggal lib/jabatan
-       (tunjanganJabatanGuru), sama persis dengan Rekap DH & Gaji. */
-    const dataset = gabungGuru(
-      bacaGuruTambahan(),
-      bacaGuruEdit(),
-      bacaGuruTerhapus()
-    );
-    const ga = dataset.find((g) => slugGuru(g.nama) === identitas.slug);
-    setIdDataset(ga?.id ?? null);
-    const hasilTunjangan = tunjanganJabatanGuru(
-      ga ?? { nama: identitas.nama, tunjanganJabatan: 0 },
-      bacaJabatan(),
-      bacaPenugasanJabatan(),
-    );
-    setTunjangan({
-      nama: hasilTunjangan.jabatan?.nama ?? null,
-      nominal: hasilTunjangan.nominal,
-    });
-    setTarif(bacaPengaturanHonor().tarifJp);
-    setTanggalHarian(hariIniWIB());
-    const db = daftarPeriode("bulan", j);
-    setDaftarBulanSlip(db);
-    const bulanBerjalan = periodeBerjalan("bulan", j) ?? db[db.length - 1];
-    setKunciBulanSlip(bulanBerjalan ? bulanBerjalan.kunci : "");
-    setSiap(true);
+    let pertama = true;
+    const muat = () => {
+      const m = bacaModeGajian();
+      const j = bacaJangkar();
+      setMode(m);
+      setJangkar(j);
+      /* Identitas sesi efektif (F1) + daftar gabungan yang sama dengan
+         Riwayat/Beranda (sumber tunggal F5). */
+      const identitas = identitasGuruBerjalan();
+      setGuruId(identitas.slug);
+      const sesi = bacaSesiGabungan();
+      setSemuaSesi(sesi);
+      const tanggal = [
+        ...sesi
+          .filter((x) => slugGuru(x.guruNama) === identitas.slug)
+          .map((x) => x.tanggal),
+        ...bacaPenyesuaianGuru(identitas.slug).map((x) => x.tanggal),
+        ...bacaDaftarIzin()
+          .filter(
+            (x) =>
+              typeof x.guru === "string" &&
+              slugGuru(x.guru) === identitas.slug,
+          )
+          .map((x) => x.mulai),
+      ];
+      setTanggalData(tanggal);
+      /* Tunjangan jabatan — aturan tunggal lib/jabatan
+         (tunjanganJabatanGuru), sama persis dengan Rekap DH & Gaji. */
+      const dataset = gabungGuru(
+        bacaGuruTambahan(),
+        bacaGuruEdit(),
+        bacaGuruTerhapus()
+      );
+      const ga = dataset.find((g) => slugGuru(g.nama) === identitas.slug);
+      setIdDataset(ga?.id ?? null);
+      const hasilTunjangan = tunjanganJabatanGuru(
+        ga ?? { nama: identitas.nama, tunjanganJabatan: 0 },
+        bacaJabatan(),
+        bacaPenugasanJabatan(),
+      );
+      setTunjangan({
+        nama: hasilTunjangan.jabatan?.nama ?? null,
+        nominal: hasilTunjangan.nominal,
+      });
+      setTarif(bacaPengaturanHonor().tarifJp);
+      if (pertama) {
+        const d = daftarPeriode(m, j, hariIniWIB(), tanggal);
+        const berjalan = periodeBerjalan(m, j) ?? d[0];
+        setKunciPeriode(berjalan ? berjalan.kunci : "");
+        setTanggalHarian(hariIniWIB());
+        const db = daftarPeriode("bulan", j, hariIniWIB(), tanggal);
+        const bulanBerjalan =
+          periodeBerjalan("bulan", j) ?? db[db.length - 1];
+        setKunciBulanSlip(bulanBerjalan ? bulanBerjalan.kunci : "");
+        pertama = false;
+      }
+      setSiap(true);
+    };
+    muat();
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, []);
+
+  /* Pilihan periode tidak pernah keluar daftar mentok walau data/
+     setelan berubah di tengah jalan: jepit ke periode berjalan
+     (atau terdekat yang sah), tanpa menggeser pilihan yang sah. */
+  useEffect(() => {
+    if (!siap || daftar.length === 0) return;
+    if (!daftar.some((x) => x.kunci === kunciPeriode)) {
+      const berjalan = periodeBerjalan(mode, jangkar);
+      const tujuan =
+        (berjalan && daftar.find((x) => x.kunci === berjalan.kunci)) ||
+        daftar[daftar.length - 1];
+      if (tujuan && tujuan.kunci !== kunciPeriode) {
+        setKunciPeriode(tujuan.kunci);
+      }
+    }
+  }, [siap, daftar, kunciPeriode, mode, jangkar]);
+  useEffect(() => {
+    if (!siap || daftarBulanSlip.length === 0) return;
+    if (!daftarBulanSlip.some((x) => x.kunci === kunciBulanSlip)) {
+      const berjalan = periodeBerjalan("bulan", jangkar);
+      const tujuan =
+        (berjalan &&
+          daftarBulanSlip.find((x) => x.kunci === berjalan.kunci)) ||
+        daftarBulanSlip[daftarBulanSlip.length - 1];
+      if (tujuan && tujuan.kunci !== kunciBulanSlip) {
+        setKunciBulanSlip(tujuan.kunci);
+      }
+    }
+  }, [siap, daftarBulanSlip, kunciBulanSlip, jangkar]);
 
   /* Tutup sheet dengan Escape. */
   useEffect(() => {
@@ -1467,7 +1540,26 @@ export default function HonorPage() {
                     type="date"
                     className="h-input"
                     value={tanggalHarian}
-                    onChange={(e) => setTanggalHarian(e.target.value)}
+                    min={
+                      batas.tanggalBawah < hariIniWIB()
+                        ? batas.tanggalBawah
+                        : hariIniWIB()
+                    }
+                    max={hariIniWIB()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const bawah =
+                        batas.tanggalBawah < hariIniWIB()
+                          ? batas.tanggalBawah
+                          : hariIniWIB();
+                      setTanggalHarian(
+                        v && v < bawah
+                          ? bawah
+                          : v && v > hariIniWIB()
+                            ? hariIniWIB()
+                            : v,
+                      );
+                    }}
                   />
                 </label>
               )}

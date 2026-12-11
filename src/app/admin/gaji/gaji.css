@@ -193,3 +193,71 @@
   margin: 4px 0 0; color: #5b6b66;
   font-size: clamp(12px, 3.4vw, 13.5px); font-weight: 600;
 }
+
+/* --- Pemilih seluruh periode gajian --- */
+.g-pemilih-periode {
+  display: flex; align-items: stretch; gap: 8px; margin-top: 12px;
+}
+.g-panah-periode {
+  flex: 0 0 48px; min-height: 48px; border: 1.5px solid #cfe3da;
+  background: #fff; border-radius: 12px; font-size: 22px; line-height: 1;
+  color: #0b5345; cursor: pointer; font-family: inherit;
+  transition: opacity .18s ease-out, transform .18s ease-out;
+}
+.g-panah-periode:active { transform: scale(.97); }
+.g-panah-periode:disabled {
+  opacity: .3; cursor: default; pointer-events: none;
+}
+.g-tombol-periode {
+  flex: 1 1 auto; min-width: 0; min-height: 48px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1.5px solid #0d6e5c; background: #eef7f2; color: #0b5345;
+  border-radius: 12px; font-weight: 700; font-family: inherit;
+  font-size: clamp(14px, 4vw, 15.5px); cursor: pointer; padding: 8px 10px;
+  transition: transform .18s ease-out;
+}
+.g-tombol-periode:active { transform: scale(.99); }
+.g-tombol-periode span { overflow-wrap: anywhere; }
+.g-catatan-periode {
+  margin: 8px 0 0; color: #5b6b66;
+  font-size: clamp(12.5px, 3.5vw, 14px);
+}
+.g-sheet-periode { max-height: min(86dvh, 720px); display: flex; flex-direction: column; }
+.g-sheet-isi { overflow-y: auto; margin-top: 8px; padding-right: 2px; }
+.g-sheet-tahun {
+  margin: 14px 0 2px; font-weight: 800; color: #14201c;
+  font-size: clamp(15px, 4.2vw, 17px);
+}
+.g-sheet-bulan {
+  margin: 10px 0 6px; font-weight: 700; color: #0d6e5c;
+  font-size: clamp(13px, 3.7vw, 14.5px);
+}
+.g-baris-periode {
+  width: 100%; min-height: 52px; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; text-align: left;
+  border: 1.5px solid #e3eae6; background: #fff; border-radius: 12px;
+  padding: 9px 12px; margin-bottom: 8px; cursor: pointer;
+  font-family: inherit; transition: transform .18s ease-out, border-color .18s ease-out;
+}
+.g-baris-periode:active { transform: scale(.99); }
+.g-baris-periode.aktif { border-color: #0d6e5c; background: #eef7f2; }
+.g-baris-periode-label {
+  font-weight: 700; color: #14201c; overflow-wrap: anywhere;
+  font-size: clamp(14px, 4vw, 15.5px);
+}
+.g-baris-periode-label small {
+  display: block; font-weight: 500; color: #5b6b66; margin-top: 1px;
+  font-size: clamp(12px, 3.4vw, 13.5px);
+}
+.g-baris-periode .a-pill { flex: none; white-space: nowrap; }
+
+/* --- Kartu guru lebih padat, status tunggal --- */
+.g-daftar { gap: 10px; }
+.g-kartu { gap: 9px; padding-top: 13px; padding-bottom: 13px; }
+.g-identitas { min-width: 0; }
+.g-identitas h3, .g-identitas p { overflow-wrap: anywhere; }
+.g-kartu-atas .a-pill { flex: none; white-space: nowrap; }
+.g-bilah { padding: 8px 10px; }
+.g-potongan-nol { color: #5b6b66; white-space: nowrap; }
+.g-kartu-bawah { padding-top: 9px; }
+.g-rincian-cair { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
