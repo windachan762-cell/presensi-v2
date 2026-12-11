@@ -22,7 +22,7 @@ import { formatTanggalSesi } from "./sesi-tampil";
 import { bacaTtdGuru, penandaTanganMengetahui } from "./ttd";
 import { namaTampil } from "./nama-gelar";
 import { bacaLogoSekolahCermin } from "./logo-sekolah";
-import { bacaNamaSekolahCermin, NAMA_SEKOLAH_BAWAAN } from "./nama-sekolah";
+import { bacaKopSekolahCermin } from "./nama-sekolah";
 import { labelMetodePembayaran, type MetodePembayaran } from "./metode-pembayaran";
 import {
   hariIniWIB,
@@ -185,16 +185,49 @@ function dimensiGambar(dataUrl: string): Promise<{ w: number; h: number } | null
   });
 }
 
+/** Masker lingkaran untuk logo kop: gambar dipaskan utuh (contain)
+    ke kanvas persegi lalu dipotong lingkaran; null bila kanvas tidak
+    tersedia (mis. uji Node) — pemanggil memakai gambar asli. */
+function maskerBulatGambar(dataUrl: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (typeof document === "undefined") {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const SISI = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = SISI;
+        canvas.height = SISI;
+        const ctx = canvas.getContext("2d");
+        if (!ctx || img.naturalWidth === 0) {
+          resolve(null);
+          return;
+        }
+        ctx.beginPath();
+        ctx.arc(SISI / 2, SISI / 2, SISI / 2, 0, Math.PI * 2);
+        ctx.clip();
+        const skala = Math.min(SISI / img.naturalWidth, SISI / img.naturalHeight);
+        const w = img.naturalWidth * skala;
+        const h = img.naturalHeight * skala;
+        ctx.drawImage(img, (SISI - w) / 2, (SISI - h) / 2, w, h);
+        resolve(canvas.toDataURL("image/png"));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
 /* ---------- Pembangkit PDF ---------- */
 
 const TEAL: [number, number, number] = [13, 110, 92];
-const TEAL_DEEP: [number, number, number] = [10, 95, 69];
-const INK: [number, number, number] = [26, 29, 32];
-const MUTED: [number, number, number] = [107, 116, 122];
 const LINE: [number, number, number] = [209, 215, 211];
 const HAIR: [number, number, number] = [226, 230, 227];
-const SHADE: [number, number, number] = [246, 248, 247];
-const WHITE: [number, number, number] = [255, 255, 255];
 
 function rp(n: number): string {
   return "Rp" + Math.round(n).toLocaleString("id-ID");
@@ -449,14 +482,26 @@ async function bangunDokumenSlip(
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
 
+  /* Rancangan dokumen resmi (mockup disetujui user 2026-12-11):
+     kop surat berlogo + garis kop ganda, judul serif berjarak,
+     tabel akuntansi hairline, total bersih bergaris ganda tanpa
+     isian warna, stempel kotak miring berbingkai ganda. Data &
+     logika angka tidak berubah dari rancangan sebelumnya. */
   const PAGE_W = 595.28;
   const PAGE_H = 841.89;
-  const MARGIN = 40;
+  const MARGIN = 46;
   const CONTENT_W = PAGE_W - MARGIN * 2;
-  const BOTTOM = PAGE_H - 58;
+  const BOTTOM = PAGE_H - 54;
   const x0 = MARGIN;
   const xEnd = PAGE_W - MARGIN;
-  let y = MARGIN;
+  const tengah = x0 + CONTENT_W / 2;
+  let y = 32;
+
+  const HITAM: [number, number, number] = [20, 20, 20];
+  const ABU: [number, number, number] = [105, 105, 105];
+  const HAIRLINE: [number, number, number] = [205, 205, 205];
+  const HIJAU: [number, number, number] = [10, 95, 69];
+  const COKELAT: [number, number, number] = [154, 92, 18];
 
   const teks = (
     t: string,
@@ -469,26 +514,35 @@ async function bangunDokumenSlip(
       align: opts.align ?? "left",
     });
   };
-  const garis = (yy: number, warna: [number, number, number], tebal = 0.5) => {
+  const garis = (
+    yy: number,
+    warna: [number, number, number],
+    tebal = 0.5,
+    dari = x0,
+    sampai = xEnd
+  ) => {
     doc.setDrawColor(...warna);
     doc.setLineWidth(tebal);
-    doc.line(x0, yy, xEnd, yy);
+    doc.line(dari, yy, sampai, yy);
   };
   const halamanBaru = (lanjutan = true) => {
     doc.addPage();
     y = MARGIN;
     if (lanjutan) {
-      doc.setTextColor(...MUTED);
+      doc.setTextColor(...ABU);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
       teks(`Slip Gaji Guru — ${slip.namaGuru} (lanjutan)`, x0, y + 9);
-      doc.setTextColor(...INK);
-      y += 18;
+      doc.setTextColor(...HITAM);
+      y += 22;
     }
   };
 
-  /* ---------- Kepala surat: logo + nama sekolah dari pengaturan ---------- */
-  let geserKop = 0;
+  /* ---------- Kop surat: logo + yayasan + sekolah + alamat ----------
+     Identitas kop dari setelan admin (lib/nama-sekolah); nama utama
+     slip (bila pemanggil memberikannya) menang atas cermin. */
+  const kop = bacaKopSekolahCermin();
+  const namaSekolah = (slip.namaSekolah ?? "").trim() || kop.nama;
   const logoKop = bacaLogoSekolahCermin();
   if (logoKop) {
     const formatKop = logoKop.startsWith("data:image/jpeg")
@@ -498,176 +552,144 @@ async function bangunDokumenSlip(
         : null;
     if (formatKop) {
       try {
-        const dim = await dimensiGambar(logoKop);
-        let wKop = 38;
-        let hKop = 38;
+        /* Logo dipaskan bulat sempurna: masker lingkaran di kanvas
+           agar sudut latar berkas logo tidak tampil kotak. */
+        const logoBulat = await maskerBulatGambar(logoKop);
+        const sumberLogo = logoBulat ?? logoKop;
+        const formatSumber = logoBulat ? "PNG" : formatKop;
+        const dim = await dimensiGambar(sumberLogo);
+        const KOTAK = 58;
+        let wKop = KOTAK;
+        let hKop = KOTAK;
         if (dim && dim.w > 0 && dim.h > 0) {
-          const skala = Math.min(38 / dim.w, 38 / dim.h);
+          const skala = Math.min(KOTAK / dim.w, KOTAK / dim.h);
           wKop = Math.max(1, Math.round(dim.w * skala * 100) / 100);
           hKop = Math.max(1, Math.round(dim.h * skala * 100) / 100);
         }
-        doc.addImage(logoKop, formatKop, x0, y - 2 + (38 - hKop) / 2, wKop, hKop);
-        geserKop = 48;
+        doc.addImage(
+          sumberLogo,
+          formatSumber,
+          x0 + (KOTAK - wKop) / 2,
+          y + (KOTAK - hKop) / 2,
+          wKop,
+          hKop
+        );
       } catch {
-        geserKop = 0;
+        /* logo rusak — kop tetap rapi tanpa gambar */
       }
     }
   }
-  const namaSekolah = (slip.namaSekolah ?? "").trim() || bacaNamaSekolahCermin();
-  doc.setTextColor(...INK);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  teks(namaSekolah, x0 + geserKop, y + 12);
-  doc.setTextColor(...MUTED);
+  let yKop = y + 15;
+  if (kop.yayasan) {
+    doc.setTextColor(...HITAM);
+    doc.setFont("times", "normal");
+    doc.setFontSize(11.5);
+    doc.setCharSpace(3.4);
+    teks(kop.yayasan.toUpperCase(), tengah + 24, yKop, { align: "center" });
+    doc.setCharSpace(0);
+    yKop += 24;
+  }
+  doc.setTextColor(...HITAM);
+  doc.setFont("times", "bold");
+  let ukuranSekolah = 20;
+  doc.setFontSize(ukuranSekolah);
+  while (
+    ukuranSekolah > 12 &&
+    doc.getTextWidth(namaSekolah.toUpperCase()) > CONTENT_W - 120
+  ) {
+    ukuranSekolah -= 1;
+    doc.setFontSize(ukuranSekolah);
+  }
+  teks(namaSekolah.toUpperCase(), tengah + 24, yKop, { align: "center" });
+  yKop += 15;
+  doc.setTextColor(...ABU);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  const subKop =
-    namaSekolah !== NAMA_SEKOLAH_BAWAAN
-      ? `${NAMA_SEKOLAH_BAWAAN} · Aplikasi Presensi & Gaji Guru`
-      : "Aplikasi Presensi & Gaji Guru";
-  teks(subKop, x0 + geserKop, y + 27);
-  y += 40;
-  garis(y, TEAL, 1.8);
-  y += 26;
+  doc.setFontSize(9);
+  if (kop.alamat) {
+    teks(kop.alamat, tengah + 24, yKop, { align: "center" });
+    yKop += 12.5;
+  }
+  doc.setFontSize(8.5);
+  teks(
+    "Presensi & Gaji Guru — dokumen diterbitkan dari aplikasi sekolah",
+    tengah + 24,
+    yKop,
+    { align: "center" }
+  );
+  y = Math.max(y + 60, yKop + 5);
+  /* Garis kop ganda tebal–tipis khas surat resmi. */
+  garis(y, HITAM, 2.4);
+  garis(y + 4.5, HIJAU, 0.9);
+  y += 24;
 
   /* ---------- Judul, periode, nomor slip ---------- */
-  doc.setTextColor(...TEAL_DEEP);
-  doc.setFont("helvetica", "bold");
+  doc.setTextColor(...HITAM);
+  doc.setFont("times", "bold");
   doc.setFontSize(17);
-  teks("SLIP GAJI GURU", x0 + CONTENT_W / 2, y, { align: "center" });
-  y += 16;
-  doc.setTextColor(...MUTED);
+  doc.setCharSpace(4.5);
+  teks("SLIP GAJI GURU", tengah + 2, y, { align: "center" });
+  doc.setCharSpace(0);
+  y += 17;
+  doc.setTextColor(...ABU);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10.5);
+  doc.setFontSize(10);
   teks(
     `${
       slip.modeLabel === "Periode Gajian"
-        ? slip.periodeLabel
+        ? `Periode Gajian ${slip.periodeLabel}`
         : `Periode ${slip.modeLabel} — ${slip.periodeLabel}`
-    } · No. ${nomorSlip(slip)}`,
-    x0 + CONTENT_W / 2,
+    }  ·  Nomor ${nomorSlip(slip)}`,
+    tengah,
     y,
     { align: "center" }
   );
   y += 18;
 
-  /* ---------- Kotak hero: total bersih + stempel status ---------- */
-  const heroH = 62;
-  doc.setFillColor(...SHADE);
-  doc.setDrawColor(...LINE);
-  doc.setLineWidth(0.7);
-  doc.roundedRect(x0, y, CONTENT_W, heroH, 8, 8, "FD");
-  doc.setTextColor(...MUTED);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  teks("TOTAL BERSIH DITERIMA", x0 + 14, y + 17);
-  doc.setTextColor(...INK);
-  doc.setFontSize(21);
-  teks(rp(slip.totalDiterima), x0 + 14, y + 40);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(...MUTED);
-  const subHero: string[] = [`${ringkas.jpDibayar} JP dibayar`];
-  if (slip.selisihPeriodeLalu != null && slip.selisihPeriodeLalu !== 0) {
-    const s = slip.selisihPeriodeLalu;
-    subHero.push(
-      `${s > 0 ? "Naik" : "Turun"} ${rp(Math.abs(s))} dari periode lalu`,
-    );
-  }
-  teks(subHero.join(" · "), x0 + 14, y + 54);
-
-  const status: StatusPembayaranSlip["status"] | null =
-    slip.totalDiterima <= 0
-      ? "tanpa-honor"
-      : (slip.statusPembayaran?.status ?? null);
-  if (status) {
-    const label =
-      status === "sudah-cair"
-        ? "SUDAH CAIR"
-        : status === "tanpa-honor"
-          ? "TANPA HONOR"
-          : "BELUM CAIR";
-    const warna: [number, number, number] =
-      status === "sudah-cair"
-        ? TEAL_DEEP
-        : status === "tanpa-honor"
-          ? MUTED
-          : [154, 92, 18];
-    const sub: string[] = [];
-    if (status === "sudah-cair") {
-      if (slip.statusPembayaran?.tanggalCairLabel) {
-        sub.push(slip.statusPembayaran.tanggalCairLabel);
-      }
-      if (slip.statusPembayaran?.metode) {
-        sub.push(
-          slip.statusPembayaran.metode === "transfer" ? "Transfer" : "Tunai",
+  /* ---------- Identitas guru: label : nilai dua kolom polos ---------- */
+  const kolomKiri: [string, string][] = [["Nama Guru", slip.namaGuru]];
+  if (slip.jabatan) kolomKiri.push(["Jabatan", slip.jabatan]);
+  if (slip.jenjangPenugasan) kolomKiri.push(["Jenjang", slip.jenjangPenugasan]);
+  const kolomKanan: [string, string][] = [
+    ["NIP", slip.nip && slip.nip !== "-" ? slip.nip : "—"],
+    ["Tarif per JP", rp(slip.tarif)],
+    ["Tanggal Terbit", slip.tanggalCetak],
+  ];
+  const halfW = (CONTENT_W - 24) / 2;
+  const colX = [x0, x0 + halfW + 24];
+  const LABEL_W = 80;
+  const barisIdentitas = Math.max(kolomKiri.length, kolomKanan.length);
+  for (let i = 0; i < barisIdentitas; i++) {
+    let rowH = 13.5;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    for (const kolom of [kolomKiri, kolomKanan]) {
+      const nilai = kolom[i]?.[1];
+      if (nilai) {
+        rowH = Math.max(
+          rowH,
+          doc.splitTextToSize(nilai, halfW - LABEL_W - 4).length * 11.5 + 3.5
         );
       }
-    } else if (status === "belum-cair" && slip.statusPembayaran?.metode) {
-      sub.push(labelMetodePembayaran(slip.statusPembayaran.metode));
     }
-    const stampW = 132;
-    const stampX = xEnd - stampW - 12;
-    doc.setDrawColor(...warna);
-    doc.setLineWidth(1.6);
-    doc.roundedRect(stampX, y + 10, stampW, heroH - 20, 7, 7, "D");
-    doc.setTextColor(...warna);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12.5);
-    teks(label, stampX + stampW / 2, y + (sub.length ? 30 : 37), {
-      align: "center",
-    });
-    if (sub.length) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      teks(sub.join(" · "), stampX + stampW / 2, y + 44, { align: "center" });
-    }
-    doc.setTextColor(...INK);
-  }
-  y += heroH + 16;
-
-  /* ---------- Identitas guru (tanpa duplikasi periode/mode) ---------- */
-  const identitas: [string, string][] = [
-    ["Nama Guru", slip.namaGuru],
-    ["NIP", slip.nip && slip.nip !== "-" ? slip.nip : "—"],
-  ];
-  if (slip.jabatan) identitas.push(["Jabatan", slip.jabatan]);
-  if (slip.jenjangPenugasan) {
-    identitas.push(["Jenjang", slip.jenjangPenugasan]);
-  }
-  identitas.push(["Tarif per JP", rp(slip.tarif)]);
-  identitas.push(["Tanggal Terbit", slip.tanggalCetak]);
-  const halfW = (CONTENT_W - 18) / 2;
-  const colX = [x0, x0 + halfW + 18];
-  const LABEL_W = 82;
-  for (let i = 0; i < identitas.length; i += 2) {
-    const row = identitas.slice(i, i + 2);
-    let rowH = 13;
-    doc.setFontSize(9.5);
-    for (const [, nilai] of row) {
-      doc.setFont("helvetica", "bold");
-      const h = doc.splitTextToSize(nilai, halfW - LABEL_W - 4).length * 11;
-      rowH = Math.max(rowH, h);
-    }
-    row.forEach(([label, nilai], c) => {
-      doc.setTextColor(...MUTED);
+    [kolomKiri, kolomKanan].forEach((kolom, c) => {
+      const pasangan = kolom[i];
+      if (!pasangan) return;
+      const [label, nilai] = pasangan;
+      doc.setTextColor(...ABU);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9.5);
-      teks(label, colX[c], y + 9);
-      doc.setTextColor(...INK);
+      teks(label, colX[c], y + 10);
+      doc.setTextColor(...HITAM);
       doc.setFont("helvetica", "bold");
       doc
         .splitTextToSize(nilai, halfW - LABEL_W - 4)
         .forEach((ln: string, li: number) =>
-          teks(ln, colX[c] + LABEL_W + 4, y + 9 + li * 11),
+          teks(ln, colX[c] + LABEL_W + 4, y + 10 + li * 11.5)
         );
-      doc.setDrawColor(...HAIR);
-      doc.setLineWidth(0.5);
-      doc.line(colX[c], y + rowH + 3, colX[c] + halfW, y + rowH + 3);
     });
-    y += rowH + 7;
+    y += rowH;
   }
-  y += 8;
+  y += 7;
 
   /* ---------- A. Penerimaan / B. Potongan / Total Bersih ---------- */
   interface BarisRingkasan {
@@ -680,7 +702,7 @@ async function bangunDokumenSlip(
   const tambahKelompok = (
     label: string,
     k: KelompokHonorSlip,
-    selalu = false,
+    selalu = false
   ) => {
     if (k.sesi === 0 && !selalu) return;
     barisA.push({
@@ -708,294 +730,342 @@ async function bangunDokumenSlip(
         }))
       : [{ label: "Tidak ada potongan", nilai: rp(0) }];
 
-  const tinggiBaris = (b: BarisRingkasan) => (b.sub ? 27 : 19);
+  const TINGGI_BARIS = 15.5;
   const estAB =
-    22 +
-    barisA.reduce((s, b) => s + tinggiBaris(b), 0) +
     24 +
-    22 +
-    barisB.reduce((s, b) => s + tinggiBaris(b), 0) +
+    (barisA.length + 1) * TINGGI_BARIS +
+    14 +
     24 +
-    58;
+    (barisB.length + 1) * TINGGI_BARIS +
+    96;
   if (y + estAB > BOTTOM) halamanBaru();
 
   const judulKelompok = (judul: string) => {
-    doc.setTextColor(...TEAL_DEEP);
+    doc.setTextColor(...HITAM);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
+    doc.setCharSpace(0.6);
     teks(judul, x0, y + 11);
-    y += 18;
-    garis(y, LINE, 0.7);
-    y += 4;
+    doc.setCharSpace(0);
+    y += 14;
+    garis(y, HITAM, 1.1);
+    y += 2;
   };
   const tulisBaris = (b: BarisRingkasan) => {
-    doc.setTextColor(...INK);
+    doc.setTextColor(...HITAM);
     doc.setFont("helvetica", b.tebal ? "bold" : "normal");
     doc.setFontSize(10);
-    teks(b.label, x0 + 2, y + 13);
-    teks(b.nilai, xEnd - 2, y + 13, { align: "right" });
+    teks(b.label, x0 + 2, y + 12);
     if (b.sub) {
-      doc.setTextColor(...MUTED);
-      doc.setFontSize(8.5);
-      teks(b.sub, x0 + 2, y + 24);
-      doc.setTextColor(...INK);
+      doc.setTextColor(...ABU);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      teks(b.sub, x0 + 258, y + 12);
+      doc.setTextColor(...HITAM);
+      doc.setFont("helvetica", b.tebal ? "bold" : "normal");
+      doc.setFontSize(10);
     }
-    y += tinggiBaris(b);
-    garis(y, HAIR, 0.5);
+    teks(b.nilai, xEnd - 2, y + 12, { align: "right" });
+    y += TINGGI_BARIS;
+    garis(y, HAIRLINE, 0.5);
   };
 
-  judulKelompok("A. PENERIMAAN");
+  judulKelompok("A.  PENERIMAAN");
   barisA.forEach(tulisBaris);
   tulisBaris({
     label: "Total Penerimaan",
     nilai: rp(ringkas.totalPenerimaan),
     tebal: true,
   });
-  y += 10;
-  judulKelompok("B. POTONGAN");
+  y += 7;
+  judulKelompok("B.  POTONGAN");
   barisB.forEach(tulisBaris);
   tulisBaris({
     label: "Total Potongan",
     nilai: `- ${rp(ringkas.totalPotongan)}`,
     tebal: true,
   });
-  y += 12;
+  y += 6;
 
-  /* Pita total bersih + terbilang (keep-together). */
-  doc.setFillColor(...TEAL);
-  doc.roundedRect(x0, y, CONTENT_W, 34, 7, 7, "F");
-  doc.setTextColor(...WHITE);
+  /* Total bersih: garis ganda akuntansi, tanpa isian warna. */
+  garis(y, HITAM, 0.7);
+  y += 24;
+  doc.setTextColor(...HITAM);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
-  teks("TOTAL BERSIH (A - B)", x0 + 14, y + 21.5);
-  doc.setFontSize(15);
-  teks(rp(ringkas.totalBersih), xEnd - 14, y + 22, { align: "right" });
-  doc.setTextColor(...INK);
-  y += 44;
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(9.5);
+  doc.setFontSize(12.5);
+  teks("TOTAL BERSIH DITERIMA  (A - B)", x0 + 2, y);
+  doc.setFont("times", "bold");
+  doc.setFontSize(17);
+  teks(rp(ringkas.totalBersih), xEnd - 2, y, { align: "right" });
+  y += 7;
+  garis(y, HITAM, 2.2);
+  garis(y + 3.5, HITAM, 0.7);
+  y += 17;
+
+  /* Terbilang miring serif di kiri; stempel status di kanan. */
+  doc.setFont("times", "italic");
+  doc.setFontSize(10.5);
+  doc.setTextColor(...HITAM);
   const terbLines = doc.splitTextToSize(
     `Terbilang: ${terbilang(slip.totalDiterima)} rupiah.`,
-    CONTENT_W,
+    CONTENT_W - 185
   );
-  terbLines.forEach((ln: string, i: number) => teks(ln, x0, y + 9 + i * 11.5));
-  y += terbLines.length * 11.5 + 8;
-  if (slip.mode === "harian") {
-    doc.setTextColor(...MUTED);
+  terbLines.forEach((ln: string, i: number) => teks(ln, x0 + 2, y + i * 13));
+
+  const status: StatusPembayaranSlip["status"] | null =
+    slip.totalDiterima <= 0
+      ? "tanpa-honor"
+      : (slip.statusPembayaran?.status ?? null);
+  if (status) {
+    const label =
+      status === "sudah-cair"
+        ? "SUDAH CAIR"
+        : status === "tanpa-honor"
+          ? "TANPA HONOR"
+          : "BELUM CAIR";
+    const warna =
+      status === "sudah-cair" ? HIJAU : status === "tanpa-honor" ? ABU : COKELAT;
+    const sub: string[] = [];
+    if (status === "sudah-cair") {
+      if (slip.statusPembayaran?.tanggalCairLabel) {
+        sub.push(slip.statusPembayaran.tanggalCairLabel);
+      }
+      if (slip.statusPembayaran?.metode) {
+        sub.push(
+          slip.statusPembayaran.metode === "transfer" ? "Transfer" : "Tunai"
+        );
+      }
+    } else if (status === "belum-cair" && slip.statusPembayaran?.metode) {
+      sub.push(labelMetodePembayaran(slip.statusPembayaran.metode));
+    }
+    /* Stempel kotak miring berbingkai ganda, menimpa ruang kosong di
+       samping terbilang (tidak menutupi angka total). */
+    const lebarStempel = 156;
+    const tinggiStempel = sub.length ? 46 : 38;
+    const cxStempel = xEnd - lebarStempel / 2 - 4;
+    const cyStempel = y + 8;
+    const sudut = (-4 * Math.PI) / 180;
+    const putar = (dx: number, dy: number): [number, number] => [
+      cxStempel + dx * Math.cos(sudut) - dy * Math.sin(sudut),
+      cyStempel + dx * Math.sin(sudut) + dy * Math.cos(sudut),
+    ];
+    const kotakMiring = (inset: number, tebal: number) => {
+      const hw = lebarStempel / 2 - inset;
+      const hh = tinggiStempel / 2 - inset;
+      const sudutKotak = [
+        putar(-hw, -hh),
+        putar(hw, -hh),
+        putar(hw, hh),
+        putar(-hw, hh),
+      ];
+      doc.setDrawColor(...warna);
+      doc.setLineWidth(tebal);
+      for (let i = 0; i < 4; i++) {
+        const [ax, ay] = sudutKotak[i];
+        const [bx, by] = sudutKotak[(i + 1) % 4];
+        doc.line(ax, ay, bx, by);
+      }
+    };
+    kotakMiring(0, 1.7);
+    kotakMiring(3.5, 0.7);
+    doc.setTextColor(...warna);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13.5);
+    doc.setCharSpace(1.2);
+    doc.text(label, cxStempel, cyStempel + (sub.length ? -1 : 4.5), {
+      align: "center",
+      angle: 4,
+    });
+    doc.setCharSpace(0);
+    if (sub.length) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.text(sub.join(" · "), cxStempel, cyStempel + 13, {
+        align: "center",
+        angle: 4,
+      });
+    }
+    doc.setTextColor(...HITAM);
+  }
+  y += Math.max(terbLines.length * 13, 27) + 2;
+  if (slip.selisihPeriodeLalu != null && slip.selisihPeriodeLalu !== 0) {
+    const s = slip.selisihPeriodeLalu;
+    doc.setTextColor(...ABU);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     teks(
-      "Slip harian: tunjangan jabatan, bonus, dan potongan dihitung pada slip periode/bulanan.",
-      x0,
-      y + 8,
+      `${s > 0 ? "Naik" : "Turun"} ${rp(Math.abs(s))} dari periode lalu · ${ringkas.jpDibayar} JP dibayar.`,
+      x0 + 2,
+      y
     );
-    doc.setTextColor(...INK);
-    y += 14;
+    doc.setTextColor(...HITAM);
+    y += 13;
   }
-  y += 10;
+  if (slip.mode === "harian") {
+    doc.setTextColor(...ABU);
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8.5);
+    teks(
+      "Slip harian: tunjangan jabatan, bonus, dan potongan dihitung pada slip periode/bulanan.",
+      x0 + 2,
+      y
+    );
+    doc.setTextColor(...HITAM);
+    y += 13;
+  }
+  y += 7;
 
-  /* ---------- Rincian sesi dibayar, berkelompok per hari ---------- */
-  if (y + 70 > BOTTOM) halamanBaru();
-  doc.setTextColor(...TEAL_DEEP);
+  /* ---------- Rincian sesi dibayar: kepala tanpa isian warna ---------- */
+  if (y + 76 > BOTTOM) halamanBaru();
+  doc.setTextColor(...HITAM);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
+  doc.setCharSpace(0.6);
   teks("RINCIAN SESI DIBAYAR", x0, y + 11);
-  y += 18;
+  doc.setCharSpace(0);
+  y += 15;
 
   const tarifCampuran = new Set(slip.baris.map((b) => b.tarif)).size > 1;
   const COLS: { title: string; w: number; align: "left" | "center" | "right" }[] =
     tarifCampuran
       ? [
-          { title: "No", w: 26, align: "center" },
-          { title: "Tanggal", w: 88, align: "left" },
-          { title: "Jam", w: 58, align: "center" },
-          { title: "Mapel · Kelas", w: 168, align: "left" },
-          { title: "JP", w: 28, align: "center" },
+          { title: "No", w: 26, align: "left" },
+          { title: "Tanggal", w: 100, align: "left" },
+          { title: "Jam", w: 80, align: "left" },
+          { title: "Mata Pelajaran · Kelas", w: 119, align: "left" },
+          { title: "JP", w: 30, align: "center" },
           { title: "Tarif (Rp)", w: 62, align: "right" },
-          { title: "Jumlah (Rp)", w: 85, align: "right" },
+          { title: "Jumlah (Rp)", w: 86, align: "right" },
         ]
       : [
-          { title: "No", w: 28, align: "center" },
-          { title: "Tanggal", w: 94, align: "left" },
-          { title: "Jam", w: 62, align: "center" },
-          { title: "Mapel · Kelas", w: 211, align: "left" },
-          { title: "JP", w: 32, align: "center" },
+          { title: "No", w: 28, align: "left" },
+          { title: "Tanggal", w: 106, align: "left" },
+          { title: "Jam", w: 84, align: "left" },
+          { title: "Mata Pelajaran · Kelas", w: 163, align: "left" },
+          { title: "JP", w: 34, align: "center" },
           { title: "Jumlah (Rp)", w: 88, align: "right" },
         ];
   const MAPEL_COL = 3;
   const headerRow = (yy: number): number => {
-    doc.setFillColor(...TEAL);
-    doc.rect(x0, yy, CONTENT_W, 21, "F");
-    doc.setTextColor(...WHITE);
+    doc.setTextColor(...HITAM);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
+    doc.setFontSize(9);
     let cx = x0;
     for (const col of COLS) {
       const tx =
         col.align === "right"
-          ? cx + col.w - 5
-          : col.align === "left"
-            ? cx + 5
-            : cx + col.w / 2;
-      teks(col.title, tx, yy + 13.5, {
+          ? cx + col.w - 2
+          : col.align === "center"
+            ? cx + col.w / 2
+            : cx + 2;
+      teks(col.title, tx, yy + 10, {
         align: col.align === "center" ? "center" : col.align,
       });
       cx += col.w;
     }
-    doc.setTextColor(...INK);
-    return yy + 21;
-  };
-  const gridRow = (yy: number, rowH: number) => {
-    doc.setDrawColor(...LINE);
-    doc.setLineWidth(0.5);
-    let cx = x0;
-    for (const col of COLS) {
-      doc.line(cx, yy, cx, yy + rowH);
-      cx += col.w;
-    }
-    doc.line(xEnd, yy, xEnd, yy + rowH);
-    doc.line(x0, yy + rowH, xEnd, yy + rowH);
+    garis(yy + 15, HITAM, 1.1);
+    return yy + 17;
   };
 
   y = headerRow(y);
   if (slip.baris.length === 0) {
-    const rowH = 28;
-    doc.setTextColor(...MUTED);
+    doc.setTextColor(...ABU);
     doc.setFont("helvetica", "italic");
     doc.setFontSize(9.5);
     teks(
       "Belum ada sesi yang disetujui (Di-ACC) pada periode ini.",
-      x0 + CONTENT_W / 2,
-      y + 17,
-      { align: "center" },
+      x0 + 2,
+      y + 15
     );
-    doc.setTextColor(...INK);
-    gridRow(y, rowH);
-    y += rowH;
+    doc.setTextColor(...HITAM);
+    y += 22;
+    garis(y, HAIRLINE, 0.5);
   }
 
-  const kunciHari = (b: BarisSlip) => b.tanggalKey ?? b.tanggalLabel;
-  const banyakHari = new Set(slip.baris.map(kunciHari)).size > 1;
-  let subtotalHari = { jp: 0, jumlah: 0, kunci: "", label: "" };
-  const tulisSubtotalHari = () => {
-    if (!banyakHari || subtotalHari.label === "") return;
-    const rowH = 20;
-    if (y + rowH > BOTTOM) {
-      halamanBaru();
-      y = headerRow(y);
-    }
-    doc.setFillColor(...SHADE);
-    doc.rect(x0, y, CONTENT_W, rowH, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
-    teks(`Subtotal ${subtotalHari.label}`, x0 + COLS[0].w + 5, y + 13.5);
-    const jpX =
-      x0 + COLS.slice(0, 4).reduce((s, c) => s + c.w, 0) + COLS[4].w / 2;
-    teks(String(subtotalHari.jp), jpX, y + 13.5, { align: "center" });
-    teks(angka(subtotalHari.jumlah), xEnd - 5, y + 13.5, { align: "right" });
-    gridRow(y, rowH);
-    y += rowH;
-    subtotalHari = { jp: 0, jumlah: 0, kunci: "", label: "" };
-  };
-
   slip.baris.forEach((r, idx) => {
-    if (banyakHari && subtotalHari.kunci !== "" && kunciHari(r) !== subtotalHari.kunci) {
-      tulisSubtotalHari();
-    }
-    if (subtotalHari.kunci === "") {
-      subtotalHari.kunci = kunciHari(r);
-      subtotalHari.label = r.tanggalLabel;
-    }
-    subtotalHari.jp += r.jp;
-    subtotalHari.jumlah += r.jumlah;
-
     const mapelTampil = r.jenis === "piket" ? `[Piket] ${r.mapel}` : r.mapel;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
-    const mapelLines = doc.splitTextToSize(mapelTampil, COLS[MAPEL_COL].w - 8);
-    const hMapel = mapelLines.length * 10.5;
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.8);
+    doc.setFontSize(9);
+    const mapelLines = doc.splitTextToSize(mapelTampil, COLS[MAPEL_COL].w - 8);
+    const hMapel = mapelLines.length * 11;
+    doc.setFontSize(8);
     const ketLines = r.keterangan
       ? doc.splitTextToSize(r.keterangan, COLS[MAPEL_COL].w - 8)
       : [];
-    const hKet = ketLines.length * 9.5;
-    doc.setFontSize(8.5);
+    const hKet = ketLines.length * 10;
+    doc.setFontSize(9);
     const tglLines = doc.splitTextToSize(r.tanggalLabel, COLS[1].w - 8);
-    const hTgl = tglLines.length * 10.5;
-    const rowH = Math.max(hMapel + (ketLines.length ? hKet + 1.5 : 0), hTgl, 11) + 10;
+    const hTgl = tglLines.length * 11;
+    const rowH =
+      Math.max(hMapel + (ketLines.length ? hKet + 1 : 0), hTgl, 11) + 5;
 
     if (y + rowH > BOTTOM) {
       halamanBaru();
       y = headerRow(y);
     }
-    if (idx % 2 === 1) {
-      doc.setFillColor(...SHADE);
-      doc.rect(x0, y, CONTENT_W, rowH, "F");
-    }
-    const cells: { text: string; bold?: boolean }[] = tarifCampuran
+    const cells: string[] = tarifCampuran
       ? [
-          { text: String(idx + 1) },
-          { text: r.tanggalLabel },
-          { text: r.jamLabel },
-          { text: mapelTampil, bold: true },
-          { text: String(r.jp) },
-          { text: angka(r.tarif) },
-          { text: angka(r.jumlah), bold: true },
+          String(idx + 1),
+          r.tanggalLabel,
+          r.jamLabel,
+          mapelTampil,
+          String(r.jp),
+          angka(r.tarif),
+          angka(r.jumlah),
         ]
       : [
-          { text: String(idx + 1) },
-          { text: r.tanggalLabel },
-          { text: r.jamLabel },
-          { text: mapelTampil, bold: true },
-          { text: String(r.jp) },
-          { text: angka(r.jumlah), bold: true },
+          String(idx + 1),
+          r.tanggalLabel,
+          r.jamLabel,
+          mapelTampil,
+          String(r.jp),
+          angka(r.jumlah),
         ];
     let cx = x0;
     cells.forEach((cell, i) => {
       const col = COLS[i];
-      doc.setFont("helvetica", cell.bold ? "bold" : "normal");
-      doc.setFontSize(8.5);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(...HITAM);
       if (i === MAPEL_COL) {
         mapelLines.forEach((ln: string, li: number) =>
-          teks(ln, cx + 5, y + 13 + li * 10.5),
+          teks(ln, cx + 2, y + 13 + li * 11)
         );
       } else if (i === 1) {
         tglLines.forEach((ln: string, li: number) =>
-          teks(ln, cx + 5, y + 13 + li * 10.5),
+          teks(ln, cx + 2, y + 13 + li * 11)
         );
       } else if (col.align === "right") {
-        teks(cell.text, cx + col.w - 5, y + 13, { align: "right" });
+        teks(cell, cx + col.w - 2, y + 13, { align: "right" });
       } else if (col.align === "center") {
-        teks(cell.text, cx + col.w / 2, y + 13, { align: "center" });
+        teks(cell, cx + col.w / 2, y + 13, { align: "center" });
       } else {
-        teks(cell.text, cx + 5, y + 13);
+        teks(cell, cx + 2, y + 13);
       }
       cx += col.w;
     });
     if (ketLines.length) {
       const mapelX = x0 + COLS.slice(0, MAPEL_COL).reduce((s, c) => s + c.w, 0);
-      doc.setTextColor(...MUTED);
+      doc.setTextColor(...ABU);
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.8);
+      doc.setFontSize(8);
       ketLines.forEach((ln: string, li: number) =>
-        teks(ln, mapelX + 5, y + 14.5 + hMapel + li * 9.5),
+        teks(ln, mapelX + 2, y + 14 + hMapel + li * 10)
       );
-      doc.setTextColor(...INK);
+      doc.setTextColor(...HITAM);
     }
-    gridRow(y, rowH);
     y += rowH;
+    garis(y, HAIRLINE, 0.5);
   });
-  tulisSubtotalHari();
-  y += 16;
+  y += 5;
 
-  /* ---------- Kotak "Belum termasuk slip ini" ---------- */
+  /* ---------- Belum termasuk: catatan kaki miring ---------- */
   if (adaBelumTermasuk(slip.belumTermasuk)) {
     const b = slip.belumTermasuk!;
     const kalimat: string[] = [];
     if (b.menungguSesi > 0) {
       kalimat.push(
-        `${b.menungguSesi} sesi menunggu verifikasi Admin Sekolah (perkiraan ${b.menungguJp} JP)`,
+        `${b.menungguSesi} sesi menunggu verifikasi Admin Sekolah (perkiraan ${b.menungguJp} JP)`
       );
     }
     if (b.ditolakSesi > 0) {
@@ -1003,38 +1073,50 @@ async function bangunDokumenSlip(
     }
     if (b.jpHangus > 0) {
       kalimat.push(
-        `${b.jpHangus} JP hangus dari ${b.sesiHangus} sesi tidak selesai melewati toleransi`,
+        `${b.jpHangus} JP hangus dari ${b.sesiHangus} sesi tidak selesai melewati toleransi`
       );
     }
-    const isi = `Belum termasuk slip ini: ${kalimat.join("; ")}. Semuanya tidak masuk total di atas.`;
-    doc.setFont("helvetica", "normal");
+    const isi = `Catatan: belum termasuk slip ini — ${kalimat.join("; ")}. Semuanya tidak masuk total di atas.`;
+    doc.setFont("helvetica", "italic");
     doc.setFontSize(9);
-    const lines = doc.splitTextToSize(isi, CONTENT_W - 24);
-    const boxH = lines.length * 12 + 16;
-    if (y + boxH + 120 > BOTTOM) halamanBaru();
-    doc.setDrawColor(...LINE);
-    doc.setLineWidth(0.8);
-    doc.setLineDashPattern([4, 3], 0);
-    doc.roundedRect(x0, y, CONTENT_W, boxH, 7, 7, "D");
-    doc.setLineDashPattern([], 0);
-    doc.setTextColor(...MUTED);
-    lines.forEach((ln: string, i: number) => teks(ln, x0 + 12, y + 17 + i * 12));
-    doc.setTextColor(...INK);
-    y += boxH + 22;
+    doc.setTextColor(...ABU);
+    const lines = doc.splitTextToSize(isi, CONTENT_W - 4);
+    if (y + lines.length * 12 + 118 > BOTTOM) halamanBaru();
+    lines.forEach((ln: string, i: number) => teks(ln, x0 + 2, y + 10 + i * 12));
+    doc.setTextColor(...HITAM);
+    y += lines.length * 12 + 14;
   }
 
   /* ---------- Tanda tangan ---------- */
-  if (y + 118 > BOTTOM) halamanBaru();
+  if (y + 110 > BOTTOM) halamanBaru();
   const signW = 215;
-  const leftX = x0;
+  const leftX = x0 + 2;
   const rightX = xEnd - signW;
-  doc.setTextColor(...INK);
+  /* Kota tanda tangan dari segmen terakhir alamat kop yang bukan
+     nama provinsi; tanpa alamat, tanggal saja. */
+  const PROVINSI = ["jawa timur", "jawa tengah", "jawa barat"];
+  const segmenKota = kop.alamat
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s && !PROVINSI.includes(s.toLowerCase()))
+    .pop()
+    ?.replace(/^kabupaten\s+/i, "")
+    .replace(/^kota\s+/i, "");
+  const kotaTtd =
+    segmenKota && segmenKota.length <= 30 ? `${segmenKota}, ` : "";
+  doc.setTextColor(...HITAM);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  teks("Guru Penerima,", leftX, y + 9);
-  teks(slip.tanggalCetak, rightX, y + 9);
-  teks("Mengetahui,", rightX, y + 22);
-  const nameY = y + 78;
+  teks("Guru Penerima,", leftX, y + 10);
+  teks(`${kotaTtd}${slip.tanggalCetak}`, rightX, y + 10);
+  teks("Mengetahui,", rightX, y + 24);
+  teks(
+    slip.jabatanAdmin ??
+      (slip.namaAdmin === "Admin Sekolah" ? "Admin Sekolah" : "Kepala Sekolah"),
+    rightX,
+    y + 38
+  );
+  const nameY = y + 82;
 
   const gambarTtd = async (dataUrl: string | null, x: number) => {
     if (!dataUrl) return;
@@ -1046,7 +1128,7 @@ async function bangunDokumenSlip(
       const skala = Math.min(130 / dim.w, 50 / dim.h);
       const w = dim.w * skala;
       const h = dim.h * skala;
-      doc.addImage(dataUrl, format, x, nameY - 6 - h, w, h);
+      doc.addImage(dataUrl, format, x, nameY - 8 - h, w, h);
     } catch {
       /* berkas TTD rusak — biarkan ruang tanda tangan kosong */
     }
@@ -1058,17 +1140,20 @@ async function bangunDokumenSlip(
   doc.setFontSize(10.5);
   teks(slip.namaGuru, leftX, nameY + 9);
   teks(slip.namaAdmin, rightX, nameY + 9);
-  doc.setTextColor(...MUTED);
+  /* Nama bergaris bawah seperti dokumen resmi. */
+  garis(nameY + 12, HITAM, 0.7, leftX, leftX + doc.getTextWidth(slip.namaGuru));
+  garis(nameY + 12, HITAM, 0.7, rightX, rightX + doc.getTextWidth(slip.namaAdmin));
+  doc.setTextColor(...ABU);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  if (slip.jabatan) teks(slip.jabatan, leftX, nameY + 22);
+  if (slip.jabatan) teks(slip.jabatan, leftX, nameY + 25);
   teks(
     slip.jabatanAdmin ??
       (slip.namaAdmin === "Admin Sekolah" ? "Admin Sekolah" : "Kepala Sekolah"),
     rightX,
-    nameY + 22,
+    nameY + 25
   );
-  doc.setTextColor(...INK);
+  doc.setTextColor(...HITAM);
 
   /* ---------- Footer semua halaman ---------- */
   const sekarang = new Intl.DateTimeFormat("id-ID", {
@@ -1082,21 +1167,21 @@ async function bangunDokumenSlip(
   const jumlahHalaman = doc.getNumberOfPages();
   for (let i = 1; i <= jumlahHalaman; i++) {
     doc.setPage(i);
-    garis(PAGE_H - 38, HAIR, 0.5);
-    doc.setTextColor(...MUTED);
+    garis(PAGE_H - 40, HAIRLINE, 0.5);
+    doc.setTextColor(...ABU);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     teks(
-      "Dokumen elektronik — dibuat otomatis oleh aplikasi Presensi & Gaji Guru · Hanya sesi berstatus Di-ACC yang tercantum dan dihitung.",
-      x0 + CONTENT_W / 2,
-      PAGE_H - 27,
-      { align: "center" },
+      "Dokumen elektronik — dibuat otomatis oleh aplikasi Presensi & Gaji Guru. Hanya sesi berstatus Di-ACC yang tercantum dan dihitung.",
+      tengah,
+      PAGE_H - 28,
+      { align: "center" }
     );
     teks(
-      `No. ${nomorSlip(slip)} · Kode verifikasi ${kodeVerifikasiSlip(slip)} · Dicetak ${sekarang} WIB · Halaman ${i} dari ${jumlahHalaman}`,
-      x0 + CONTENT_W / 2,
-      PAGE_H - 16,
-      { align: "center" },
+      `Nomor ${nomorSlip(slip)}  ·  Kode verifikasi ${kodeVerifikasiSlip(slip)}  ·  Dicetak ${sekarang} WIB  ·  Halaman ${i} dari ${jumlahHalaman}`,
+      tengah,
+      PAGE_H - 17,
+      { align: "center" }
     );
   }
 

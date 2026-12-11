@@ -57,12 +57,16 @@ import {
   peranPedomanSah,
 } from "../../../../lib/pedoman";
 import {
-  bacaNamaSekolahServer,
-  simpanNamaSekolahServer,
+  bacaKopSekolahServer,
+  simpanKopSekolahServer,
 } from "../../../../lib/nama-sekolah-server";
 import {
+  ALAMAT_KOP_BAWAAN,
   NAMA_SEKOLAH_BAWAAN,
+  NAMA_YAYASAN_BAWAAN,
+  validasiAlamatKop,
   validasiNamaSekolah,
+  validasiNamaYayasan,
 } from "../../../../lib/nama-sekolah";
 import {
   bacaSumberPetaServer,
@@ -1877,16 +1881,20 @@ async function tanganiNamaSekolahGet() {
     /* Server DB belum terhubung: sajikan nilai bawaan agar judul
        aplikasi tetap tampil benar. */
     return NextResponse.json(
-      { nama: NAMA_SEKOLAH_BAWAAN },
+      {
+        nama: NAMA_SEKOLAH_BAWAAN,
+        yayasan: NAMA_YAYASAN_BAWAAN,
+        alamat: ALAMAT_KOP_BAWAAN,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    const nama = await bacaNamaSekolahServer(db);
+    const kop = await bacaKopSekolahServer(db);
     return NextResponse.json(
-      { nama },
+      { nama: kop.nama, yayasan: kop.yayasan, alamat: kop.alamat },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e) {
@@ -1899,7 +1907,7 @@ async function tanganiNamaSekolahGet() {
 
 async function tanganiNamaSekolahPost(req: Request) {
   if (!tursoTerkonfigurasi()) return belumTerhubung();
-  let isi: { nama?: unknown };
+  let isi: { nama?: unknown; yayasan?: unknown; alamat?: unknown };
   try {
     isi = (await req.json()) as typeof isi;
   } catch {
@@ -1908,7 +1916,10 @@ async function tanganiNamaSekolahPost(req: Request) {
       { status: 400 }
     );
   }
-  const galat = validasiNamaSekolah(isi.nama);
+  const galat =
+    validasiNamaSekolah(isi.nama) ??
+    validasiNamaYayasan(isi.yayasan) ??
+    validasiAlamatKop(isi.alamat);
   if (galat) {
     return NextResponse.json({ ok: false, pesan: galat }, { status: 400 });
   }
@@ -1916,8 +1927,18 @@ async function tanganiNamaSekolahPost(req: Request) {
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
-    await simpanNamaSekolahServer(db, nama);
-    return NextResponse.json({ ok: true, nama });
+    const kop = await simpanKopSekolahServer(db, {
+      nama,
+      yayasan:
+        typeof isi.yayasan === "string" ? isi.yayasan.trim() : undefined,
+      alamat: typeof isi.alamat === "string" ? isi.alamat.trim() : undefined,
+    });
+    return NextResponse.json({
+      ok: true,
+      nama: kop.nama,
+      yayasan: kop.yayasan,
+      alamat: kop.alamat,
+    });
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Gagal menyimpan nama sekolah." },

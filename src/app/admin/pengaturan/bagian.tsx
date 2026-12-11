@@ -35,12 +35,19 @@ import {
   type GuruAdmin,
 } from "../../../lib/admin-data";
 import {
+  ALAMAT_KOP_BAWAAN,
   NAMA_SEKOLAH_BAWAAN,
+  NAMA_YAYASAN_BAWAAN,
+  PANJANG_MAKS_ALAMAT_KOP,
   PANJANG_MAKS_NAMA_SEKOLAH,
-  ambilNamaSekolahPublik,
-  bacaNamaSekolahCermin,
-  simpanNamaSekolahKeServer,
+  PANJANG_MAKS_NAMA_YAYASAN,
+  ambilKopSekolahPublik,
+  bacaKopSekolahCermin,
+  simpanKopSekolahKeServer,
+  validasiAlamatKop,
   validasiNamaSekolah,
+  validasiNamaYayasan,
+  type IdentitasKopSekolah,
 } from "../../../lib/nama-sekolah";
 import {
   SEMUA_DOMAIN,
@@ -281,25 +288,37 @@ export function KartuModeGajian() {
 /* ---------- Kartu Nama Sekolah / Yayasan ---------- */
 
 export function KartuNamaSekolah() {
-  const [namaTersimpan, setNamaTersimpan] = useState(NAMA_SEKOLAH_BAWAAN);
-  const [drafNama, setDrafNama] = useState(NAMA_SEKOLAH_BAWAAN);
+  const [tersimpan, setTersimpan] = useState<IdentitasKopSekolah>(() =>
+    bacaKopSekolahCermin()
+  );
+  const [draf, setDraf] = useState<IdentitasKopSekolah>(() =>
+    bacaKopSekolahCermin()
+  );
   const [tandaNama, setTandaNama] = useState(false);
   const [sibukNama, setSibukNama] = useState(false);
   const [galatNama, setGalatNama] = useState<string | null>(null);
 
   useEffect(() => {
-    const awal = bacaNamaSekolahCermin();
-    setNamaTersimpan(awal);
-    setDrafNama(awal);
+    const awal = bacaKopSekolahCermin();
+    setTersimpan(awal);
+    setDraf(awal);
     /* Segarkan dari server: nilai server yang menang. */
-    void ambilNamaSekolahPublik().then((nama) => {
-      setNamaTersimpan(nama);
-      setDrafNama(nama);
+    void ambilKopSekolahPublik().then((kop) => {
+      setTersimpan(kop);
+      setDraf(kop);
     });
   }, []);
 
+  const berubah =
+    draf.nama.trim() !== tersimpan.nama ||
+    draf.yayasan.trim() !== tersimpan.yayasan ||
+    draf.alamat.trim() !== tersimpan.alamat;
+
   async function simpanNama() {
-    const galat = validasiNamaSekolah(drafNama);
+    const galat =
+      validasiNamaSekolah(draf.nama) ??
+      validasiNamaYayasan(draf.yayasan) ??
+      validasiAlamatKop(draf.alamat);
     if (galat) {
       setGalatNama(galat);
       mintaPopupHasil({
@@ -312,14 +331,14 @@ export function KartuNamaSekolah() {
     setGalatNama(null);
     setSibukNama(true);
     try {
-      const tersimpan = await simpanNamaSekolahKeServer(drafNama);
-      setNamaTersimpan(tersimpan);
-      setDrafNama(tersimpan);
+      const hasil = await simpanKopSekolahKeServer(draf);
+      setTersimpan(hasil);
+      setDraf(hasil);
       tandaiTersimpan(setTandaNama);
       mintaPopupHasil({
         sukses: true,
-        judul: "Nama Sekolah Tersimpan",
-        pesan: `Nama sekolah / yayasan kini "${tersimpan}" dan berlaku untuk semua perangkat.`,
+        judul: "Identitas Sekolah Tersimpan",
+        pesan: `Nama sekolah "${hasil.nama}" beserta nama yayasan dan alamat kop slip gaji berlaku untuk semua perangkat.`,
       });
     } catch (e) {
       const pesan =
@@ -335,24 +354,59 @@ export function KartuNamaSekolah() {
     <section className="a-card">
       <h2 style={GAYA_JUDUL}>Nama Sekolah / Yayasan</h2>
       <p style={{ margin: "10px 0 0", color: "#5b6b66", fontSize: "clamp(13px, 3.7vw, 14.5px)", lineHeight: 1.55 }}>
-        Nama ini tampil penuh di kepala halaman guru &amp; admin serta di
-        halaman masuk. Perubahan berlaku untuk semua perangkat.
+        Nama sekolah tampil penuh di kepala halaman guru &amp; admin serta
+        halaman masuk. Nama yayasan dan alamat tampil di kop slip gaji.
+        Perubahan berlaku untuk semua perangkat.
       </p>
       <label className="a-label" htmlFor="nama-sekolah">
-        Nama Sekolah / Yayasan
+        Nama Sekolah
       </label>
       <input
         id="nama-sekolah"
         type="text"
         className="a-input"
-        value={drafNama}
+        value={draf.nama}
         maxLength={PANJANG_MAKS_NAMA_SEKOLAH + 10}
-        onChange={(e) => setDrafNama(e.target.value)}
+        onChange={(e) => setDraf((d) => ({ ...d, nama: e.target.value }))}
         placeholder={NAMA_SEKOLAH_BAWAAN}
         autoComplete="off"
       />
       <p className="l-catatan">
         Tidak boleh kosong, maksimal {PANJANG_MAKS_NAMA_SEKOLAH} karakter.
+      </p>
+      <label className="a-label" htmlFor="nama-yayasan-kop">
+        Nama Yayasan (Kop Slip Gaji)
+      </label>
+      <input
+        id="nama-yayasan-kop"
+        type="text"
+        className="a-input"
+        value={draf.yayasan}
+        maxLength={PANJANG_MAKS_NAMA_YAYASAN + 10}
+        onChange={(e) => setDraf((d) => ({ ...d, yayasan: e.target.value }))}
+        placeholder={NAMA_YAYASAN_BAWAAN}
+        autoComplete="off"
+      />
+      <p className="l-catatan">
+        Baris di atas nama sekolah pada kop slip. Kosongkan bila tidak
+        ingin ditampilkan.
+      </p>
+      <label className="a-label" htmlFor="alamat-kop">
+        Alamat Kop Slip Gaji
+      </label>
+      <input
+        id="alamat-kop"
+        type="text"
+        className="a-input"
+        value={draf.alamat}
+        maxLength={PANJANG_MAKS_ALAMAT_KOP + 10}
+        onChange={(e) => setDraf((d) => ({ ...d, alamat: e.target.value }))}
+        placeholder={ALAMAT_KOP_BAWAAN}
+        autoComplete="off"
+      />
+      <p className="l-catatan">
+        Baris alamat di bawah nama sekolah pada kop slip. Kosongkan bila
+        tidak ingin ditampilkan.
       </p>
       {galatNama && (
         <p className="l-catatan" role="alert" style={{ color: "#b3261e" }}>
@@ -364,7 +418,7 @@ export function KartuNamaSekolah() {
           type="button"
           className="a-btn a-btn-hijau"
           onClick={simpanNama}
-          disabled={sibukNama || drafNama.trim() === namaTersimpan}
+          disabled={sibukNama || !berubah}
         >
           {sibukNama ? "Menyimpan…" : "Simpan"}
         </button>

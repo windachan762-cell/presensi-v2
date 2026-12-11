@@ -16,6 +16,71 @@ import { headerOtorisasi } from "./auth-klien";
 export const NAMA_SEKOLAH_BAWAAN = "YPP Iqomatur Risalah";
 export const PANJANG_MAKS_NAMA_SEKOLAH = 60;
 export const KUNCI_CERMIN_NAMA_SEKOLAH = "presensi-v2:nama-sekolah";
+
+/* Identitas kop dokumen (slip gaji): nama sekolah di atas adalah
+   baris utama kop; nama yayasan & alamat kop adalah setelan admin
+   yang sama (satu baris pengaturan "nama-sekolah", JSON
+   {nama, yayasan, alamat}) agar kop slip tidak tertanam di kode.
+   Bawaan mengikuti dokumen jadwal sekolah; admin dapat mengubahnya
+   di Pengaturan Admin → Logo & Nama Sekolah. */
+export const NAMA_YAYASAN_BAWAAN = "Yayasan Iqomatur Risalah";
+export const ALAMAT_KOP_BAWAAN = "Pekauman, Grujugan, Bondowoso";
+export const PANJANG_MAKS_NAMA_YAYASAN = 80;
+export const PANJANG_MAKS_ALAMAT_KOP = 140;
+export const KUNCI_CERMIN_KOP_SEKOLAH = "presensi-v2:kop-sekolah";
+
+export interface IdentitasKopSekolah {
+  /** Baris utama kop (nama sekolah dari setelan nama-sekolah). */
+  nama: string;
+  /** Baris yayasan di atas nama sekolah; "" = baris disembunyikan. */
+  yayasan: string;
+  /** Baris alamat kop; "" = baris disembunyikan. */
+  alamat: string;
+}
+
+export function validasiNamaYayasan(nama: unknown): string | null {
+  if (nama == null) return null;
+  if (typeof nama !== "string") return "Nama yayasan tidak sah.";
+  if (nama.trim().length > PANJANG_MAKS_NAMA_YAYASAN) {
+    return `Nama yayasan terlalu panjang (maksimal ${PANJANG_MAKS_NAMA_YAYASAN} karakter).`;
+  }
+  return null;
+}
+
+export function validasiAlamatKop(alamat: unknown): string | null {
+  if (alamat == null) return null;
+  if (typeof alamat !== "string") return "Alamat kop tidak sah.";
+  if (alamat.trim().length > PANJANG_MAKS_ALAMAT_KOP) {
+    return `Alamat kop terlalu panjang (maksimal ${PANJANG_MAKS_ALAMAT_KOP} karakter).`;
+  }
+  return null;
+}
+
+/** Urai identitas kop dari nilai tersimpan/balasan server. Nilai lama
+    yang hanya memuat {nama} dilengkapi bawaan yayasan & alamat;
+    string kosong yang memang disimpan admin dihormati (baris kop
+    disembunyikan), bukan diganti bawaan. */
+export function uraiKopSekolah(data: unknown): IdentitasKopSekolah {
+  let kandidat: unknown = data;
+  if (typeof data === "string") {
+    try {
+      kandidat = JSON.parse(data);
+    } catch {
+      kandidat = data.trim().startsWith("{") ? null : data;
+    }
+  }
+  const obj =
+    kandidat && typeof kandidat === "object"
+      ? (kandidat as { nama?: unknown; yayasan?: unknown; alamat?: unknown })
+      : null;
+  const teks = (v: unknown, maks: number, bawaan: string): string =>
+    typeof v === "string" ? v.trim().slice(0, maks) : bawaan;
+  return {
+    nama: uraiNamaSekolah(obj ?? kandidat),
+    yayasan: teks(obj?.yayasan, PANJANG_MAKS_NAMA_YAYASAN, NAMA_YAYASAN_BAWAAN),
+    alamat: teks(obj?.alamat, PANJANG_MAKS_ALAMAT_KOP, ALAMAT_KOP_BAWAAN),
+  };
+}
 export const EVT_NAMA_SEKOLAH_BERUBAH = "presensi-v2:nama-sekolah-berubah";
 
 /** Validasi nama untuk formulir admin & gateway.
@@ -84,8 +149,38 @@ export function tulisNamaSekolahCermin(nama: string): void {
   }
 }
 
+/** Baca identitas kop dari cermin perangkat (bawaan bila belum ada).
+    Nama utama selalu mengikuti cermin nama-sekolah yang sama. */
+export function bacaKopSekolahCermin(): IdentitasKopSekolah {
+  const nama = bacaNamaSekolahCermin();
+  if (typeof window === "undefined") {
+    return { nama, yayasan: NAMA_YAYASAN_BAWAAN, alamat: ALAMAT_KOP_BAWAAN };
+  }
+  try {
+    const mentah = window.localStorage.getItem(KUNCI_CERMIN_KOP_SEKOLAH);
+    if (mentah) return { ...uraiKopSekolah(mentah), nama };
+  } catch {
+    /* abaikan */
+  }
+  return { nama, yayasan: NAMA_YAYASAN_BAWAAN, alamat: ALAMAT_KOP_BAWAAN };
+}
+
+/** Tulis cermin identitas kop + cermin nama + siarkan perubahan. */
+export function tulisKopSekolahCermin(kop: IdentitasKopSekolah): void {
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(KUNCI_CERMIN_KOP_SEKOLAH, JSON.stringify(kop));
+    } catch {
+      /* abaikan */
+    }
+  }
+  tulisNamaSekolahCermin(kop.nama);
+}
+
 interface BalasanNama {
   nama?: unknown;
+  yayasan?: unknown;
+  alamat?: unknown;
   ok?: unknown;
   pesan?: unknown;
 }
@@ -99,11 +194,16 @@ export async function ambilNamaSekolahPublik(): Promise<string> {
     const r = await fetch("/api/db/nama-sekolah", { cache: "no-store", headers: { ...headerOtorisasi() } });
     if (r.ok) {
       const data = (await r.json()) as BalasanNama;
-      const nama = uraiNamaSekolah(data.nama);
-      if (nama !== bacaNamaSekolahCermin()) {
-        tulisNamaSekolahCermin(nama);
+      const kop = uraiKopSekolah(data);
+      const cermin = bacaKopSekolahCermin();
+      if (
+        kop.nama !== cermin.nama ||
+        kop.yayasan !== cermin.yayasan ||
+        kop.alamat !== cermin.alamat
+      ) {
+        tulisKopSekolahCermin(kop);
       }
-      return nama;
+      return kop.nama;
     }
   } catch {
     /* abaikan — cermin tetap sumber cepat */
@@ -137,5 +237,64 @@ export async function simpanNamaSekolahKeServer(nama: string): Promise<string> {
   }
   const tersimpan = uraiNamaSekolah(data.nama ?? nama);
   tulisNamaSekolahCermin(tersimpan);
+  return tersimpan;
+}
+
+/** Ambil identitas kop lengkap dari server (GET publik yang sama);
+    cermin diperbarui bila berbeda. */
+export async function ambilKopSekolahPublik(): Promise<IdentitasKopSekolah> {
+  try {
+    const r = await fetch("/api/db/nama-sekolah", {
+      cache: "no-store",
+      headers: { ...headerOtorisasi() },
+    });
+    if (r.ok) {
+      const kop = uraiKopSekolah((await r.json()) as BalasanNama);
+      tulisKopSekolahCermin(kop);
+      return kop;
+    }
+  } catch {
+    /* abaikan — cermin tetap sumber cepat */
+  }
+  return bacaKopSekolahCermin();
+}
+
+/** Simpan identitas kop lengkap lewat gateway (formulir admin). */
+export async function simpanKopSekolahKeServer(
+  kop: IdentitasKopSekolah
+): Promise<IdentitasKopSekolah> {
+  const galat =
+    validasiNamaSekolah(kop.nama) ??
+    validasiNamaYayasan(kop.yayasan) ??
+    validasiAlamatKop(kop.alamat);
+  if (galat) throw new Error(galat);
+  let r: Response;
+  try {
+    r = await fetch("/api/db/nama-sekolah", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
+      body: JSON.stringify({
+        nama: kop.nama.trim(),
+        yayasan: kop.yayasan.trim(),
+        alamat: kop.alamat.trim(),
+      }),
+    });
+  } catch {
+    throw new Error("Server tidak terjangkau. Periksa koneksi dan coba lagi.");
+  }
+  const data = (await r.json().catch(() => ({}))) as BalasanNama;
+  if (!r.ok) {
+    throw new Error(
+      typeof data.pesan === "string" && data.pesan
+        ? data.pesan
+        : "Gagal menyimpan identitas kop sekolah."
+    );
+  }
+  const tersimpan = uraiKopSekolah({
+    nama: data.nama ?? kop.nama,
+    yayasan: data.yayasan ?? kop.yayasan,
+    alamat: data.alamat ?? kop.alamat,
+  });
+  tulisKopSekolahCermin(tersimpan);
   return tersimpan;
 }

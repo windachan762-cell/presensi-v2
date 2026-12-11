@@ -172,92 +172,10 @@ function ChevronRightIcon() {
   );
 }
 
-function BankIcon() {
-  return (
-    <svg width={16} height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3.5 9 12 4l8.5 5" />
-      <path d="M4.5 9v9M9.5 9v9M14.5 9v9M19.5 9v9" />
-      <path d="M3 20.5h18" />
-    </svg>
-  );
-}
 
-function TunaiIcon() {
-  return (
-    <svg width={16} height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="2.5" y="6" width="19" height="12" rx="2" />
-      <circle cx="12" cy="12" r="2.8" />
-      <path d="M6 9.2h.01M18 14.8h.01" strokeWidth="2.6" />
-    </svg>
-  );
-}
 
-function PlusCircleIcon() {
-  return (
-    <svg width={25} height={25}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="8.8" />
-      <path d="M12 8v8M8 12h8" />
-    </svg>
-  );
-}
 
-function MinusCircleIcon() {
-  return (
-    <svg width={25} height={25}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="8.8" />
-      <path d="M8 12h8" />
-    </svg>
-  );
-}
 
-function NotebookIcon() {
-  return (
-    <svg width={25} height={25}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M6 3.5h12.5V20a.5.5 0 0 1-.5.5H6z" />
-      <path d="M6 3.5V20.5" />
-      <path d="M3.8 7h2.2M3.8 11h2.2M3.8 15h2.2" />
-      <path d="M9.8 8h5.4M9.8 11.6h5.4" />
-    </svg>
-  );
-}
 
 function DownloadIcon() {
   return (
@@ -1271,11 +1189,6 @@ export default function HonorPage() {
               <div className="h-total-top">
                 <span className="h-total-label">Total Gaji &amp; Honor Bersih</span>
                 <span className="h-bank-pill">
-                  {metodePembayaran === "transfer" ? (
-                    <BankIcon />
-                  ) : (
-                    <TunaiIcon />
-                  )}
                   {labelMetodePembayaran(metodePembayaran)}
                 </span>
               </div>
@@ -1315,9 +1228,6 @@ export default function HonorPage() {
             <section className="h-card">
               <div className="h-detail-head">
                 <span className="h-detail-title">
-                  <span className="h-detail-icon h-detail-icon-plus">
-                    <PlusCircleIcon />
-                  </span>
                   Rincian Penerimaan
                 </span>
                 <span className="h-detail-total h-detail-total-green">
@@ -1388,9 +1298,6 @@ export default function HonorPage() {
             <section className="h-card">
               <div className="h-detail-head">
                 <span className="h-detail-title">
-                  <span className="h-detail-icon h-detail-icon-minus">
-                    <MinusCircleIcon />
-                  </span>
                   Rincian Potongan
                 </span>
                 <span className="h-detail-total h-detail-total-red">
@@ -1459,9 +1366,6 @@ export default function HonorPage() {
             <section className="h-card">
               <div className="h-detail-head">
                 <span className="h-detail-title">
-                  <span className="h-detail-icon h-detail-icon-note">
-                    <NotebookIcon />
-                  </span>
                   Daftar Sesi Honor Dihitung
                 </span>
                 <span className="h-session-count">
@@ -1502,12 +1406,7 @@ export default function HonorPage() {
             {/* Mode slip */}
             <section className="h-card">
               <div className="h-detail-head">
-                <span className="h-detail-title">
-                  <span className="h-detail-icon h-detail-icon-note">
-                    <DownloadIcon />
-                  </span>
-                  Mode Slip
-                </span>
+                <span className="h-detail-title">Mode Slip</span>
               </div>
               <div
                 className="h-period-pills"
