@@ -29,6 +29,7 @@ import LoadingScreen from "./LoadingScreen";
 import { bacaSesiLogin, bersihkanSesiLogin } from "../lib/sesi-login";
 import { validasiSesiServer } from "../lib/auth-klien";
 import { simpanSnapshotAkunServer } from "../lib/akun-server";
+import { modeDariPathname, simpanModeTampilan } from "../lib/mode-tampilan";
 
 export default function GerbangRute({
   children,
@@ -47,6 +48,13 @@ export default function GerbangRute({
     if (publik) return;
     let batal = false;
     const sesi = bacaSesiLogin();
+    /* Mode tersimpan selalu mengikuti halaman yang benar-benar
+       tampil untuk akun admin/pemilik, agar pendaratan berikutnya
+       (buka aplikasi/login) sepakat dengan switch. Bukan keputusan
+       keamanan — hanya preferensi tampilan perangkat. */
+    if (sesi && (sesi.peran === "admin" || sesi.peran === "pemilik")) {
+      simpanModeTampilan(modeDariPathname(pathname));
+    }
     if (!sesi?.token) {
       bersihkanSesiLogin();
       router.replace("/");

@@ -16,6 +16,7 @@ import {
   type KotakTerpilah,
 } from "../lib/notifikasi";
 import { EVENT_SINKRON_SERVER } from "../lib/sinkron-server";
+import { simpanModeTampilan } from "../lib/mode-tampilan";
 import "./notif.css";
 
 /* ---------- Ikon ---------- */
@@ -242,11 +243,7 @@ export default function NotifBell() {
     // Notifikasi Admin: pindah mode tampilan ke Admin dulu — berlaku
     // juga saat admin sedang switch menjadi guru.
     if (tab === "admin" || tujuan.startsWith("/admin")) {
-      try {
-        window.localStorage.setItem("presensi-v2:mode-tampilan", "admin");
-      } catch {
-        /* abaikan */
-      }
+      simpanModeTampilan("admin");
     }
     router.push(tujuan);
   }

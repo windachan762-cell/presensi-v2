@@ -11,6 +11,7 @@ import {
   type AkunServer,
 } from "../lib/auth-klien";
 import { simpanSnapshotAkunServer } from "../lib/akun-server";
+import { tujuanPendaratan } from "../lib/mode-tampilan";
 import { jalankanMigrasiKredensialLokal } from "../lib/migrasi-kredensial";
 import { mintaPopupHasil } from "../lib/popup-hasil";
 import { kirimNotif } from "../lib/notifikasi";
@@ -317,7 +318,7 @@ export default function HomePage() {
     if (catatanPenjaga) setCatatan(catatanPenjaga);
     const hasil = periksaSesiTersimpan();
     if (hasil.status === "sah") {
-      router.replace(hasil.akun.peran === "guru" ? "/beranda" : "/admin");
+      router.replace(tujuanPendaratan(hasil.akun.peran));
       return;
     }
     if (hasil.status === "berakhir") {
@@ -398,7 +399,7 @@ export default function HomePage() {
       peran: akun.peran,
       nip: akun.nip ?? "",
     });
-    router.push(akun.peran === "guru" ? "/beranda" : "/admin");
+    router.push(tujuanPendaratan(akun.peran));
   }
 
   /* Putaran verifikasi dibatalkan server (percobaan habis / tantangan
@@ -693,7 +694,7 @@ export default function HomePage() {
             setJumlahGagal(0);
             setAkunAktif({
               email: hasil.akun.email,
-              tujuan: hasil.akun.peran === "guru" ? "/beranda" : "/admin",
+              tujuan: tujuanPendaratan(hasil.akun.peran),
               peran: hasil.akun.peran,
               nama: hasil.akun.nama,
             });

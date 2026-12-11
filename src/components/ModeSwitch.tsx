@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import "./mode-switch.css";
 import { peranSesiServer } from "../lib/akun-server";
+import {
+  modeDariPathname,
+  simpanModeTampilan,
+  type ModeTampilan,
+} from "../lib/mode-tampilan";
 
-type Mode = "guru" | "admin";
+type Mode = ModeTampilan;
 
 /* ---------- Ikon kenop ---------- */
 
@@ -37,17 +42,11 @@ function bacaPeranSesi(): string | null {
   return peranSesiServer();
 }
 
-function bacaMode(pathname: string | null): Mode {
-  if (typeof window !== "undefined") {
-    try {
-      const tersimpan = window.localStorage.getItem("presensi-v2:mode-tampilan");
-      if (tersimpan === "guru" || tersimpan === "admin") return tersimpan;
-    } catch {
-      /* abaikan */
-    }
-  }
-  return pathname && pathname.startsWith("/admin") ? "admin" : "guru";
-}
+/* Mode switch SELALU mode halaman yang sedang tampil (pathname),
+   bukan simpanan localStorage. Simpanan hanya mengingat mode
+   terakhir untuk pendaratan berikutnya (lihat mode-tampilan.ts) —
+   membacanya di sini adalah akar bug switch GURU di halaman Admin
+   saat pertama kali buka aplikasi. */
 
 /* ---------- Komponen ---------- */
 
@@ -61,26 +60,19 @@ export default function ModeSwitch() {
     const peran = bacaPeranSesi();
     return peran === "admin" || peran === "pemilik";
   });
-  const [mode, setMode] = useState<Mode>(() => bacaMode(pathname));
-
   useEffect(() => {
     const peran = bacaPeranSesi();
     setBoleh(peran === "admin" || peran === "pemilik");
-    setMode(bacaMode(pathname));
   }, [pathname]);
 
   if (!boleh) return null;
 
+  const mode: Mode = modeDariPathname(pathname);
   const modeGuru = mode === "guru";
 
   function alihkan() {
     const baru: Mode = modeGuru ? "admin" : "guru";
-    try {
-      window.localStorage.setItem("presensi-v2:mode-tampilan", baru);
-    } catch {
-      /* abaikan */
-    }
-    setMode(baru);
+    simpanModeTampilan(baru);
     router.push(baru === "admin" ? "/admin" : "/beranda");
   }
 
