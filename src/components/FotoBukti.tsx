@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFotoBuktiServer } from "../lib/foto-klien";
+import { kunciGesturApk } from "../lib/jembatan-apk";
 
 /* Foto bukti di halaman detail (dipakai /detail, /detail-piket,
    /detail-ditolak): foto bisa diklik untuk membuka penampil popup
@@ -183,6 +184,9 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: Fot
   /* Kunci gulir halaman belakang + tombol Escape selama popup terbuka */
   useEffect(() => {
     if (!open) return;
+    /* Kunci gestur native APK selama penampil terbuka: seret
+       menurun/pinch tidak diambil alih pull-to-refresh. */
+    const lepasKunci = kunciGesturApk();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
@@ -190,6 +194,7 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: Fot
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      lepasKunci();
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
     };

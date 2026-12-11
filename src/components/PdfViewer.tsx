@@ -22,6 +22,7 @@ import type {
 } from "pdfjs-dist";
 import "./pdf-viewer.css";
 import { unduhBerkas } from "../lib/unduh-berkas";
+import { kunciGesturApk } from "../lib/jembatan-apk";
 import { mintaPopupHasil } from "../lib/popup-hasil";
 
 export interface PropertiPdfViewer {
@@ -92,6 +93,9 @@ export default function PdfViewer({ judul, sumber, namaUnduh, onClose }: Propert
 
   /* Kunci scroll badan + tutup dengan Escape selama penampil terbuka. */
   useEffect(() => {
+    /* Kunci gestur native APK selama penampil terbuka: seret
+       menurun/pinch tidak diambil alih pull-to-refresh. */
+    const lepasKunci = kunciGesturApk();
     const asal = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
@@ -99,6 +103,7 @@ export default function PdfViewer({ judul, sumber, namaUnduh, onClose }: Propert
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      lepasKunci();
       document.body.style.overflow = asal;
       window.removeEventListener("keydown", onKey);
     };

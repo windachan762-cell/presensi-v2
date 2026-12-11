@@ -20,7 +20,7 @@ const teks = (v: unknown): string =>
 /** Slug guru dari nama — algoritme yang sama dengan slugGuru() di
     lib/jadwal-guru (gelar depan & gelar belakang dibuang). Diduplikasi
     kecil di sini agar lib server tidak mengimpor lib klien. */
-function slugDariNama(nama: string): string {
+export function slugDariNama(nama: string): string {
   const tanpaGelarDepan = nama.replace(/^(ustadzah|ustadz|ust\.?)\s+/i, "");
   const inti = tanpaGelarDepan.split(",")[0] ?? tanpaGelarDepan;
   return inti

@@ -11,6 +11,12 @@ export interface JembatanPresensiNative {
   saveFileBegin?: (namaBerkas: string, mime: string) => unknown;
   saveFileChunk?: (id: string, base64: string) => unknown;
   saveFileEnd?: (id: string, batal: boolean) => unknown;
+  /* Kunci gestur native (APK v2.7+): true menonaktifkan
+     pull-to-refresh + geser-tepi-kembali APK selama permukaan
+     gambar/sentuh web aktif (kanvas TTD, penampil foto/PDF).
+     Tanpa ini, usap menurun saat menggambar di paling atas
+     halaman diambil alih APK menjadi refresh dan coretan hilang. */
+  setGestureLock?: (kunci: boolean) => unknown;
 }
 
 function jembatan(): JembatanPresensiNative | null {
@@ -35,6 +41,38 @@ export function diDalamApkFcm(): boolean {
 /** Jembatan mentah untuk jalur unduhan (lib/unduh-berkas). */
 export function jembatanApk(): JembatanPresensiNative | null {
   return jembatan();
+}
+
+/* Penghitung kunci gestur: beberapa permukaan bisa mengunci
+   bersamaan; APK hanya dibuka kuncinya saat penghitung nol. */
+let jumlahKunciGestur = 0;
+
+function terapkanKunciGestur(): void {
+  const j = jembatan();
+  if (!j || typeof j.setGestureLock !== "function") return;
+  try {
+    j.setGestureLock(jumlahKunciGestur > 0);
+  } catch {
+    /* APK lama tanpa metode ini: diam, perilaku lama */
+  }
+}
+
+/**
+ * Kunci gestur native APK (pull-to-refresh + geser-tepi-kembali)
+ * selama permukaan gambar/sentuh web aktif. Kembalikan fungsi
+ * pelepas; panggil saat permukaan ditutup/dilepas. Di peramban
+ * biasa dan APK lama ini tidak melakukan apa-apa.
+ */
+export function kunciGesturApk(): () => void {
+  jumlahKunciGestur += 1;
+  terapkanKunciGestur();
+  let dilepas = false;
+  return () => {
+    if (dilepas) return;
+    dilepas = true;
+    jumlahKunciGestur = Math.max(0, jumlahKunciGestur - 1);
+    terapkanKunciGestur();
+  };
 }
 
 /** Token registrasi FCM perangkat ini dari APK. Token bisa belum

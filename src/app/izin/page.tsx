@@ -39,6 +39,8 @@ import "./izin-pengganti.css";
 import { kirimNotif, tandaiSelesaiEntitas } from "../../lib/notifikasi";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import NotifBell from "../../components/NotifBell";
+import AvatarGuru from "../../components/AvatarGuru";
+import { inisialDariNama } from "../../lib/admin-data";
 import BuktiLampiran from "../../components/BuktiLampiran";
 import { kunciLampiranIzin, unggahFotoLampiran } from "../../lib/foto-klien";
 import { prosesFotoBukti } from "../../lib/sesi";
@@ -848,6 +850,7 @@ export default function IzinPage() {
                             dinotifikasi untuk menunjuk pengganti manual.
                           </p>
                         ) : (
+                          <>
                           <select
                             className="zg-select"
                             aria-labelledby={`zg-label-${sesi.id}`}
@@ -872,6 +875,25 @@ export default function IzinPage() {
                               </option>
                             ))}
                           </select>
+                          {(() => {
+                            const terpilih = tersedia.find(
+                              (k) => k.slug === pilihanPengganti[sesi.id],
+                            );
+                            return terpilih ? (
+                              <div className="zg-terpilih">
+                                <AvatarGuru
+                                  slug={terpilih.slug}
+                                  inisial={inisialDariNama(terpilih.nama)}
+                                  nama={terpilih.nama}
+                                  kelas="zg-avatar"
+                                />
+                                <span>
+                                  Pengganti terpilih: {namaTampil(terpilih.nama)}
+                                </span>
+                              </div>
+                            ) : null;
+                          })()}
+                          </>
                         )}
                       </div>
                     );

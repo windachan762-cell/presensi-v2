@@ -9,6 +9,7 @@ import {
   DEFINISI_DOMAIN,
   bacaDomain,
   gantiDomain,
+  slugDariNama,
   validasiIsiDomain,
   type DefinisiDomain,
 } from "../../../../lib/data-server";
@@ -1177,6 +1178,47 @@ async function tanganiFotoProfilGet(emailMentah: string) {
          konten sebelum memperlakukan respons sebagai gambar. */
       return NextResponse.json({ ok: true, ada: false });
     }
+    return responsGambar(foto);
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil foto profil." },
+      { status: 500 }
+    );
+  }
+}
+
+/** Foto profil per SLUG nama guru: sesi guru tidak menerima email
+    guru lain (saringDomainGuru membuangnya demi privasi), sehingga
+    daftar guru digantikan piket/pemilih pengganti tidak punya kunci
+    email untuk avatar. Server memetakan slug -> email dataset guru
+    lalu menyajikan fotonya; email tidak pernah dikirim ke klien. */
+async function tanganiFotoProfilSlugGet(slugMentah: string) {
+  if (!tursoTerkonfigurasi()) {
+    return NextResponse.json({ ok: false, pesan: "Database belum terhubung." }, { status: 404 });
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    const slug = decodeURIComponent(slugMentah).trim().toLowerCase();
+    let email = "";
+    for (const domain of ["guru-edit", "guru"]) {
+      const def = DEFINISI_DOMAIN[domain];
+      if (!def) continue;
+      const items = (await bacaDomain(db, def)) as ItemDomain[];
+      const cocok = items.find(
+        (it) =>
+          slugDariNama(typeof it.nama === "string" ? it.nama : "") === slug &&
+          typeof it.email === "string" &&
+          it.email.includes("@"),
+      );
+      if (cocok) {
+        email = String(cocok.email).trim().toLowerCase();
+        break;
+      }
+    }
+    if (!email) return NextResponse.json({ ok: true, ada: false });
+    const foto = await ambilFotoProfil(db, email);
+    if (!foto) return NextResponse.json({ ok: true, ada: false });
     return responsGambar(foto);
   } catch (e) {
     return NextResponse.json(
@@ -3622,6 +3664,10 @@ export async function GET(req: Request, { params }: Konteks) {
   if (j.length === 3 && j[0] === "foto" && j[1] === "profil") {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiFotoProfilGet(j[2]);
+  }
+  if (j.length === 3 && j[0] === "foto" && j[1] === "profil-slug") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoProfilSlugGet(j[2]);
   }
   if (j.length === 3 && j[0] === "foto" && j[1] === "lampiran") {
     const g = await gerbangSesi(req);

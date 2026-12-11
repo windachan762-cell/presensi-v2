@@ -983,7 +983,7 @@ export default function PiketPage() {
             aria-expanded={guruTerbuka}
             onClick={() => setGuruTerbuka((v) => !v)}
           >
-            <AvatarGuru email={guru.email} inisial={guru.inisial} nama={guru.nama} kelas="k-avatar k-avatar-green" />
+            <AvatarGuru email={guru.email} slug={guru.id} inisial={guru.inisial} nama={guru.nama} kelas="k-avatar k-avatar-green" />
             <span className="k-person-text">
               <strong>{namaTampil(guru.nama)}</strong>
               <span>{guru.mapel}</span>
@@ -1020,6 +1020,7 @@ export default function PiketPage() {
                 >
                   <AvatarGuru
                     email={g.email}
+                    slug={g.id}
                     inisial={g.inisial}
                     nama={g.nama}
                     kelas="k-avatar k-avatar-green k-avatar-sm"

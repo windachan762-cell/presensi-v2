@@ -722,6 +722,7 @@ export function KartuTtdAdmin() {
         {modeGambarTtd ? (
           <div className="l-jarak-atas">
             <TtdPad
+              awal={ttdHasil}
               onHasil={(d) => {
                 setTtdHasil(d);
                 setPesanTtd("");

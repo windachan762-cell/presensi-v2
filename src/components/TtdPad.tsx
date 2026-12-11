@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { kunciGesturApk } from "../lib/jembatan-apk";
 
 /**
  * Papan gambar TTD digital (dipakai Pengaturan Guru & Pengaturan Admin).
@@ -13,8 +14,14 @@ import { useCallback, useEffect, useRef } from "react";
  */
 export default function TtdPad({
   onHasil,
+  awal,
 }: {
   onHasil: (dataUrl: string | null) => void;
+  /* Coretan belum tersimpan dari pemasangan sebelumnya (hasil
+     ekspor terpangkas). Digambar ulang ke kanvas agar render
+     ulang/remount permukaan tidak mengosongkan TTD yang sedang
+     dibuat. */
+  awal?: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gambarRef = useRef(false);
@@ -136,7 +143,46 @@ export default function TtdPad({
     if (!canvas) return;
     const cegah = (e: TouchEvent) => e.preventDefault();
     canvas.addEventListener("touchmove", cegah, { passive: false });
-    return () => canvas.removeEventListener("touchmove", cegah);
+    canvas.addEventListener("touchstart", cegah, { passive: false });
+    return () => {
+      canvas.removeEventListener("touchmove", cegah);
+      canvas.removeEventListener("touchstart", cegah);
+    };
+  }, []);
+
+  /* Selama papan TTD tampil, kunci gestur native APK
+     (pull-to-refresh + geser-tepi-kembali): usap menurun saat
+     menggambar di paling atas halaman tidak lagi diambil alih
+     APK menjadi refresh yang menghapus coretan. Di peramban
+     biasa tidak berpengaruh. */
+  useEffect(() => kunciGesturApk(), []);
+
+  /* Gambar ulang coretan belum tersimpan bila papan dipasang
+     ulang (render ulang/realtime/fokus tidak boleh mengosongkan
+     TTD yang sedang dibuat). Hanya sekali saat pemasangan. */
+  const awalRef = useRef(awal);
+  useEffect(() => {
+    const dataAwal = awalRef.current;
+    const canvas = canvasRef.current;
+    if (!dataAwal || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      /* Posisikan kembali mendekati tempat semula: ekspor
+         terpangkas tidak menyimpan offset, jadi letakkan
+         terpusat di atas garis panduan. */
+      const skala = Math.min(
+        (canvas.width * 0.84) / img.width,
+        (canvas.height * 0.62) / img.height,
+        1,
+      );
+      const w = img.width * skala;
+      const h = img.height * skala;
+      ctx.drawImage(img, (canvas.width - w) / 2, canvas.height * 0.76 - h, w, h);
+      adaGoresanRef.current = true;
+    };
+    img.src = dataAwal;
   }, []);
 
   return (
@@ -188,7 +234,12 @@ export default function TtdPad({
             touchAction: "none",
             cursor: "crosshair",
             position: "relative",
+            userSelect: "none",
+            WebkitUserSelect: "none",
+            WebkitTouchCallout: "none",
+            overscrollBehavior: "none",
           }}
+          onContextMenu={(e) => e.preventDefault()}
           onPointerDown={mulai}
           onPointerMove={gerak}
           onPointerUp={selesai}

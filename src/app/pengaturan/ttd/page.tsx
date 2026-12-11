@@ -120,6 +120,7 @@ export default function TtdGuruPage() {
         {modeGambar ? (
           <section className="s-form-card" style={{ marginTop: 16 }}>
             <TtdPad
+              awal={hasil}
               onHasil={(d) => {
                 setHasil(d);
                 setPesan("");

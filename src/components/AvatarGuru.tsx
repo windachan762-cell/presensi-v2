@@ -7,16 +7,23 @@
    menyiarkan EVENT_SINKRON_SERVER domain "foto-profil"). */
 
 import { useEffect, useState } from "react";
-import { ambilFotoProfilServer } from "../lib/foto-klien";
+import {
+  ambilFotoProfilServer,
+  ambilFotoProfilSlugServer,
+} from "../lib/foto-klien";
 import { EVENT_SINKRON_SERVER } from "../lib/sinkron-server";
 
 export default function AvatarGuru({
   email,
+  slug,
   inisial,
   nama,
   kelas,
 }: {
   email?: string | null;
+  /* Slug nama guru: jalur cadangan bila email tidak tersedia
+     (sesi guru tidak menerima email guru lain dari server). */
+  slug?: string | null;
   inisial: string;
   nama: string;
   kelas: string;
@@ -26,11 +33,16 @@ export default function AvatarGuru({
   useEffect(() => {
     let batal = false;
     const muat = (paksa: boolean) => {
-      if (!email) {
+      const janji = email
+        ? ambilFotoProfilServer(email, paksa)
+        : slug
+          ? ambilFotoProfilSlugServer(slug, paksa)
+          : null;
+      if (!janji) {
         setFoto(null);
         return;
       }
-      void ambilFotoProfilServer(email, paksa).then((hasil) => {
+      void janji.then((hasil) => {
         if (!batal) setFoto(hasil);
       });
     };
@@ -44,7 +56,7 @@ export default function AvatarGuru({
       batal = true;
       window.removeEventListener(EVENT_SINKRON_SERVER, padaSinkron);
     };
-  }, [email]);
+  }, [email, slug]);
 
   if (foto) {
     return (

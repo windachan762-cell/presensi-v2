@@ -91,13 +91,37 @@ export async function ambilFotoProfilServer(
 ): Promise<string | null> {
   const kunci = (email ?? "").trim().toLowerCase();
   if (!kunci) return null;
+  return ambilFotoProfilJalur(kunci, `/api/db/foto/profil/${encodeURIComponent(kunci)}`, paksaSegar);
+}
+
+/** Foto profil per slug nama guru — untuk permukaan sesi guru
+    (daftar digantikan piket, pemilih pengganti) yang tidak menerima
+    email guru lain dari server. Server memetakan slug ke akunnya. */
+export async function ambilFotoProfilSlugServer(
+  slug: string,
+  paksaSegar = false,
+): Promise<string | null> {
+  const s = (slug ?? "").trim().toLowerCase();
+  if (!s) return null;
+  return ambilFotoProfilJalur(
+    `slug:${s}`,
+    `/api/db/foto/profil-slug/${encodeURIComponent(s)}`,
+    paksaSegar,
+  );
+}
+
+async function ambilFotoProfilJalur(
+  kunci: string,
+  jalur: string,
+  paksaSegar: boolean,
+): Promise<string | null> {
   const ada = cacheFotoProfil.get(kunci);
   if (!paksaSegar && ada && Date.now() - ada.pada < UMUR_CACHE_FOTO_MS) {
     return ada.janji ?? ada.nilai;
   }
   const janji = (async (): Promise<string | null> => {
     try {
-      const r = await fetch(`/api/db/foto/profil/${encodeURIComponent(kunci)}`, {
+      const r = await fetch(jalur, {
         cache: "no-store",
         headers: { ...headerOtorisasi() },
       });

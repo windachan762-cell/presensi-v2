@@ -12,6 +12,25 @@
   font-size: 1rem;
   color: inherit;
 }
+.zg-terpilih {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.zg-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: #d9efe4;
+  color: #0a5f45;
+  font-weight: 800;
+  flex: none;
+}
 .zg-petunjuk {
   margin: 12px 0 0;
   padding: 12px 14px;
