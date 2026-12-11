@@ -514,6 +514,30 @@ async function bangunDokumenSlip(
       align: opts.align ?? "left",
     });
   };
+  /* Lebar VISUAL teks pada font/ukuran aktif. TERBUKTI (uji Node
+     jsPDF): getTextWidth() MENGABAIKAN charSpace pada font standar
+     (times/helvetica) — dan align:"center" jsPDF memakai lebar
+     yang sama, sehingga teks berjarak huruf yang ditengahkan
+     bergeser ke kanan separuh total jarak hurufnya (kop yayasan
+     menceng ±39pt; laporan user 2026-12-11). Lebar visual yang
+     benar = lebar glyph + charSpace di ANTAR huruf (jarak sesudah
+     huruf terakhir tidak terlihat). */
+  const lebarVisualTeks = (t: string, charSpace = 0): number =>
+    doc.getTextWidth(t) + charSpace * Math.max(0, t.length - 1);
+  /* Teks tengah PRESISI: diletakkan rata-kiri dari
+     cx − lebarVisual/2 sehingga pusat visual teks tepat di cx. */
+  const teksTengahPresisi = (
+    t: string,
+    cx: number,
+    yy: number,
+    charSpace = 0
+  ): number => {
+    const lebarVisual = lebarVisualTeks(t, charSpace);
+    doc.setCharSpace(charSpace);
+    doc.text(t, cx - lebarVisual / 2, yy, { align: "left" });
+    doc.setCharSpace(0);
+    return lebarVisual;
+  };
   const garis = (
     yy: number,
     warna: [number, number, number],
@@ -544,6 +568,9 @@ async function bangunDokumenSlip(
   const kop = bacaKopSekolahCermin();
   const namaSekolah = (slip.namaSekolah ?? "").trim() || kop.nama;
   const logoKop = bacaLogoSekolahCermin();
+  const KOTAK_LOGO = 58;
+  const CELAH_LOGO = 14;
+  let logoTampil = false;
   if (logoKop) {
     const formatKop = logoKop.startsWith("data:image/jpeg")
       ? "JPEG"
@@ -558,35 +585,59 @@ async function bangunDokumenSlip(
         const sumberLogo = logoBulat ?? logoKop;
         const formatSumber = logoBulat ? "PNG" : formatKop;
         const dim = await dimensiGambar(sumberLogo);
-        const KOTAK = 58;
-        let wKop = KOTAK;
-        let hKop = KOTAK;
+        let wKop = KOTAK_LOGO;
+        let hKop = KOTAK_LOGO;
         if (dim && dim.w > 0 && dim.h > 0) {
-          const skala = Math.min(KOTAK / dim.w, KOTAK / dim.h);
+          const skala = Math.min(KOTAK_LOGO / dim.w, KOTAK_LOGO / dim.h);
           wKop = Math.max(1, Math.round(dim.w * skala * 100) / 100);
           hKop = Math.max(1, Math.round(dim.h * skala * 100) / 100);
         }
         doc.addImage(
           sumberLogo,
           formatSumber,
-          x0 + (KOTAK - wKop) / 2,
-          y + (KOTAK - hKop) / 2,
+          x0 + (KOTAK_LOGO - wKop) / 2,
+          y + (KOTAK_LOGO - hKop) / 2,
           wKop,
           hKop
         );
+        logoTampil = true;
       } catch {
         /* logo rusak — kop tetap rapi tanpa gambar */
       }
     }
   }
+  /* Sumbu tengah kop: tepat di tengah AREA TEKS — bila logo
+     tampil, area itu mulai sesudah kotak logo + celah; tanpa logo,
+     tengah halaman isi. Semua baris kop memakai sumbu yang sama
+     persis, jadi tidak ada baris yang menceng dari baris lain. */
+  const kopKiri = logoTampil ? x0 + KOTAK_LOGO + CELAH_LOGO : x0;
+  const kopCx = (kopKiri + xEnd) / 2;
+  const kopLebarMaks = xEnd - kopKiri;
   let yKop = y + 15;
   if (kop.yayasan) {
     doc.setTextColor(...HITAM);
     doc.setFont("times", "normal");
-    doc.setFontSize(11.5);
-    doc.setCharSpace(3.4);
-    teks(kop.yayasan.toUpperCase(), tengah + 24, yKop, { align: "center" });
-    doc.setCharSpace(0);
+    /* Jarak huruf yayasan disusutkan bertahap bila nama yayasan
+       panjang, agar tidak menabrak logo/margin. */
+    let ukuranYayasan = 11.5;
+    let jarakYayasan = 3.4;
+    doc.setFontSize(ukuranYayasan);
+    while (
+      lebarVisualTeks(kop.yayasan.toUpperCase(), jarakYayasan) >
+        kopLebarMaks &&
+      jarakYayasan > 0.6
+    ) {
+      jarakYayasan = Math.round((jarakYayasan - 0.4) * 10) / 10;
+    }
+    while (
+      lebarVisualTeks(kop.yayasan.toUpperCase(), jarakYayasan) >
+        kopLebarMaks &&
+      ukuranYayasan > 8.5
+    ) {
+      ukuranYayasan -= 0.5;
+      doc.setFontSize(ukuranYayasan);
+    }
+    teksTengahPresisi(kop.yayasan.toUpperCase(), kopCx, yKop, jarakYayasan);
     yKop += 24;
   }
   doc.setTextColor(...HITAM);
@@ -595,26 +646,25 @@ async function bangunDokumenSlip(
   doc.setFontSize(ukuranSekolah);
   while (
     ukuranSekolah > 12 &&
-    doc.getTextWidth(namaSekolah.toUpperCase()) > CONTENT_W - 120
+    lebarVisualTeks(namaSekolah.toUpperCase()) > kopLebarMaks
   ) {
     ukuranSekolah -= 1;
     doc.setFontSize(ukuranSekolah);
   }
-  teks(namaSekolah.toUpperCase(), tengah + 24, yKop, { align: "center" });
+  teksTengahPresisi(namaSekolah.toUpperCase(), kopCx, yKop);
   yKop += 15;
   doc.setTextColor(...ABU);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   if (kop.alamat) {
-    teks(kop.alamat, tengah + 24, yKop, { align: "center" });
+    teksTengahPresisi(kop.alamat, kopCx, yKop);
     yKop += 12.5;
   }
   doc.setFontSize(8.5);
-  teks(
+  teksTengahPresisi(
     "Presensi & Gaji Guru — dokumen diterbitkan dari aplikasi sekolah",
-    tengah + 24,
-    yKop,
-    { align: "center" }
+    kopCx,
+    yKop
   );
   y = Math.max(y + 60, yKop + 5);
   /* Garis kop ganda tebal–tipis khas surat resmi. */
@@ -626,9 +676,7 @@ async function bangunDokumenSlip(
   doc.setTextColor(...HITAM);
   doc.setFont("times", "bold");
   doc.setFontSize(17);
-  doc.setCharSpace(4.5);
-  teks("SLIP GAJI GURU", tengah + 2, y, { align: "center" });
-  doc.setCharSpace(0);
+  teksTengahPresisi("SLIP GAJI GURU", tengah, y, 4.5);
   y += 17;
   doc.setTextColor(...ABU);
   doc.setFont("helvetica", "normal");
@@ -868,22 +916,29 @@ async function bangunDokumenSlip(
     };
     kotakMiring(0, 1.7);
     kotakMiring(3.5, 0.7);
+    /* Teks stempel diletakkan dari titik awal hasil hitung lebar
+       visual (bukan align center) agar pusatnya tepat di pusat
+       kotak miring, termasuk jarak huruf label. Arah garis dasar
+       mengikuti sudut kotak (sudut, y ke bawah). */
+    const teksStempelPresisi = (
+      t: string,
+      dy: number,
+      charSpace: number
+    ) => {
+      const wVis = lebarVisualTeks(t, charSpace);
+      const [px, py] = putar(-wVis / 2, dy);
+      doc.setCharSpace(charSpace);
+      doc.text(t, px, py, { align: "left", angle: 4 });
+      doc.setCharSpace(0);
+    };
     doc.setTextColor(...warna);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13.5);
-    doc.setCharSpace(1.2);
-    doc.text(label, cxStempel, cyStempel + (sub.length ? -1 : 4.5), {
-      align: "center",
-      angle: 4,
-    });
-    doc.setCharSpace(0);
+    teksStempelPresisi(label, sub.length ? -1 : 4.5, 1.2);
     if (sub.length) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8.5);
-      doc.text(sub.join(" · "), cxStempel, cyStempel + 13, {
-        align: "center",
-        angle: 4,
-      });
+      teksStempelPresisi(sub.join(" · "), 13, 0);
     }
     doc.setTextColor(...HITAM);
   }
@@ -1191,40 +1246,13 @@ async function bangunDokumenSlip(
 
 async function unduhSlipPdfInti(slip: DataSlip): Promise<void> {
   const { doc, namaBerkas } = await bangunDokumenSlip(slip);
-  unduhDokumen(doc, namaBerkas);
-}
-
-/**
- * Unduh dokumen sebagai berkas `namaBerkas`. SENGAJA tidak memakai
- * doc.save() bawaan jsPDF sebagai jalur utama: save() jsPDF menyerahkan
- * unduhan ke FileSaver yang memilih caranya dari deteksi lingkungan —
- * cabang deteksinya mencakup saveAs NOOP (tanpa efek apa pun) dan
- * fallback popup yang mudah terblokir, sehingga klik tombol bisa berlalu
- * TANPA unduhan dan TANPA error (kegagalan senyap yang terlihat pada uji
- * live halaman honor). Di sini blob diambil langsung dari dokumen dan
- * diunduh lewat jangkar <a download> milik sendiri; doc.save() hanya
- * cadangan bila jalur blob gagal.
- */
-function unduhDokumen(doc: DokumenPdf, namaBerkas: string): void {
-  let url: string | null = null;
-  try {
-    const blob = doc.output("blob");
-    url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = namaBerkas;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } catch {
-    doc.save(namaBerkas);
-  } finally {
-    if (url) {
-      const tautan = url;
-      window.setTimeout(() => URL.revokeObjectURL(tautan), 4000);
-    }
-  }
+  /* Satu jalur unduhan bersama: di APK berkas disimpan jembatan
+     native ke folder Download (URL blob tidak bisa diambil
+     DownloadManager — akar "unduhan gagal" di APK); di peramban
+     biasa jangkar <a download>. Kegagalan dilempar berpesan
+     spesifik ke pemanggil untuk popup hasil. */
+  const { unduhBerkas } = await import("./unduh-berkas");
+  await unduhBerkas(doc.output("blob"), namaBerkas);
 }
 
 /* ==================================================================

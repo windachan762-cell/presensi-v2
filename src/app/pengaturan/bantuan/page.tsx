@@ -232,15 +232,16 @@ function KartuPedomanGuru() {
     const berkas = await ambilBerkas();
     setSibuk(null);
     if (!berkas) return;
-    const url = URL.createObjectURL(berkas.blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = berkas.namaFile || "pedoman-guru.pdf";
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    try {
+      const { unduhBerkas } = await import("../../../lib/unduh-berkas");
+      await unduhBerkas(berkas.blob, berkas.namaFile || "pedoman-guru.pdf");
+    } catch (e) {
+      setGalat(
+        e instanceof Error && e.message
+          ? e.message
+          : "Pedoman gagal disimpan ke perangkat."
+      );
+    }
   }
 
   return (

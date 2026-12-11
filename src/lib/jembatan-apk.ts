@@ -3,9 +3,14 @@
    keluar. Di peramban biasa jembatan tidak ada: semua fungsi
    mengembalikan null dengan diam, tanpa error. */
 
-interface JembatanPresensiNative {
+export interface JembatanPresensiNative {
   getToken?: () => unknown;
   getDeviceInfo?: () => unknown;
+  /* Simpan berkas unduhan (APK v2.6+): mulai → potongan base64 →
+     selesai/batal. Balasan string JSON {ok, pesan?, lokasi?, id?}. */
+  saveFileBegin?: (namaBerkas: string, mime: string) => unknown;
+  saveFileChunk?: (id: string, base64: string) => unknown;
+  saveFileEnd?: (id: string, batal: boolean) => unknown;
 }
 
 function jembatan(): JembatanPresensiNative | null {
@@ -25,6 +30,11 @@ function jembatan(): JembatanPresensiNative | null {
 /** true bila halaman berjalan di dalam WebView APK Presensi. */
 export function diDalamApkFcm(): boolean {
   return jembatan() !== null;
+}
+
+/** Jembatan mentah untuk jalur unduhan (lib/unduh-berkas). */
+export function jembatanApk(): JembatanPresensiNative | null {
+  return jembatan();
 }
 
 /** Token registrasi FCM perangkat ini dari APK. Token bisa belum

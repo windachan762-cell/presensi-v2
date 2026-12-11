@@ -21,6 +21,8 @@ import type {
   RenderTask,
 } from "pdfjs-dist";
 import "./pdf-viewer.css";
+import { unduhBerkas } from "../lib/unduh-berkas";
+import { mintaPopupHasil } from "../lib/popup-hasil";
 
 export interface PropertiPdfViewer {
   /** Judul berkas yang tampil di kepala penampil. */
@@ -221,15 +223,30 @@ export default function PdfViewer({ judul, sumber, namaUnduh, onClose }: Propert
       sumber instanceof Blob
         ? sumber
         : new Blob([sumber], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = namaUnduh || "dokumen.pdf";
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    /* Satu jalur unduhan bersama (APK: jembatan native ke folder
+       Download; peramban: jangkar blob). Gagal = popup penyebab
+       spesifik, pratinjau ini tetap terbuka sebagai cadangan baca. */
+    void unduhBerkas(blob, namaUnduh || "dokumen.pdf")
+      .then((hasil) =>
+        mintaPopupHasil({
+          sukses: true,
+          judul: "PDF Terunduh",
+          pesan:
+            hasil.jalur === "apk"
+              ? `Berkas tersimpan di ${hasil.lokasi}.`
+              : `Berkas ${hasil.namaBerkas} diunduh ke perangkat.`,
+        })
+      )
+      .catch((e: unknown) =>
+        mintaPopupHasil({
+          sukses: false,
+          judul: "Unduhan Gagal",
+          pesan:
+            e instanceof Error && e.message
+              ? e.message
+              : "Terjadi kesalahan tak terduga saat menyimpan berkas.",
+        })
+      );
   }, [sumber, namaUnduh]);
 
   const aturZoom = useCallback((z: number) => {

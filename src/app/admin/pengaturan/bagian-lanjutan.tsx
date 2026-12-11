@@ -315,12 +315,22 @@ export function KartuBackup() {
       infoDbBagian = "";
     }
     const blob = new Blob([JSON.stringify(berkas, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "backup-presensi-v2.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const { unduhBerkas } = await import("../../../lib/unduh-berkas");
+      await unduhBerkas(blob, "backup-presensi-v2.json");
+    } catch (e) {
+      const sebab =
+        e instanceof Error && e.message
+          ? e.message
+          : "Berkas backup gagal disimpan ke perangkat.";
+      setPesanData({ jenis: "error", teks: `Backup gagal diunduh — ${sebab}` });
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Backup Gagal Diunduh",
+        pesan: sebab,
+      });
+      return;
+    }
     if (infoDbBagian) {
       const teksBackup = `Satu berkas berisi ${Object.keys(data).length} kunci data lokal dan ${infoDbBagian}.`;
       setPesanData({ jenis: "sukses", teks: `Backup berhasil diunduh — ${teksBackup}` });

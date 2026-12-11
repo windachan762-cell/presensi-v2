@@ -537,16 +537,15 @@ export default function SettingJadwalGuruPage() {
       const blob = new Blob([buf as unknown as BlobPart], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = mod.namaBerkasTemplate(jenjang);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch {
-      galatTab(jenjang, "Template Excel gagal dibuat. Silakan coba lagi.");
+      const { unduhBerkas } = await import("../../../lib/unduh-berkas");
+      await unduhBerkas(blob, mod.namaBerkasTemplate(jenjang));
+    } catch (e) {
+      galatTab(
+        jenjang,
+        e instanceof Error && e.message
+          ? e.message
+          : "Template Excel gagal dibuat. Silakan coba lagi."
+      );
     }
   }
 

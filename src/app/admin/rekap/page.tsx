@@ -588,14 +588,18 @@ export default function RekapPage() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const namaBerkas = namaBerkasGajian(periodeAktif);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = namaBerkas;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const { unduhBerkas } = await import("../../../lib/unduh-berkas");
+      await unduhBerkas(blob, namaBerkas);
+    } catch (e) {
+      const { mintaPopupHasil } = await import("../../../lib/popup-hasil");
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Ekspor Excel Gagal",
+        pesan:
+          e instanceof Error && e.message
+            ? e.message
+            : "Terjadi kesalahan tak terduga saat membuat berkas Excel.",
+      });
     } finally {
       setMengekspor(false);
     }
