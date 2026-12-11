@@ -16,6 +16,8 @@
    lalu mapel sama, lalu jenjang sama, lalu nama — semua guru
    yang kosong tetap muncul. */
 
+import { bandingNamaAbjad } from "./nama-gelar";
+
 export interface PenunjukanPengganti {
   nama: string;
   slug: string;
@@ -298,10 +300,12 @@ export function daftarPenggantiTersedia(
       terlihat.add(k.slug);
       return alasanTidakTersedia(k, target, konteks) === null;
     })
+    /* Kelompok kecocokan mapel/jenjang tetap di atas (rekomendasi),
+       di dalam kelompok yang sama urut abjad A→Z. */
     .sort(
       (a, b) =>
         skorUrutan(a, target) - skorUrutan(b, target) ||
-        a.nama.localeCompare(b.nama),
+        bandingNamaAbjad(a.nama, b.nama),
     );
 }
 

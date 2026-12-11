@@ -1,5 +1,5 @@
 "use client";
-import { namaTampil } from "../../../lib/nama-gelar";
+import { bandingNamaAbjad, namaTampil } from "../../../lib/nama-gelar";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 import { useEffect, useMemo, useState } from "react";
@@ -469,7 +469,7 @@ export default function RekapPage() {
         adaTakSelesai,
       });
     }
-    hasil.sort((a, b) => a.nama.localeCompare(b.nama, "id-ID"));
+    hasil.sort((a, b) => bandingNamaAbjad(a.nama, b.nama));
 
     return {
       guruDH: hasil,

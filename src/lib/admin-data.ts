@@ -2,6 +2,7 @@
 // (tahap frontend: data contoh dari desain + localStorage perangkat).
 
 import { dataSudahDikosongkan } from "./data-dikosongkan";
+import { bandingNamaAbjad } from "./nama-gelar";
 import {
   dorongKeServer,
   dorongKeServerTunggu,
@@ -420,9 +421,15 @@ export function gabungGuru(
   terhapus: string[] = [],
 ): GuruAdmin[] {
   const alas = dataSudahDikosongkan() ? [] : GURU_AWAL;
+  /* Urut abjad A→Z di sumbernya (permintaan user 2026-12-11):
+     semua permukaan berdaftar guru yang membaca gabungGuru —
+     Data Guru, Gaji, Honor & Penyesuaian, pemilih Jadwal Guru,
+     target notifikasi, piket, pengganti — tampil urut nama
+     tanpa tiap halaman mengurutkan sendiri-sendiri. */
   return [...alas, ...tambahan]
     .filter((g) => !terhapus.includes(g.id))
-    .map((g) => normalisasiGuru(edit[g.id] ?? g));
+    .map((g) => normalisasiGuru(edit[g.id] ?? g))
+    .sort((a, b) => bandingNamaAbjad(a.nama, b.nama));
 }
 
 // ---------- Guru yang dihapus permanen (tombstone) ----------

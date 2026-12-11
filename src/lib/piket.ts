@@ -8,6 +8,7 @@ import {
 import { bacaJadwalGuru, slugGuru } from "./jadwal-guru";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
 import { profilGuruLogin } from "./dummy";
+import { urutAbjadNama } from "./nama-gelar";
 import {
   dorongKeServer,
   dorongKeServerTunggu,
@@ -110,11 +111,14 @@ export function daftarGuruPiket(): GuruPiket[] {
   } catch {
     /* sumber tidak terbaca — jatuh ke keputusan cadangan di bawah */
   }
-  if (hasil.length > 0) return hasil;
+  /* Urut abjad A→Z termasuk nama yang hanya ada di jadwal —
+     dataset saja yang terurut tidak cukup karena nama jadwal
+     ditambahkan sesudahnya. */
+  if (hasil.length > 0) return urutAbjadNama(hasil, (g) => g.nama);
   /* Kedua sumber kosong. Penanda Reset Total aktif → kosong
      sungguhan; tanpa penanda (pemasangan baru) perilaku lama utuh:
      cadangan statis GURU_PIKET. */
-  return dataSudahDikosongkan() ? [] : GURU_PIKET;
+  return dataSudahDikosongkan() ? [] : urutAbjadNama(GURU_PIKET, (g) => g.nama);
 }
 
 export const TANGGAL_PIKET: string[] = [

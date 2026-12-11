@@ -1,5 +1,5 @@
 "use client";
-import { namaTampil } from "../../../lib/nama-gelar";
+import { namaTampil, urutAbjadNama } from "../../../lib/nama-gelar";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -352,7 +352,7 @@ export default function KelolaAdminPage() {
         )}
 
         <div className="ka-daftar">
-          {daftar.map((a) => {
+          {urutAbjadNama(daftar, (a) => a.nama).map((a) => {
             const akunSendiri =
               emailSesi !== null && a.email.toLowerCase() === emailSesi;
             const bisaCabut =

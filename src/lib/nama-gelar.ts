@@ -146,3 +146,44 @@ export function namaTampil(nama: string | null | undefined): string {
   const gelar = segmen.slice(1).map(normalisasiSegmen).filter(Boolean);
   return gelar.length ? `${inti}, ${gelar.join(", ")}` : inti;
 }
+
+/* ---------- Urutan abjad nama guru (permintaan user 2026-12-11) ----------
+   SATU helper untuk SEMUA daftar guru di web agar urutannya tidak
+   beda-beda antar permukaan: abjad Indonesia A→Z, tanpa peka
+   kapital, gelar sesudah koma tidak menentukan urutan, awalan
+   gelar (KH./H./Dr. …) dikanoniskan dulu lewat namaTampil lalu
+   ikut menentukan urutan apa adanya (KH. Musthafa di huruf K) —
+   konsisten di semua permukaan. Tanda baca diabaikan
+   ("M. Irhamni" dibaca "m irhamni"). Nama yang kuncinya sama
+   diurutkan dari nama tampil utuh sebagai penentu akhir. */
+
+export function kunciUrutNama(nama: string | null | undefined): string {
+  const tampil = namaTampil(nama);
+  const inti = tampil.split(",")[0] ?? "";
+  return inti
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+export function bandingNamaAbjad(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): number {
+  const ka = kunciUrutNama(a);
+  const kb = kunciUrutNama(b);
+  const beda = ka.localeCompare(kb, "id-ID");
+  if (beda !== 0) return beda;
+  return namaTampil(a).localeCompare(namaTampil(b), "id-ID");
+}
+
+/** Salinan daftar terurut abjad nama A→Z (daftar asal tidak diubah). */
+export function urutAbjadNama<T>(
+  daftar: readonly T[],
+  ambilNama: (item: T) => string | null | undefined,
+): T[] {
+  return [...daftar].sort((a, b) =>
+    bandingNamaAbjad(ambilNama(a), ambilNama(b)),
+  );
+}

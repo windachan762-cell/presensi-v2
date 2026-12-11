@@ -1,5 +1,5 @@
 "use client";
-import { namaTampil } from "../../../lib/nama-gelar";
+import { bandingNamaAbjad, namaTampil } from "../../../lib/nama-gelar";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 import { useEffect, useMemo, useState } from "react";
@@ -214,7 +214,7 @@ export default function RiwayatAdminPage() {
     Array.from(peta.values()).forEach((entri) => {
       entri.sesi.sort((a, b) => (a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0));
     });
-    return Array.from(peta.values()).sort((a, b) => a.nama.localeCompare(b.nama, "id-ID"));
+    return Array.from(peta.values()).sort((a, b) => bandingNamaAbjad(a.nama, b.nama));
   }, [daftarGuru, daftarSesi]);
 
   const tampilDirektori = direktori.filter((g) => {

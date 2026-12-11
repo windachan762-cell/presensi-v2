@@ -1,5 +1,5 @@
 "use client";
-import { namaTampil } from "../../../lib/nama-gelar";
+import { namaTampil, urutAbjadNama } from "../../../lib/nama-gelar";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -327,7 +327,9 @@ export default function SettingJadwalGuruPage() {
     }
     const hasil: { slug: string; nama: string }[] = [];
     peta.forEach((nama, slug) => hasil.push({ slug, nama }));
-    return hasil;
+    /* Pemilih guru urut abjad A→Z (termasuk guru yang hanya
+       ada di jadwal, bukan dataset). */
+    return urutAbjadNama(hasil, (o) => o.nama);
   }, [dataset, daftar]);
 
   const guruAktif = opsiGuru.find((o) => o.slug === slugTerpilih);
