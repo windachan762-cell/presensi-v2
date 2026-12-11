@@ -3033,10 +3033,10 @@ a.r-card {
   line-height: 1.3;
   /* Nama guru panjang MEMBUNGKUS maksimal dua baris — tidak lagi
      terpotong ellipsis satu baris. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
+  
+  
+  overflow: visible;
 }
 
 .k-person-text span {

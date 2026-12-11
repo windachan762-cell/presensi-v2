@@ -86,7 +86,11 @@ export function payloadFcm(
         saluran: saluranItem(item),
       },
       android: {
-        priority: "high",
+        // Prioritas TINGGI agar tiba tepat waktu walau aplikasi
+        // tertutup/HP hemat daya; TTL 1 hari — notifikasi sekolah
+        // yang lebih lama dari itu sudah tidak relevan.
+        priority: "HIGH",
+        ttl: "86400s",
         notification: {
           sound: "default",
         },

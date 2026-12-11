@@ -16,12 +16,26 @@ import {
   opsiTanggalIzin,
   sesiById,
   sesiIzinUntukGuru,
-  simpanIzin,
+  simpanIzinTunggu,
   type ModeIzin,
   type PengajuanIzin,
   type SesiIzin,
 } from "../../lib/izin";
 import { bacaKlaim, simpanKlaim } from "../../lib/piket";
+import { bacaModePiket, EVENT_MODE_PIKET, type ModePiket } from "../../lib/mode-piket";
+import {
+  kandidatPenggantiKlien,
+  konteksPenggantiKlien,
+} from "../../lib/pengganti-klien";
+import {
+  daftarPenggantiTersedia,
+  labelKecocokanPengganti,
+  targetDariSesiIzin,
+  type PetaPengganti,
+} from "../../lib/pengganti-inti";
+import { namaTampil } from "../../lib/nama-gelar";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
+import "./izin-pengganti.css";
 import { kirimNotif, tandaiSelesaiEntitas } from "../../lib/notifikasi";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import NotifBell from "../../components/NotifBell";
@@ -207,6 +221,26 @@ export default function IzinPage() {
     null
   );
   const [error, setErrorMentah] = useState("");
+  const [modePiket, setModePiket] = useState<ModePiket>("bebas");
+  const [pilihanPengganti, setPilihanPengganti] = useState<
+    Record<string, string>
+  >({});
+  const [mengirim, setMengirim] = useState(false);
+  const [, setSegarkan] = useState(0);
+  useEffect(() => {
+    const muatMode = () => setModePiket(bacaModePiket());
+    muatMode();
+    const dengar = () => {
+      muatMode();
+      setSegarkan((n) => n + 1);
+    };
+    window.addEventListener(EVENT_MODE_PIKET, dengar);
+    window.addEventListener(EVENT_SINKRON_SERVER, dengar);
+    return () => {
+      window.removeEventListener(EVENT_MODE_PIKET, dengar);
+      window.removeEventListener(EVENT_SINKRON_SERVER, dengar);
+    };
+  }, []);
   /* Galat proses izin juga tampil sebagai popup hasil beserta
      penyebabnya (permintaan user); membersihkan galat tidak popup. */
   function setError(teks: string) {
@@ -244,6 +278,7 @@ export default function IzinPage() {
   );
   useEffect(() => {
     setSesiIds([]);
+    setPilihanPengganti({});
   }, [mulai, namaGuru]);
 
   const hariKerja = useMemo(
@@ -270,7 +305,7 @@ export default function IzinPage() {
     if (error) setError("");
   }
 
-  function kirim() {
+  async function kirim() {
     if (!mulai || !selesai) {
       setError("Tanggal izin belum termuat. Tunggu sebentar lalu coba lagi.");
       return;
@@ -293,20 +328,59 @@ export default function IzinPage() {
       setError("Alasan izin wajib diisi.");
       return;
     }
+    const sesiTerpilih = sesiPilihan.filter((s) => sesiIds.includes(s.id));
+    const pengganti: PetaPengganti = {};
+    if (modePiket === "ditunjuk") {
+      const kandidat = kandidatPenggantiKlien();
+      const konteks = konteksPenggantiKlien();
+      for (const sesi of sesiTerpilih) {
+        const target = targetDariSesiIzin(
+          { guru: guruIzinNama(), mulai },
+          sesi.id,
+          konteks.jadwal,
+        );
+        if (!target) continue;
+        const tersedia = daftarPenggantiTersedia(kandidat, target, konteks);
+        const slugPilihan = pilihanPengganti[sesi.id] ?? "";
+        const terpilih = tersedia.find((k) => k.slug === slugPilihan);
+        if (!terpilih) {
+          if (tersedia.length > 0) {
+            setError(
+              `Mode Ditunjuk aktif: pilih guru pengganti untuk sesi ${sesi.mapel} · ${sesi.kelas} (${sesi.jam}). Ada ${tersedia.length} guru kosong di jam itu.`,
+            );
+            return;
+          }
+          continue;
+        }
+        pengganti[sesi.id] = {
+          nama: terpilih.nama,
+          slug: terpilih.slug,
+          status: "ditunjuk",
+          ditunjukOleh: guruIzinNama(),
+        };
+      }
+    }
     const data: PengajuanIzin = {
       id: buatIdIzin(),
       mode,
       mulai,
       selesai: mode === "hari" ? selesai : mulai,
-      sesiIds: sesiPilihan.filter((s) => sesiIds.includes(s.id)).map((s) => s.id),
+      sesiIds: sesiTerpilih.map((s) => s.id),
       kategori,
       alasan: alasan.trim(),
       buktiNama: bukti?.nama ?? null,
       guru: guruIzinNama(),
       status: "Menunggu",
       diajukanPada: new Date().toISOString(),
+      ...(Object.keys(pengganti).length > 0 ? { pengganti } : {}),
     };
-    simpanIzin(data);
+    setMengirim(true);
+    const hasilSimpan = await simpanIzinTunggu(data);
+    setMengirim(false);
+    if (!hasilSimpan.ok) {
+      setError(hasilSimpan.pesan ?? "Pengajuan ditolak server.");
+      return;
+    }
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "izin",
@@ -447,6 +521,29 @@ export default function IzinPage() {
                 <dt>Alasan</dt>
                 <dd>{tersimpan.alasan}</dd>
               </div>
+              {tersimpan.pengganti &&
+                Object.keys(tersimpan.pengganti).length > 0 && (
+                  <div className="z-summary-row">
+                    <dt>Guru Pengganti</dt>
+                    <dd>
+                      <ul className="z-summary-list">
+                        {sesiTerpilihTersimpan.map((s) => {
+                          const p = tersimpan.pengganti?.[s.id];
+                          return (
+                            <li key={s.id}>
+                              {s.mapel} · {s.kelas}:{" "}
+                              {p
+                                ? p.status === "ditolak"
+                                  ? `${namaTampil(p.nama)} (menolak — menunggu penunjukan Admin Sekolah)`
+                                  : namaTampil(p.nama)
+                                : "belum ditunjuk"}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
               {tersimpan.buktiNama && (
                 <div className="z-summary-row">
                   <dt>Bukti Pendukung</dt>
@@ -632,6 +729,79 @@ export default function IzinPage() {
               </div>
             </section>
 
+            {modePiket === "ditunjuk" && sesiIds.length > 0 && (
+              <section className="p-card">
+                <div className="z-card-head">
+                  <h2 className="z-card-title">Guru Pengganti</h2>
+                  <span className="z-pill-peach">Mode Ditunjuk</span>
+                </div>
+                <p className="z-card-sub">
+                  Hanya guru yang kosong/tidak mengajar di jam sesi itu
+                  yang muncul. Pilihan wajib; guru terpilih menerima
+                  notifikasi penunjukan.
+                </p>
+                {sesiPilihan
+                  .filter((sesi) => sesiIds.includes(sesi.id))
+                  .map((sesi) => {
+                    const konteks = konteksPenggantiKlien();
+                    const target = targetDariSesiIzin(
+                      { guru: guruIzinNama(), mulai },
+                      sesi.id,
+                      konteks.jadwal,
+                    );
+                    const tersedia = target
+                      ? daftarPenggantiTersedia(
+                          kandidatPenggantiKlien(),
+                          target,
+                          konteks,
+                        )
+                      : [];
+                    return (
+                      <div className="zg-blok" key={sesi.id}>
+                        <span
+                          className="z-field-label"
+                          id={`zg-label-${sesi.id}`}
+                        >
+                          Pengganti {sesi.mapel} · {sesi.kelas} ({sesi.jam})
+                        </span>
+                        {tersedia.length === 0 ? (
+                          <p className="zg-peringatan" role="note">
+                            Tidak ada guru kosong di jam ini. Pengajuan
+                            tetap dapat terkirim; Admin Sekolah akan
+                            dinotifikasi untuk menunjuk pengganti manual.
+                          </p>
+                        ) : (
+                          <select
+                            className="zg-select"
+                            aria-labelledby={`zg-label-${sesi.id}`}
+                            value={pilihanPengganti[sesi.id] ?? ""}
+                            onChange={(e) =>
+                              setPilihanPengganti((lama) => ({
+                                ...lama,
+                                [sesi.id]: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="">
+                              — Pilih guru pengganti (wajib) —
+                            </option>
+                            {tersedia.map((k) => (
+                              <option key={k.slug} value={k.slug}>
+                                {namaTampil(k.nama)}
+                                {target &&
+                                labelKecocokanPengganti(k, target)
+                                  ? ` — ${labelKecocokanPengganti(k, target)}`
+                                  : ""}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
+              </section>
+            )}
+
             <section className="p-card">
               <h2 className="z-card-title">Kategori Izin</h2>
               <div className="z-kategori" role="radiogroup" aria-label="Kategori izin">
@@ -726,9 +896,14 @@ export default function IzinPage() {
               </p>
             )}
 
-            <button type="button" className="p-submit" onClick={kirim}>
+            <button
+              type="button"
+              className="p-submit"
+              disabled={mengirim}
+              onClick={() => void kirim()}
+            >
               <SendIcon />
-              Kirim Pengajuan Izin
+              {mengirim ? "Mengirim…" : "Kirim Pengajuan Izin"}
             </button>
             <p className="z-footnote">
               Pengajuan izin akan diteruskan ke Admin Sekolah untuk

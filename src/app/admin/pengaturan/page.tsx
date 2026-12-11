@@ -21,6 +21,7 @@ import { KUNCI_FIREBASE_SA, KUNCI_MODE } from "./bagian";
 import AvatarAkun from "../../../components/AvatarAkun";
 import { useProfilAkun } from "../../../lib/profil-akun";
 import { tarikSetelanSekali } from "../../../lib/setelan-klien";
+import { bacaModePiket } from "../../../lib/mode-piket";
 
 /* ---------- Ikon ---------- */
 
@@ -245,6 +246,7 @@ export default function PengaturanAdminPage() {
   const [nama, setNama] = useState<string>(AKUN_ADMIN.nama);
   const [peran, setPeran] = useState<string>("admin");
   const [subMode, setSubMode] = useState("Per 2 Minggu");
+  const [subModePiket, setSubModePiket] = useState("Mode Bebas");
   const [subFb, setSubFb] = useState("Belum terhubung");
   const [subAntrean, setSubAntrean] = useState("Reset, lupa & ubah kata sandi guru");
   const [modalKeluar, setModalKeluar] = useState(false);
@@ -274,6 +276,14 @@ export default function PengaturanAdminPage() {
       }
       const m = window.localStorage.getItem(KUNCI_MODE);
       setSubMode(m === "bulan" ? "Per Bulan" : "Per 2 Minggu");
+      const terapkanModePiket = () =>
+        setSubModePiket(
+          bacaModePiket() === "ditunjuk"
+            ? "Mode Ditunjuk Guru yang Absen"
+            : "Mode Bebas",
+        );
+      terapkanModePiket();
+      window.setTimeout(terapkanModePiket, 1200);
       // Migrasi Tahap A: mode gajian adalah setelan server —
       // picu tarikan; subjudul diterapkan ulang saat tiba.
       const aksesHub = (kunci: string, terapkan: () => void) => ({
@@ -363,6 +373,7 @@ export default function PengaturanAdminPage() {
 
   const grupAplikasi: ItemMenu[] = [
     { href: "/admin/pengaturan/mode-gajian", judul: "Mode Gajian", sub: subMode, ikon: <WalletIcon /> },
+    { href: "/admin/pengaturan/mode-piket", judul: "Pengaturan Guru Piket", sub: subModePiket, ikon: <CalendarClockIcon /> },
     { href: "/admin/pengaturan/logo", judul: "Logo & Nama Sekolah", sub: "Logo dan nama di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
     { href: "/admin/pengaturan/peta", judul: "Peta Lokasi", sub: "Sumber peta kartu lokasi: Google Maps atau OpenStreetMap", ikon: <MapPinIcon /> },
     { href: "/admin/pengaturan/kontak", judul: "Kontak Bantuan", sub: "Nomor WhatsApp tujuan tombol bantuan guru", ikon: <ChatIcon /> },

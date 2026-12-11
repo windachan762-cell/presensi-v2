@@ -20,7 +20,18 @@ import {
   labelTanggalLengkap,
   tambahHari,
 } from "./periode";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  dorongKeServerTunggu,
+  tarikDariServerSekali,
+  type HasilDorongTunggu,
+} from "./sinkron-server";
+import {
+  normalisasiPetaPengganti,
+  type PetaPengganti,
+} from "./pengganti-inti";
+
+export type { PetaPengganti, PenunjukanPengganti } from "./pengganti-inti";
 
 export interface SesiIzin {
   id: string;
@@ -197,6 +208,10 @@ export interface PengajuanIzin {
   status: StatusIzin;
   /** ISO waktu pengajuan (pengingat antrean cron); absen pada data lama. */
   diajukanPada?: string;
+  /** Guru pengganti tertunjuk per sesiId (boleh kosong per sesi).
+      Ketersediaannya divalidasi server; status "ditolak" berarti
+      pengganti menolak dan reservasi lepas. */
+  pengganti?: PetaPengganti;
 }
 
 /** Id unik pengajuan izin baru. */
@@ -302,6 +317,7 @@ function sahPengajuan(data: unknown): data is PengajuanIzin {
 }
 
 function normalisasiPengajuan(data: PengajuanIzin): PengajuanIzin {
+  const pengganti = normalisasiPetaPengganti(data.pengganti);
   return {
     ...data,
     id: typeof data.id === "string" && data.id ? data.id : buatIdIzin(),
@@ -309,6 +325,9 @@ function normalisasiPengajuan(data: PengajuanIzin): PengajuanIzin {
       data.status === "Di-ACC" || data.status === "Ditolak"
         ? data.status
         : "Menunggu",
+    ...(Object.keys(pengganti).length > 0
+      ? { pengganti }
+      : { pengganti: undefined }),
   };
 }
 
@@ -388,4 +407,30 @@ export function hapusIzin() {
     }
   }
   simpanDaftarIzin(daftar);
+}
+
+/**
+ * Simpan daftar izin dan TUNGGU konfirmasi server. Server
+ * memvalidasi ulang ketersediaan guru pengganti; bila ditolak,
+ * cermin lokal dikembalikan agar tampilan tidak berbohong dan
+ * pesan sebab dari server diteruskan ke pemanggil.
+ */
+export async function simpanDaftarIzinTunggu(
+  daftar: PengajuanIzin[],
+): Promise<HasilDorongTunggu> {
+  const lama = bacaDaftarIzinMentah();
+  const bersih = daftar.map(normalisasiPengajuan);
+  simpanDaftarIzinMentah(bersih);
+  const hasil = await dorongKeServerTunggu("izin", bersih);
+  if (!hasil.ok) simpanDaftarIzinMentah(lama);
+  return hasil;
+}
+
+/** Tambah pengajuan baru dengan konfirmasi server (validasi pengganti). */
+export async function simpanIzinTunggu(
+  data: PengajuanIzin,
+): Promise<HasilDorongTunggu> {
+  const daftar = bacaDaftarIzin();
+  daftar.push(normalisasiPengajuan(data));
+  return simpanDaftarIzinTunggu(daftar);
 }

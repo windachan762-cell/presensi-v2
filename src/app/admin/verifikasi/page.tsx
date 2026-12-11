@@ -171,6 +171,7 @@ interface AntreanItem {
   keteranganGaji?: string;
   menggantikan?: string;
   alasanPiket?: string;
+  ditunjukOleh?: string;
   status: StatusVerif;
   alasanTolak?: string;
   /** Sesi masih berlangsung (JP belum final) — ACC ditahan, Tolak tetap boleh. */
@@ -238,6 +239,7 @@ function dariSesi(s: SesiPresensi): AntreanItem {
     keteranganGaji: s.hasilBeku?.keterangan,
     menggantikan: s.menggantikan,
     alasanPiket: s.alasanPiket,
+    ditunjukOleh: s.ditunjukOleh,
     status: s.statusVerifikasi,
     alasanTolak: s.alasanTolak,
     berlangsung: s.statusSesi === "berlangsung",
@@ -538,6 +540,9 @@ export default function VerifikasiPage() {
                     <SwapIcon />
                     <span>
                       Menggantikan: {v.menggantikan} · Alasan: {v.alasanPiket ?? "-"}
+                      {v.ditunjukOleh
+                        ? ` · Ditunjuk oleh ${v.ditunjukOleh}`
+                        : ""}
                     </span>
                   </div>
                 ) : null}
@@ -729,6 +734,9 @@ export default function VerifikasiPage() {
                   <SwapIcon />
                   <span>
                     Menggantikan: {detail.menggantikan ?? "-"} · Alasan: {detail.alasanPiket ?? "-"}
+                    {detail.ditunjukOleh
+                      ? ` · Ditunjuk oleh ${detail.ditunjukOleh}`
+                      : ""}
                   </span>
                 </div>
               </div>

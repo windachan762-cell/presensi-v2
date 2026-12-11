@@ -21,6 +21,7 @@ import { ambilAtauBuatPdfJadwal } from "../../lib/pdf-contoh";
 import { sinkronDaftarJadwalPdf } from "../../lib/jadwal-pdf-klien";
 import PdfViewer from "../../components/PdfViewer";
 import NotifBell from "../../components/NotifBell";
+import KartuDitunjuk from "../../components/KartuDitunjuk";
 import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 
 /* ---------- Ikon ---------- */
@@ -283,6 +284,7 @@ export default function JadwalPage() {
       </header>
 
       <div className="b-content">
+        <KartuDitunjuk />
         <div className="j-subhead" style={{ marginTop: 4 }}>
           <span className="j-subhead-text">Jadwal Saya</span>
           <span className="j-smp-pill">

@@ -19,7 +19,11 @@ import {
 } from "./pengaturan-honor";
 import { hariIniWIB } from "./periode";
 import type { LokasiPresensi } from "./lokasi";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  dorongKeServerTunggu,
+  tarikDariServerSekali,
+} from "./sinkron-server";
 
 export type { LokasiPresensi } from "./lokasi";
 
@@ -75,6 +79,9 @@ export interface SesiPresensi {
   menggantikan?: string;
   /** Khusus piket: alasan menggantikan (wajib di form). */
   alasanPiket?: string;
+  /** Khusus piket tertunjuk: siapa yang menunjuk pengganti ini
+      (nama guru yang absen / nama Admin Sekolah). */
+  ditunjukOleh?: string;
   /** Waktu pengiriman (ISO) bila dicatat pengirim. */
   diajukanPada?: string;
   /* --- Siklus hidup sesi (modul Inti Sesi) --- */
@@ -232,6 +239,40 @@ export function tambahSesi(
   };
   simpanSemuaSesi([...bacaSesi(), sesi]);
   return sesi;
+}
+
+/**
+ * Tambah sesi baru dan TUNGGU konfirmasi server (piket: balapan
+ * klaim / reservasi / mode ditolak server dengan pesan spesifik).
+ * Cermin lokal dikembalikan bila server menolak.
+ */
+export async function tambahSesiTunggu(
+  masukan: Omit<SesiPresensi, "id" | "statusVerifikasi"> &
+    Partial<Pick<SesiPresensi, "id" | "statusVerifikasi">>,
+): Promise<
+  | { ok: true; sesi: SesiPresensi }
+  | { ok: false; pesan: string }
+> {
+  const sesi: SesiPresensi = {
+    ...masukan,
+    id:
+      masukan.id ??
+      `sesi-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    statusVerifikasi: masukan.statusVerifikasi ?? "menunggu",
+  };
+  const sebelum = bacaSesi();
+  const daftar = [...sebelum, sesi];
+  simpanSemuaSesiMentah(daftar);
+  const hasil = await dorongKeServerTunggu(
+    "sesi",
+    daftar.map(salinanSesiUntukServer),
+  );
+  if (!hasil.ok) {
+    simpanSemuaSesiMentah(sebelum);
+    return { ok: false, pesan: hasil.pesan ?? "Server menolak sesi piket." };
+  }
+  void unggahFotoTertunda(daftar);
+  return { ok: true, sesi };
 }
 
 /**

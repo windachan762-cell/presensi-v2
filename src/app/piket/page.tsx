@@ -9,6 +9,7 @@ import {
   daftarGuruPiket,
   kunciSesi,
   simpanKlaim,
+  simpanKlaimTunggu,
   simpanTerakhir,
   type GuruPiket,
 } from "../../lib/piket";
@@ -23,8 +24,7 @@ import {
 import { sekarangWIB } from "../../lib/sesi";
 import { NAMA_BULAN } from "../../lib/periode";
 import {
-  guruIzinId,
-  bacaIzin,
+  bacaDaftarIzin,
   kunciKlaimIzin,
   parseTanggalId,
   sesiById,
@@ -35,11 +35,14 @@ import {
 import {
   bacaSesi,
   sesiBerlangsung,
-  tambahSesi,
+  tambahSesiTunggu,
   type LokasiPresensi,
   type SesiPresensi,
 } from "../../lib/sesi";
 import KartuLokasi from "../../components/KartuLokasi";
+import { bacaModePiket, EVENT_MODE_PIKET, type ModePiket } from "../../lib/mode-piket";
+import { normalisasiPetaPengganti } from "../../lib/pengganti-inti";
+import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 import AvatarAkun from "../../components/AvatarAkun";
 import { useProfilAkun } from "../../lib/profil-akun";
 import { kirimNotif } from "../../lib/notifikasi";
@@ -341,7 +344,9 @@ export default function PiketPage() {
     }
   }
   const [klaimSaya, setKlaimSaya] = useState<string[]>([]);
-  const [izin, setIzin] = useState<PengajuanIzin | null>(null);
+  const [daftarIzin, setDaftarIzin] = useState<PengajuanIzin[]>([]);
+  const [modePiket, setModePiket] = useState<ModePiket>("bebas");
+  const [mengirim, setMengirim] = useState(false);
   const [pilihanIzinId, setPilihanIzinId] = useState<string | null>(null);
   const [liburAktif, setLiburAktif] = useState<PeriodeLibur | null>(null);
   /* Titik lokasi realtime terbaru dari KartuLokasi; null bila izin
@@ -354,7 +359,16 @@ export default function PiketPage() {
      piket baru tidak dapat dikirim. */
   useEffect(() => {
     setKlaimSaya(bacaKlaim());
-    setIzin(bacaIzin());
+    setDaftarIzin(bacaDaftarIzin());
+    setModePiket(bacaModePiket());
+    const dengarSinkron = () => {
+      setDaftarIzin(bacaDaftarIzin());
+      setModePiket(bacaModePiket());
+      setKlaimSaya(bacaKlaim());
+      setSesiHariIni(bacaSesi());
+    };
+    window.addEventListener(EVENT_SINKRON_SERVER, dengarSinkron);
+    window.addEventListener(EVENT_MODE_PIKET, dengarSinkron);
     setLiburAktif(liburBerjalanHariIni());
     setTanggalYmd(sekarangWIB().tanggal);
     /* Jadwal + daftar guru dibaca lewat satu penyegar agar penanda
@@ -385,6 +399,8 @@ export default function PiketPage() {
     return () => {
       window.clearInterval(id);
       window.removeEventListener(EVT_DATA_DIKOSONGKAN, muatDataGuru);
+      window.removeEventListener(EVENT_SINKRON_SERVER, dengarSinkron);
+      window.removeEventListener(EVENT_MODE_PIKET, dengarSinkron);
     };
   }, []);
 
@@ -398,6 +414,23 @@ export default function PiketPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [infoTerbuka]);
+
+  /* Deep link dari kartu Ditunjuk Menggantikan: ?izin=<id>&sesi=<id>
+     memilih guru + sesi izin tertunjuk secara otomatis. */
+  useEffect(() => {
+    if (!daftarGuru || daftarIzin.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const izinId = params.get("izin");
+    const sesiId = params.get("sesi");
+    if (!izinId) return;
+    const iz = daftarIzin.find((x) => x.id === izinId);
+    if (!iz) return;
+    const g = daftarGuru.find(
+      (x) => slugGuru(x.nama) === slugGuru(iz.guru),
+    );
+    if (g) setGuruId(g.id);
+    if (sesiId) setPilihanIzinId(sesiId);
+  }, [daftarGuru, daftarIzin]);
 
   const namaHariIni = namaHariDariYmd(tanggalYmd);
   const labelTanggal = labelTanggalDariYmd(tanggalYmd);
@@ -434,7 +467,13 @@ export default function PiketPage() {
     );
   }, [entriSemua, guru, namaHariIni]);
 
-  type StatusPiket = "bebas" | "saya" | "sendiri" | "lewat" | "nanti";
+  type StatusPiket =
+    | "bebas"
+    | "saya"
+    | "sendiri"
+    | "lewat"
+    | "nanti"
+    | "terkunci";
 
   /* Anti-ganda berlapis + jendela waktu:
      - "saya": entri sudah pernah SAYA klaim sebagai piket hari ini.
@@ -444,9 +483,35 @@ export default function PiketPage() {
        piket hanya bisa diklaim saat jam sesi sedang berlangsung.
      - "lewat": jam selesai sesi sudah lewat menurut jam WIB berjalan
        (pengaman yang sama dengan form presensi) — ditandai Tidak Masuk. */
+  const izinHariIniGuru = daftarIzin.filter((iz) => {
+    if (iz.status !== "Di-ACC" || !tanggalYmd || !guru) return false;
+    if (slugGuru(iz.guru) !== slugGuru(guru.nama)) return false;
+    const mulai = parseTanggalId(iz.mulai);
+    const selesai = parseTanggalId(iz.selesai);
+    if (!mulai || !selesai) return false;
+    const [ty, tm, td] = tanggalYmd.split("-").map(Number);
+    const tgl = new Date(ty, (tm ?? 1) - 1, td ?? 1);
+    return (
+      tgl.getTime() >= mulai.getTime() && tgl.getTime() <= selesai.getTime()
+    );
+  });
   function statusJadwal(e: EntriJadwalGuru): StatusPiket {
     if (klaimSaya.includes(kunciSesi(guruId, tanggalYmd, e.id))) {
       return "saya";
+    }
+    if (modePiket === "ditunjuk") {
+      const sesiId = `jadwal:${e.id}`;
+      const izTerkait = izinHariIniGuru.find((iz) =>
+        iz.sesiIds.includes(sesiId),
+      );
+      if (izTerkait) {
+        const penunjukan =
+          normalisasiPetaPengganti(izTerkait.pengganti)[sesiId];
+        const untukSaya =
+          penunjukan?.status === "ditunjuk" &&
+          penunjukan.slug === slugGuru(PENGGANTI.nama);
+        if (!untukSaya) return "terkunci";
+      }
     }
     const sudahSendiri = sesiHariIni.some(
       (s) =>
@@ -475,29 +540,44 @@ export default function PiketPage() {
     jadwalBebas[0] ??
     null;
 
-  /* Sesi dari pengajuan izin: hanya tampil bila pengajuan guru itu
-     sudah Di-ACC Admin Sekolah DAN hari ini berada dalam rentang
-     izinnya — logika yang sama dengan izinMencakup di form presensi.
-     Muncul di bawah sesi reguler dan tunduk pada anti-double yang sama. */
-  const izinBerlakuHariIni = (() => {
-    if (!izin || izin.status !== "Di-ACC" || !tanggalYmd) return false;
-    const mulai = parseTanggalId(izin.mulai);
-    const selesai = parseTanggalId(izin.selesai);
-    if (!mulai || !selesai) return false;
-    const [ty, tm, td] = tanggalYmd.split("-").map(Number);
-    const tgl = new Date(ty, (tm ?? 1) - 1, td ?? 1);
-    return tgl.getTime() >= mulai.getTime() && tgl.getTime() <= selesai.getTime();
-  })();
-  const tampilIzin = izinBerlakuHariIni && guruId === guruIzinId();
-  const sesiIzin: SesiIzin[] =
-    tampilIzin && izin
-      ? izin.sesiIds
-          .map((id) => sesiById(id))
-          .filter((s): s is SesiIzin => Boolean(s))
-      : [];
+  /* Sesi dari pengajuan izin guru terpilih: SEMUA pengajuan Di-ACC
+     yang mencakup hari ini (bukan hanya izin sendiri). Mode
+     Ditunjuk: hanya sesi yang ditunjuk untuk saya yang tampil
+     sebagai bisa diklaim; sesi izin lain terkunci. */
+  const izin = izinHariIniGuru[0] ?? null;
+  const tampilIzin = izinHariIniGuru.length > 0;
+  type SesiIzinTampil = SesiIzin & {
+    izinId: string;
+    izinMulai: string;
+    ditunjukUntukSaya: boolean;
+    ditunjukOleh?: string;
+  };
+  const sesiIzin: SesiIzinTampil[] = izinHariIniGuru.flatMap((iz) =>
+    iz.sesiIds
+      .map((id) => {
+        const sesi = sesiById(id);
+        if (!sesi) return null;
+        const penunjukan = normalisasiPetaPengganti(iz.pengganti)[id];
+        const untukSaya =
+          penunjukan?.status === "ditunjuk" &&
+          penunjukan.slug === slugGuru(PENGGANTI.nama);
+        return {
+          ...sesi,
+          izinId: iz.id,
+          izinMulai: iz.mulai,
+          ditunjukUntukSaya: untukSaya,
+          ...(penunjukan?.ditunjukOleh
+            ? { ditunjukOleh: penunjukan.ditunjukOleh }
+            : {}),
+        };
+      })
+      .filter((x): x is SesiIzinTampil => Boolean(x)),
+  ).filter(
+    (sesi) => modePiket !== "ditunjuk" || sesi.ditunjukUntukSaya,
+  );
 
-  function statusIzin(sesi: SesiIzin): StatusPiket {
-    if (izin && klaimSaya.includes(kunciKlaimIzin(sesi.id, izin.mulai))) {
+  function statusIzin(sesi: SesiIzinTampil): StatusPiket {
+    if (klaimSaya.includes(kunciKlaimIzin(sesi.id, sesi.izinMulai))) {
       return "saya";
     }
     const { mulai, selesai } = pisahJam(sesi.jam);
@@ -541,7 +621,7 @@ export default function PiketPage() {
   /* Kirim piket juga menulis record sesi ke store terpusat
      (presensi-v2:sesi): jenis piket, sesi langsung selesai dengan
      hasil beku terhitung penuh, menunggu verifikasi Admin Sekolah. */
-  function buatRecordPiket(data: {
+  async function buatRecordPiket(data: {
     mapel: string;
     jenjang: string;
     kelas: string;
@@ -550,11 +630,12 @@ export default function PiketPage() {
     jamMulai: string;
     jamSelesai: string;
     jp: number;
-  }): SesiPresensi {
+    ditunjukOleh?: string;
+  }): Promise<SesiPresensi | null> {
     // Piket = sesi BERLANGSUNG seperti mengajar: JP dibekukan saat
     // diselesaikan (manual/otomatis) dari durasi nyata, bukan penuh
     // seketika saat klaim.
-    const record = tambahSesi({
+    const hasil = await tambahSesiTunggu({
       guruNama: PENGGANTI.nama,
       jenis: "piket",
       mapel: data.mapel,
@@ -570,8 +651,14 @@ export default function PiketPage() {
       statusSesi: "berlangsung",
       menggantikan: guru?.nama ?? "",
       alasanPiket: alasan.trim(),
+      ...(data.ditunjukOleh ? { ditunjukOleh: data.ditunjukOleh } : {}),
       diajukanPada: new Date().toISOString(),
     });
+    if (!hasil.ok) {
+      setError(hasil.pesan);
+      return null;
+    }
+    const record = hasil.sesi;
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "presensi",
@@ -582,7 +669,7 @@ export default function PiketPage() {
     return record;
   }
 
-  function kirim() {
+  async function kirim() {
     /* Penjaga satu-sesi-aktif (audit S5): sama seperti presensi
        mengajar — selama masih ada sesi yang berlangsung (mengajar
        atau piket), klaim piket baru tidak boleh terbit, agar dua
@@ -608,7 +695,7 @@ export default function PiketPage() {
       setError("Alasan penggantian wajib diisi.");
       return;
     }
-    if (izinTerpilih && izin) {
+    if (izinTerpilih) {
       const jamIzin = pisahJam(izinTerpilih.jam);
       /* Periksa ulang jendela waktu tepat saat kirim: sesi izin hanya
          bisa diklaim saat jam sesinya SEDANG berlangsung. */
@@ -625,11 +712,18 @@ export default function PiketPage() {
         );
         return;
       }
-      const kunci = kunciKlaimIzin(izinTerpilih.id, izin.mulai);
+      const kunci = kunciKlaimIzin(izinTerpilih.id, izinTerpilih.izinMulai);
       const klaimBaru = klaimSaya.includes(kunci)
         ? klaimSaya
         : [...klaimSaya, kunci];
-      simpanKlaim(klaimBaru);
+      setMengirim(true);
+      const hasilKlaim = await simpanKlaimTunggu(klaimBaru);
+      if (!hasilKlaim.ok) {
+        setMengirim(false);
+        setError(hasilKlaim.pesan ?? "Klaim piket ditolak server.");
+        return;
+      }
+      setKlaimSaya(klaimBaru);
       simpanTerakhir({
         guruDigantikan: guru.nama,
         mapel: guru.mapel,
@@ -638,7 +732,7 @@ export default function PiketPage() {
         alasan: alasan.trim(),
         pengganti: PENGGANTI.nama,
       });
-      const recordIzin = buatRecordPiket({
+      const recordIzin = await buatRecordPiket({
         mapel: izinTerpilih.mapel,
         jenjang: /^(X|XI|XII)\b/.test(izinTerpilih.kelas) ? "SMA" : "SMP",
         kelas: izinTerpilih.kelas,
@@ -649,7 +743,16 @@ export default function PiketPage() {
         jamMulai: jamIzin.mulai,
         jamSelesai: jamIzin.selesai,
         jp: jumlahJp(izinTerpilih.jp),
+        ditunjukOleh: izinTerpilih.ditunjukUntukSaya
+          ? izinTerpilih.ditunjukOleh
+          : undefined,
       });
+      setMengirim(false);
+      if (!recordIzin) {
+        simpanKlaim(klaimSaya);
+        setKlaimSaya(klaimSaya);
+        return;
+      }
       mintaPopupHasil({
         sukses: true,
         judul: "Piket Terkirim",
@@ -679,7 +782,14 @@ export default function PiketPage() {
     const klaimBaru = klaimSaya.includes(kunci)
       ? klaimSaya
       : [...klaimSaya, kunci];
-    simpanKlaim(klaimBaru);
+    setMengirim(true);
+    const hasilKlaim = await simpanKlaimTunggu(klaimBaru);
+    if (!hasilKlaim.ok) {
+      setMengirim(false);
+      setError(hasilKlaim.pesan ?? "Klaim piket ditolak server.");
+      return;
+    }
+    setKlaimSaya(klaimBaru);
     const selesaiEntri = jamSelesaiDari(entri);
     simpanTerakhir({
       guruDigantikan: guru.nama,
@@ -689,7 +799,7 @@ export default function PiketPage() {
       alasan: alasan.trim(),
       pengganti: PENGGANTI.nama,
     });
-    const recordReguler = buatRecordPiket({
+    const recordReguler = await buatRecordPiket({
       mapel: entri.mapel,
       jenjang: entri.jenjang,
       kelas: entri.kelas,
@@ -699,6 +809,12 @@ export default function PiketPage() {
       jamSelesai: selesaiEntri,
       jp: entri.jp,
     });
+    setMengirim(false);
+    if (!recordReguler) {
+      simpanKlaim(klaimSaya);
+      setKlaimSaya(klaimSaya);
+      return;
+    }
     mintaPopupHasil({
       sukses: true,
       judul: "Piket Terkirim",
@@ -944,8 +1060,9 @@ export default function PiketPage() {
 
           {tampilIzin && (
             <p className="k-izin-banner">
-              Pengajuan izin guru ini sudah Di-ACC Admin Sekolah — sesi
-              izinnya masuk daftar piket.
+              {modePiket === "ditunjuk"
+                ? "Mode Ditunjuk aktif: sesi izin hanya bisa diambil guru pengganti tertunjuk."
+                : "Pengajuan izin guru ini sudah Di-ACC Admin Sekolah — sesi izinnya masuk daftar piket."}
             </p>
           )}
 
@@ -1015,6 +1132,12 @@ export default function PiketPage() {
                       {status === "lewat" && (
                         <span className="k-claimed-tag">Tidak Masuk</span>
                       )}
+                      {status === "terkunci" && (
+                        <span className="k-claimed-tag">
+                          Mode Ditunjuk — hanya guru pengganti tertunjuk
+                          yang bisa mengambil sesi ini
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -1059,6 +1182,11 @@ export default function PiketPage() {
                             {sesi.mapel} · Kelas {sesi.kelas}
                           </span>
                           <span className="k-izin-tag">Dari Pengajuan Izin</span>
+                          {sesi.ditunjukUntukSaya && (
+                            <span className="k-izin-tag">
+                              Ditunjuk untuk Anda
+                            </span>
+                          )}
                           {status === "saya" && (
                             <span className="k-claimed-tag">
                               Sudah Anda isi sebagai piket
@@ -1142,11 +1270,11 @@ export default function PiketPage() {
         <button
           type="button"
           className="p-submit"
-          onClick={kirim}
-          disabled={kosong || Boolean(liburAktif)}
+          onClick={() => void kirim()}
+          disabled={kosong || Boolean(liburAktif) || mengirim}
         >
           <SendIcon />
-          Kirim Presensi Piket
+          {mengirim ? "Mengirim…" : "Kirim Presensi Piket"}
         </button>
       </div>
     </main>

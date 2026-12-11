@@ -180,9 +180,10 @@ a.ab-stat:active { transform: scale(0.98); }
   font-weight: 600;
   line-height: 1.35;
   color: #14201c;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 .ab-baris-sub {
   margin: 3px 0 0;

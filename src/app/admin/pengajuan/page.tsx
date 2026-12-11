@@ -13,12 +13,28 @@ import {
   bacaPengajuanSandi,
   bacaSemuaIzinAdmin,
   formatTanggalInput,
-  putuskanIzin,
   type IzinAdmin,
   type PengajuanSandi,
   type StatusPengajuan,
 } from "../../../lib/admin-lain";
-import { hitungHariKerja, sesiById } from "../../../lib/izin";
+import {
+  bacaDaftarIzin,
+  hitungHariKerja,
+  sesiById,
+  simpanDaftarIzinTunggu,
+  type PetaPengganti,
+} from "../../../lib/izin";
+import { bacaModePiket, EVENT_MODE_PIKET, type ModePiket } from "../../../lib/mode-piket";
+import {
+  kandidatPenggantiKlien,
+  konteksPenggantiKlien,
+} from "../../../lib/pengganti-klien";
+import {
+  daftarPenggantiTersedia,
+  labelKecocokanPengganti,
+  targetDariSesiIzin,
+} from "../../../lib/pengganti-inti";
+import { useProfilAkun } from "../../../lib/profil-akun";
 import { kirimNotif, tandaiSelesaiEntitas } from "../../../lib/notifikasi";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
@@ -92,6 +108,12 @@ export default function PengajuanPage() {
   const router = useRouter();
   const [daftarIzin, setDaftarIzin] = useState<IzinAdmin[]>([]);
   const [sandi, setSandi] = useState<PengajuanSandi | null>(null);
+  const [modePiket, setModePiket] = useState<ModePiket>("bebas");
+  const [drafPengganti, setDrafPengganti] = useState<
+    Record<string, string>
+  >({});
+  const [sibuk, setSibuk] = useState<string | null>(null);
+  const profil = useProfilAkun();
 
   useEffect(() => {
     const muat = () => {
@@ -99,17 +121,41 @@ export default function PengajuanPage() {
       setSandi(bacaPengajuanSandi());
     };
     muat();
-    window.addEventListener(EVENT_SINKRON_SERVER, muat);
-    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
+    setModePiket(bacaModePiket());
+    const dengar = () => {
+      muat();
+      setModePiket(bacaModePiket());
+    };
+    window.addEventListener(EVENT_SINKRON_SERVER, dengar);
+    window.addEventListener(EVENT_MODE_PIKET, dengar);
+    return () => {
+      window.removeEventListener(EVENT_SINKRON_SERVER, dengar);
+      window.removeEventListener(EVENT_MODE_PIKET, dengar);
+    };
   }, []);
 
-  function putuskan(pengajuan: IzinAdmin, status: StatusPengajuan) {
-    const hasil = putuskanIzin(pengajuan.id, status);
-    if (!hasil) {
+  async function putuskan(pengajuan: IzinAdmin, status: StatusPengajuan) {
+    const daftar = bacaDaftarIzin();
+    if (!daftar.some((p) => p.id === pengajuan.id)) {
       mintaPopupHasil({
         sukses: false,
         judul: "Keputusan Gagal Disimpan",
         pesan: "Pengajuan izin tidak ditemukan lagi di daftar (mungkin sudah diputuskan atau dihapus). Muat ulang halaman lalu coba lagi.",
+      });
+      return;
+    }
+    setSibuk(pengajuan.id);
+    const hasil = await simpanDaftarIzinTunggu(
+      daftar.map((p) =>
+        p.id === pengajuan.id ? { ...p, status } : p,
+      ),
+    );
+    setSibuk(null);
+    if (!hasil.ok) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Keputusan Gagal Disimpan",
+        pesan: hasil.pesan ?? "Server menolak keputusan izin.",
       });
       return;
     }
@@ -128,6 +174,50 @@ export default function PengajuanPage() {
       sukses: true,
       judul: status === "Di-ACC" ? "Izin Di-ACC" : "Izin Ditolak",
       pesan: `Pengajuan izin ${pengajuan.kategori} dari ${pengajuan.guru} ${status === "Di-ACC" ? "telah disetujui" : "telah ditolak"}.`,
+    });
+  }
+
+  async function simpanPengganti(
+    pengajuan: IzinAdmin,
+    sesiId: string,
+    slug: string,
+  ) {
+    const kunciDraf = `${pengajuan.id}:${sesiId}`;
+    const kandidat = kandidatPenggantiKlien().find((k) => k.slug === slug);
+    const daftar = bacaDaftarIzin();
+    const baru = daftar.map((p) => {
+      if (p.id !== pengajuan.id) return p;
+      const peta: PetaPengganti = { ...(p.pengganti ?? {}) };
+      if (!slug || !kandidat) {
+        delete peta[sesiId];
+      } else {
+        peta[sesiId] = {
+          nama: kandidat.nama,
+          slug: kandidat.slug,
+          status: "ditunjuk",
+          ditunjukOleh: profil.nama || "Admin Sekolah",
+        };
+      }
+      return { ...p, pengganti: peta };
+    });
+    setSibuk(kunciDraf);
+    const hasil = await simpanDaftarIzinTunggu(baru);
+    setSibuk(null);
+    if (!hasil.ok) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Guru Pengganti Gagal Disimpan",
+        pesan: hasil.pesan ?? "Server menolak penunjukan guru pengganti.",
+      });
+      return;
+    }
+    setDaftarIzin(bacaSemuaIzinAdmin());
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Guru Pengganti Tersimpan",
+      pesan: kandidat
+        ? `${namaTampil(kandidat.nama)} ditunjuk menggantikan ${namaTampil(pengajuan.guru)} dan menerima notifikasi penunjukan.`
+        : "Penunjukan guru pengganti dihapus.",
     });
   }
 
@@ -161,10 +251,106 @@ export default function PengajuanPage() {
         <div className="a-kotak-info l-pengajuan-alasan">
           <span>{izin.alasan}</span>
         </div>
+        {modePiket === "ditunjuk" &&
+          status !== "Ditolak" &&
+          sesiIzin.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <strong>Guru Pengganti (Mode Ditunjuk)</strong>
+              {sesiIzin.map((sesi) => {
+                const kini = izin.pengganti?.[sesi.id];
+                const konteks = konteksPenggantiKlien(izin.id);
+                const target = targetDariSesiIzin(izin, sesi.id, konteks.jadwal);
+                const tersedia = target
+                  ? daftarPenggantiTersedia(
+                      kandidatPenggantiKlien(),
+                      target,
+                      konteks,
+                    )
+                  : [];
+                const kunciDraf = `${izin.id}:${sesi.id}`;
+                const nilaiDraf =
+                  drafPengganti[kunciDraf] ??
+                  (kini?.status === "ditunjuk" ? kini.slug : "");
+                return (
+                  <div key={sesi.id} style={{ marginTop: 10 }}>
+                    <div className="l-pengajuan-meta">
+                      {sesi.mapel} · {sesi.kelas} · {sesi.jam} —{" "}
+                      {kini?.status === "ditunjuk"
+                        ? `ditunjuk: ${namaTampil(kini.nama)}${kini.ditunjukOleh ? ` (oleh ${namaTampil(kini.ditunjukOleh)})` : ""}`
+                        : kini?.status === "ditolak"
+                          ? `${namaTampil(kini.nama)} menolak — perlu penunjukan ulang`
+                          : "belum ada pengganti tertunjuk"}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 12,
+                        marginTop: 8,
+                      }}
+                    >
+                      <select
+                        aria-label={`Guru pengganti ${sesi.mapel} kelas ${sesi.kelas}`}
+                        value={nilaiDraf}
+                        onChange={(e) =>
+                          setDrafPengganti((lama) => ({
+                            ...lama,
+                            [kunciDraf]: e.target.value,
+                          }))
+                        }
+                        style={{
+                          flex: "1 1 220px",
+                          minHeight: 48,
+                          padding: "10px 12px",
+                          borderRadius: 10,
+                          border: "1.5px solid #cbd5e1",
+                          background: "#fff",
+                          fontSize: "1rem",
+                        }}
+                      >
+                        <option value="">— Belum ditunjuk —</option>
+                        {tersedia.map((k) => (
+                          <option key={k.slug} value={k.slug}>
+                            {namaTampil(k.nama)}
+                            {target && labelKecocokanPengganti(k, target)
+                              ? ` — ${labelKecocokanPengganti(k, target)}`
+                              : ""}
+                          </option>
+                        ))}
+                        {kini?.status === "ditunjuk" &&
+                          !tersedia.some((k) => k.slug === kini.slug) && (
+                            <option value={kini.slug}>
+                              {namaTampil(kini.nama)} (tertunjuk saat ini)
+                            </option>
+                          )}
+                      </select>
+                      <button
+                        type="button"
+                        className="a-btn a-btn-hijau"
+                        disabled={sibuk === kunciDraf}
+                        onClick={() =>
+                          void simpanPengganti(izin, sesi.id, nilaiDraf)
+                        }
+                      >
+                        {sibuk === kunciDraf ? "Menyimpan…" : "Simpan Pengganti"}
+                      </button>
+                    </div>
+                    {tersedia.length === 0 &&
+                      kini?.status !== "ditunjuk" && (
+                        <p className="l-pengajuan-meta" style={{ marginTop: 6 }}>
+                          Tidak ada guru kosong di jam ini menurut jadwal,
+                          izin, dan penunjukan lain.
+                        </p>
+                      )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         {status === "Menunggu" && (
           <TombolKeputusan
-            onAcc={() => putuskan(izin, "Di-ACC")}
-            onTolak={() => putuskan(izin, "Ditolak")}
+            onAcc={() => void putuskan(izin, "Di-ACC")}
+            onTolak={() => void putuskan(izin, "Ditolak")}
           />
         )}
       </section>

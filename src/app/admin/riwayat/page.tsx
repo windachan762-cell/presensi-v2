@@ -118,6 +118,7 @@ interface BarisSesi {
   alasanTolak?: string;
   menggantikan?: string;
   alasanPiket?: string;
+  ditunjukOleh?: string;
   /** Record sesi asli — sumber data lengkap modal detail sesi. */
   sesi: SesiPresensi;
 }
@@ -203,6 +204,7 @@ export default function RiwayatAdminPage() {
         alasanTolak: s.alasanTolak,
         menggantikan: s.menggantikan,
         alasanPiket: s.alasanPiket,
+        ditunjukOleh: s.ditunjukOleh,
         sesi: s,
       });
     }
@@ -430,7 +432,7 @@ export default function RiwayatAdminPage() {
                         {s.mapel} · {s.jam} · {s.jpEfektif} JP
                         {s.jpRencana !== s.jpEfektif ? ` dari ${s.jpRencana} JP` : ""}
                         {s.jenis === "piket" && s.menggantikan
-                          ? ` · Piket menggantikan ${s.menggantikan}`
+                          ? ` · Piket menggantikan ${s.menggantikan}${s.ditunjukOleh ? ` (ditunjuk oleh ${s.ditunjukOleh})` : ""}`
                           : ""}
                       </span>
                       {s.keteranganGaji ? (

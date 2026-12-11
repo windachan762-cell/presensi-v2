@@ -34,6 +34,9 @@ const VALIDATOR_SETELAN: Record<string, (v: unknown) => boolean> = {
   // "bulan" | "2minggu" (string pendek bebas — pembaca memperlakukan
   // selain "bulan" sebagai 2 minggu, persis perilaku lokal lama).
   "mode-gajian": (v) => teks(v) && v.length <= 20,
+  // Mode piket: "bebas" (klaim siapa pun yang tersedia) |
+  // "ditunjuk" (hanya pengganti pilihan guru yang absen).
+  "mode-piket": (v) => v === "bebas" || v === "ditunjuk",
   "jangkar-gajian": (v) => teks(v) && /^\d{4}-\d{2}-\d{2}$/.test(v),
   "pengaturan-honor": (v) =>
     objekPolos(v) &&

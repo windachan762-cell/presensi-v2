@@ -8,7 +8,11 @@ import {
 import { bacaJadwalGuru, slugGuru } from "./jadwal-guru";
 import { dataSudahDikosongkan } from "./data-dikosongkan";
 import { profilGuruLogin } from "./dummy";
-import { dorongKeServer, tarikDariServerSekali } from "./sinkron-server";
+import {
+  dorongKeServer,
+  dorongKeServerTunggu,
+  tarikDariServerSekali,
+} from "./sinkron-server";
 
 /* Data contoh terstruktur untuk Form Piket (tahap frontend).
    Logika pintar tahap ini berjalan di perangkat (localStorage):
@@ -234,6 +238,31 @@ export function simpanKlaim(daftar: string[]) {
     "piket-klaim",
     daftar.map((id) => ({ id }))
   );
+}
+
+/** Simpan klaim dan TUNGGU server (penolakan mode/reservasi tampil). */
+export async function simpanKlaimTunggu(
+  daftar: string[],
+): Promise<{ ok: boolean; pesan?: string }> {
+  const sebelum = mentahKlaim();
+  try {
+    window.localStorage.setItem(KLAIM_KEY, JSON.stringify(daftar));
+  } catch {
+    /* abaikan */
+  }
+  const hasil = await dorongKeServerTunggu(
+    "piket-klaim",
+    daftar.map((id) => ({ id })),
+  );
+  if (!hasil.ok) {
+    try {
+      window.localStorage.setItem(KLAIM_KEY, JSON.stringify(sebelum));
+    } catch {
+      /* abaikan */
+    }
+    return { ok: false, pesan: hasil.pesan };
+  }
+  return { ok: true };
 }
 
 export function bacaTerakhir(): PiketTerakhir | null {

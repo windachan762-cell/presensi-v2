@@ -1,5 +1,11 @@
 "use client";
 import { headerOtorisasi } from "../../../lib/auth-klien";
+import {
+  bacaModePiket,
+  labelModePiket,
+  simpanModePiketTunggu,
+  type ModePiket,
+} from "../../../lib/mode-piket";
 
 /* Modul bersama subhalaman Pengaturan Admin.
    Setiap kartu di sini adalah pindahan persis dari halaman Pengaturan
@@ -1477,6 +1483,141 @@ export function KartuFirebase() {
         Berkas Service Account setara kata sandi — jangan dibagikan ke siapa pun dan
         jangan dikirim lewat chat.
       </p>
+    </section>
+  );
+}
+
+/* ---------- Kartu Pengaturan Guru Piket (mode piket) ---------- */
+
+export function KartuModePiket() {
+  const [mode, setMode] = useState<ModePiket>("bebas");
+  const [modeTersimpan, setModeTersimpan] = useState<ModePiket>("bebas");
+  const [tanda, setTanda] = useState(false);
+  const [sibuk, setSibuk] = useState(false);
+
+  useEffect(() => {
+    const terapkan = () => {
+      const m = bacaModePiket();
+      setMode(m);
+      setModeTersimpan(m);
+    };
+    terapkan();
+    const id = window.setTimeout(terapkan, 1200);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  async function simpan() {
+    setSibuk(true);
+    const hasil = await simpanModePiketTunggu(mode);
+    setSibuk(false);
+    if (!hasil.ok) {
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Mode Piket Gagal Disimpan",
+        pesan: hasil.pesan ?? "Server menolak penyimpanan mode piket.",
+      });
+      return;
+    }
+    setModeTersimpan(mode);
+    tandaiTersimpan(setTanda);
+    mintaPopupHasil({
+      sukses: true,
+      judul: "Pengaturan Guru Piket Tersimpan",
+      pesan:
+        mode === "ditunjuk"
+          ? "Mode Ditunjuk Guru yang Absen aktif. Form Izin kini mewajibkan memilih guru pengganti yang kosong di jam sesi."
+          : "Mode Bebas aktif. Tidak ada pemilihan guru pengganti; sesi piket bebas diklaim guru mana pun yang tersedia.",
+    });
+  }
+
+  const pilihan: {
+    nilai: ModePiket;
+    judul: string;
+    isi: string;
+  }[] = [
+    {
+      nilai: "bebas",
+      judul: "Bebas",
+      isi: "Tidak ada logika memilih guru pengganti. Form Izin tanpa pemilih pengganti, tidak ada penunjukan/reservasi; sesi izin yang disetujui bebas diklaim guru piket mana pun yang tersedia.",
+    },
+    {
+      nilai: "ditunjuk",
+      judul: "Ditunjuk Guru yang Absen",
+      isi: "Guru yang izin wajib memilih guru pengganti — hanya guru yang kosong/tidak mengajar di jam sesi itu yang muncul. Sesi hanya bisa diambil pengganti tertunjuk; bila tidak ada guru kosong, Admin Sekolah dinotifikasi untuk menunjuk manual dari halaman Pengajuan.",
+    },
+  ];
+
+  return (
+    <section className="a-card">
+      <h2 style={GAYA_JUDUL}>Pengaturan Guru Piket</h2>
+      <p className="l-catatan">
+        Mode aktif saat ini: <strong>{labelModePiket(modeTersimpan)}</strong>.
+        Peralihan Ditunjuk → Bebas membuat penunjukan yang sudah ada tidak
+        lagi mengikat (sesi kembali bebas diklaim) dan guru tertunjuk
+        diberi notifikasi perubahan. Peralihan Bebas → Ditunjuk berlaku
+        untuk pengajuan/klaim berikutnya; sesi izin lama tanpa penunjukan
+        tidak bisa diklaim bebas lagi — Admin Sekolah menunjuk manual dari
+        halaman Pengajuan bila perlu. Klaim piket yang sudah berjalan
+        tidak dibatalkan oleh peralihan mode.
+      </p>
+      <div
+        role="radiogroup"
+        aria-label="Mode guru piket"
+        style={{ display: "grid", gap: 12, marginTop: 12 }}
+      >
+        {pilihan.map((p) => {
+          const aktif = mode === p.nilai;
+          return (
+            <button
+              key={p.nilai}
+              type="button"
+              role="radio"
+              aria-checked={aktif}
+              onClick={() => setMode(p.nilai)}
+              style={{
+                textAlign: "left",
+                minHeight: 48,
+                padding: "14px 16px",
+                borderRadius: 12,
+                border: aktif ? "2px solid #166534" : "1.5px solid #cbd5e1",
+                background: aktif ? "#f0fdf4" : "#fff",
+                cursor: "pointer",
+                color: "inherit",
+              }}
+            >
+              <strong style={{ display: "block", fontSize: "1rem" }}>
+                {p.judul}
+                {modeTersimpan === p.nilai ? " · Aktif" : ""}
+              </strong>
+              <span
+                style={{
+                  display: "block",
+                  marginTop: 6,
+                  lineHeight: 1.45,
+                  color: "#44403c",
+                }}
+              >
+                {p.isi}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="l-aksi-row">
+        <button
+          type="button"
+          className="a-btn a-btn-hijau"
+          onClick={() => void simpan()}
+          disabled={sibuk || mode === modeTersimpan}
+        >
+          {sibuk ? "Menyimpan…" : "Simpan"}
+        </button>
+        {tanda && (
+          <span className="a-pill a-pill-mint" role="status">
+            Tersimpan
+          </span>
+        )}
+      </div>
     </section>
   );
 }

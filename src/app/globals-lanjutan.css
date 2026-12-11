@@ -2939,9 +2939,10 @@
   font-size: clamp(14px, 4.1vw, 15.5px);
   font-weight: 700;
   color: #14171a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .z-upload-teks span {
@@ -3281,6 +3282,7 @@
   opacity: 0.75;
 }
 .s-mapel-chip-x {
+  position: relative;
   flex: 0 0 auto;
   width: 32px;
   height: 32px;
@@ -3294,6 +3296,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* Area ketuk efektif 48px walau lingkaran visual 32px. */
+.s-mapel-chip-x::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 .s-mapel-form-grid {
   display: grid;

@@ -21,6 +21,24 @@
  * ganti-utuh seperti sebelumnya.
  */
 
+import {
+  daftarPenggantiTersedia,
+  daftarReservasi,
+  normalisasiPetaPengganti,
+  sesiIzinBerlakuPada,
+  targetDariSesiIzin,
+  validasiPenunjukanIzin,
+  type GuruKandidatPengganti,
+  type IzinLike,
+  type KonteksPengganti,
+} from "./pengganti-inti";
+
+export interface KeadaanPenggantiAkses {
+  kandidat: GuruKandidatPengganti[];
+  konteks: KonteksPengganti;
+  modePiket?: "bebas" | "ditunjuk";
+}
+
 export type ItemDomain = Record<string, unknown>;
 
 export interface IdentitasAkses {
@@ -235,7 +253,8 @@ function gabungIzin(
   lama: ItemDomain[],
   masuk: ItemDomain[],
   idn: IdentitasAkses,
-): ItemDomain[] {
+  keadaan?: KeadaanPenggantiAkses,
+): HasilGabung {
   const masukMap = new Map(masuk.map((it) => [teks(it.id), it]));
   const hasil: ItemDomain[] = [];
   const idLama = new Set<string>();
@@ -250,16 +269,130 @@ function gabungIzin(
       hasil.push(l);
       continue;
     }
-    // Isi pengajuan tidak bisa diubah guru sesudah diajukan dan
-    // status keputusan selalu versi server.
-    hasil.push(l);
+    if (izinMilik(idn, l)) {
+      // Isi pengajuan tidak bisa diubah guru sesudah diajukan dan
+      // status keputusan selalu versi server.
+      hasil.push(l);
+      continue;
+    }
+    // Satu-satunya perubahan sah atas izin orang lain: guru
+    // pengganti MENOLAK penunjukan atas dirinya (ditunjuk ->
+    // ditolak). Semua field lain versi server menang.
+    const petaLama = normalisasiPetaPengganti(l.pengganti);
+    const petaMasuk = normalisasiPetaPengganti(inc.pengganti);
+    let berubah = false;
+    const petaHasil = { ...petaLama };
+    for (const [sesiId, sebelum] of Object.entries(petaLama)) {
+      const sesudah = petaMasuk[sesiId];
+      if (
+        sebelum.status === "ditunjuk" &&
+        idn.slug.includes(sebelum.slug) &&
+        sesudah?.status === "ditolak" &&
+        sesudah.slug === sebelum.slug
+      ) {
+        petaHasil[sesiId] = {
+          ...sebelum,
+          status: "ditolak",
+          ditolakPada:
+            typeof sesudah.ditolakPada === "string"
+              ? sesudah.ditolakPada
+              : new Date().toISOString(),
+        };
+        berubah = true;
+      }
+    }
+    hasil.push(
+      berubah ? { ...l, pengganti: petaHasil } : l,
+    );
   }
   for (const inc of masuk) {
     if (idLama.has(teks(inc.id))) continue;
     if (!izinMilik(idn, inc)) continue;
-    hasil.push({ ...inc, status: "Menunggu" });
+    const peta = normalisasiPetaPengganti(inc.pengganti);
+    const item: ItemDomain = {
+      ...inc,
+      status: "Menunggu",
+      ...(Object.keys(peta).length > 0
+        ? { pengganti: peta }
+        : { pengganti: undefined }),
+    };
+    // Mode Bebas: TIDAK ADA logika memilih guru pengganti —
+    // penunjukan yang dikirim saat mode Bebas ditolak server.
+    if (
+      keadaan?.modePiket !== "ditunjuk" &&
+      Object.values(peta).some((p) => p.status === "ditunjuk")
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        pesan:
+          "Mode Bebas aktif: guru pengganti tidak dipilih lewat pengajuan izin. Sesi dapat diklaim guru piket mana pun yang tersedia.",
+      };
+    }
+    // Mode Ditunjuk: tiap sesi wajib punya pengganti tertunjuk,
+    // KECUALI benar-benar tidak ada guru kosong di jam itu —
+    // pengajuan tetap terkirim dan Admin Sekolah dinotifikasi
+    // untuk penunjukan manual (notifikasiPerubahanPengganti).
+    if (keadaan?.modePiket === "ditunjuk") {
+      for (const sesiId of Array.isArray(item.sesiIds)
+        ? (item.sesiIds as string[])
+        : []) {
+        if (peta[sesiId]?.status === "ditunjuk") continue;
+        const target = targetDariSesiIzin(
+          item as unknown as IzinLike,
+          sesiId,
+          keadaan.konteks.jadwal,
+        );
+        if (!target) continue;
+        const tersedia = daftarPenggantiTersedia(
+          keadaan.kandidat,
+          target,
+          {
+            ...keadaan.konteks,
+            izin: [
+              ...(keadaan.konteks.izin ?? []),
+              ...(hasil as unknown as IzinLike[]),
+            ],
+            kecualiIzinId: teks(item.id),
+          },
+        );
+        if (tersedia.length > 0) {
+          return {
+            ok: false,
+            status: 400,
+            pesan: `Mode Ditunjuk aktif: sesi ${target.mapel} kelas ${target.kelas} pukul ${target.jamMulai}–${target.jamSelesai} wajib memilih guru pengganti. Ada ${tersedia.length} guru kosong di jam itu.`,
+          };
+        }
+      }
+    }
+    // Penunjukan guru pengganti divalidasi ULANG di server terhadap
+    // jadwal/izin/penunjukan/sesi terkini — daftar klien tidak
+    // dipercaya. Bentrok = seluruh kiriman ditolak dengan sebab
+    // spesifik agar guru bisa memilih pengganti lain.
+    if (Object.keys(peta).length > 0) {
+      if (!keadaan) {
+        return {
+          ok: false,
+          status: 503,
+          pesan: "Ketersediaan guru pengganti belum dapat diperiksa server. Coba lagi sebentar.",
+        };
+      }
+      const galat = validasiPenunjukanIzin(
+        item as unknown as IzinLike,
+        keadaan.kandidat,
+        {
+          ...keadaan.konteks,
+          izin: [
+            ...(keadaan.konteks.izin ?? []),
+            ...(hasil as unknown as IzinLike[]),
+          ],
+        },
+      );
+      if (galat) return { ok: false, status: 400, pesan: galat };
+    }
+    hasil.push(item);
   }
-  return hasil;
+  return { ok: true, items: hasil };
 }
 
 function gabungBanding(
@@ -461,7 +594,8 @@ function gabungPiketKlaim(
   masuk: ItemDomain[],
   idn: IdentitasAkses,
   izinServer: ItemDomain[],
-): ItemDomain[] {
+  keadaan?: KeadaanPenggantiAkses,
+): HasilGabung {
   const idMasuk = new Set(masuk.map((it) => teks(it.id)));
   // Klaim izin yang boleh dilepas guru: klaim dari pengajuan izin
   // MILIKNYA sendiri (kunci "izin:<sesiId>:<mulai>").
@@ -481,13 +615,93 @@ function gabungPiketKlaim(
     hasil.push({ id });
     terlihat.add(id);
   }
+  // Reservasi guru pengganti: sesi izin Di-ACC yang punya pengganti
+  // tertunjuk hanya boleh diklaim pengganti itu — guru lain ditolak
+  // server, baik lewat kunci izin maupun kunci jadwal reguler.
+  const reservasi =
+    keadaan?.modePiket === "ditunjuk"
+      ? daftarReservasi(
+          izinServer as unknown as IzinLike[],
+          keadaan.konteks.jadwal,
+        )
+      : [];
   for (const inc of masuk) {
     const id = teks(inc.id);
     if (!id || id.length > 200 || terlihat.has(id)) continue;
+    // Mode Ditunjuk: sesi izin Di-ACC hanya boleh diklaim pengganti
+    // tertunjuknya. Tanpa penunjukan = menunggu Admin Sekolah
+    // menunjuk manual; guru lain tidak bisa mengambilnya.
+    if (keadaan?.modePiket === "ditunjuk") {
+      for (const iz of izinServer) {
+        if (teks(iz.status) !== "Di-ACC") continue;
+        const sesiIds = Array.isArray(iz.sesiIds) ? iz.sesiIds : [];
+        for (const sesiIdMentah of sesiIds) {
+          const sesiId = teks(sesiIdMentah);
+          const entriId = sesiId.startsWith("jadwal:")
+            ? sesiId.slice("jadwal:".length)
+            : "";
+          const target = targetDariSesiIzin(
+            iz as unknown as IzinLike,
+            sesiId,
+            keadaan.konteks.jadwal,
+          );
+          const bagianKunci = id.split("|");
+          const cocok =
+            id === `izin:${sesiId}:${teks(iz.mulai)}` ||
+            (entriId !== "" &&
+              target !== null &&
+              bagianKunci.length === 3 &&
+              bagianKunci[0] === target.guruIzinSlug &&
+              bagianKunci[2] === entriId &&
+              sesiIzinBerlakuPada(
+                iz as unknown as IzinLike,
+                target,
+                bagianKunci[1] ?? "",
+              ));
+          if (!cocok) continue;
+          const peta = normalisasiPetaPengganti(iz.pengganti);
+          const penunjukan = peta[sesiId];
+          if (
+            penunjukan?.status === "ditunjuk" &&
+            idn.slug.includes(penunjukan.slug)
+          ) {
+            continue;
+          }
+          return {
+            ok: false,
+            status: 403,
+            pesan:
+              penunjukan?.status === "ditunjuk"
+                ? `Mode Ditunjuk aktif: sesi ini hanya bisa diambil guru pengganti tertunjuk ${penunjukan.nama}.`
+                : "Mode Ditunjuk aktif: sesi ini belum punya guru pengganti tertunjuk. Menunggu Admin Sekolah menunjuk pengganti dari halaman Pengajuan.",
+          };
+        }
+      }
+    }
+    const r = reservasi.find((x) => {
+      if (idn.slug.includes(x.penggantiSlug)) return false;
+      if (id === `izin:${x.sesiId}:${(izinServer.find((z) => teks(z.id) === x.izinId)?.mulai as string) ?? ""}`) {
+        return true;
+      }
+      const entriId = x.sesiId.startsWith("jadwal:")
+        ? x.sesiId.slice("jadwal:".length)
+        : "";
+      return (
+        entriId !== "" &&
+        id === `${x.guruIzinSlug}|${x.tanggal}|${entriId}`
+      );
+    });
+    if (r) {
+      return {
+        ok: false,
+        status: 403,
+        pesan: `Sesi ${r.mapel} kelas ${r.kelas} pukul ${r.jamMulai}–${r.jamSelesai} sudah ter-reservasi untuk guru pengganti ${r.penggantiNama}.`,
+      };
+    }
     hasil.push({ id });
     terlihat.add(id);
   }
-  return hasil;
+  return { ok: true, items: hasil };
 }
 
 export const DOMAIN_GABUNG_GURU = new Set([
@@ -505,13 +719,18 @@ export function gabungDomainGuru(
   lama: ItemDomain[],
   masuk: ItemDomain[],
   idn: IdentitasAkses,
-  tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[]; tarifJp?: number } = {},
+  tambahan: {
+    sesi?: ItemDomain[];
+    izin?: ItemDomain[];
+    tarifJp?: number;
+    pengganti?: KeadaanPenggantiAkses;
+  } = {},
 ): HasilGabung {
   switch (domain) {
     case "sesi":
       return { ok: true, items: gabungSesi(lama, masuk, idn, tambahan.tarifJp) };
     case "izin":
-      return { ok: true, items: gabungIzin(lama, masuk, idn) };
+      return gabungIzin(lama, masuk, idn, tambahan.pengganti);
     case "banding":
       return {
         ok: true,
@@ -522,10 +741,13 @@ export function gabungDomainGuru(
     case "pengajuan-sandi":
       return gabungPengajuanSandi(lama, masuk, idn);
     case "piket-klaim":
-      return {
-        ok: true,
-        items: gabungPiketKlaim(lama, masuk, idn, tambahan.izin ?? []),
-      };
+      return gabungPiketKlaim(
+        lama,
+        masuk,
+        idn,
+        tambahan.izin ?? [],
+        tambahan.pengganti,
+      );
     default:
       return {
         ok: false,

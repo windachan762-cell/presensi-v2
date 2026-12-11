@@ -120,6 +120,23 @@ import {
   simpanPenandaDikosongkanServer,
 } from "../../../../lib/data-dikosongkan-server";
 import {
+  buatNotifPenggantiServer,
+  kirimNotifikasiServer,
+  muatKeadaanPenggantiServer,
+  notifikasiPerubahanPengganti,
+} from "../../../../lib/pengganti-server";
+import {
+  alasanTidakTersedia,
+  daftarPenunjukan,
+  jamTumpangTindih,
+  normalisasiPetaPengganti,
+  sesiIzinBerlakuPada,
+  slugPengganti,
+  targetDariSesiIzin,
+  validasiPenunjukanIzin,
+  type IzinLike,
+} from "../../../../lib/pengganti-inti";
+import {
   DOMAIN_GABUNG_GURU,
   gabungDomainGuru,
   saringDomainGuru,
@@ -656,7 +673,122 @@ async function tanganiDataPostInti(
     ) {
       const idn = await identitasAksesSesi(db, konteks.pengguna);
       const lama = (await bacaDomain(db, def)) as ItemDomain[];
-      const tambahan: { sesi?: ItemDomain[]; izin?: ItemDomain[]; tarifJp?: number } = {};
+      const tambahan: {
+        sesi?: ItemDomain[];
+        izin?: ItemDomain[];
+        tarifJp?: number;
+        pengganti?: Awaited<ReturnType<typeof muatKeadaanPenggantiServer>>;
+      } = {};
+      if (domain === "izin" || domain === "piket-klaim" || domain === "sesi") {
+        tambahan.pengganti = await muatKeadaanPenggantiServer(db);
+      }
+      if (domain === "sesi" && tambahan.pengganti) {
+        const keadaan = tambahan.pengganti;
+        const idLamaSesi = new Set(lama.map((it) => String(it.id ?? "")));
+        for (const inc of data as ItemDomain[]) {
+          if (idLamaSesi.has(String(inc.id ?? ""))) continue;
+          if (inc.jenis !== "piket") continue;
+          const sudahDiambil = (keadaan.konteks.sesi ?? []).find(
+            (x) =>
+              x.jenis === "piket" &&
+              x.statusVerifikasi !== "tolak" &&
+              x.tanggal === String(inc.tanggal ?? "") &&
+              slugPengganti(String((x as ItemDomain).menggantikan ?? "")) ===
+                slugPengganti(String(inc.menggantikan ?? "")) &&
+              slugPengganti(x.guruNama ?? "") !==
+                slugPengganti(String(inc.guruNama ?? "")) &&
+              jamTumpangTindih(
+                String(inc.jamMulai ?? ""),
+                String(inc.jamSelesai ?? ""),
+                x.jamMulai ?? "",
+                x.jamSelesai ?? "",
+              ),
+          );
+          if (sudahDiambil) {
+            return NextResponse.json(
+              {
+                ok: false,
+                pesan: `Sesi piket ini sudah diambil ${sudahDiambil.guruNama ?? "guru lain"}. Pilih sesi lain yang masih bebas.`,
+              },
+              { status: 409 },
+            );
+          }
+          if (keadaan.modePiket !== "ditunjuk") continue;
+          for (const iz of keadaan.konteks.izin) {
+            if (iz.status !== "Di-ACC") continue;
+            if (
+              slugPengganti(iz.guru) !==
+              slugPengganti(String(inc.menggantikan ?? ""))
+            ) {
+              continue;
+            }
+            for (const sesiId of iz.sesiIds ?? []) {
+              const target = targetDariSesiIzin(
+                iz,
+                sesiId,
+                keadaan.konteks.jadwal,
+              );
+              if (
+                !target ||
+                !sesiIzinBerlakuPada(iz, target, String(inc.tanggal ?? "")) ||
+                !jamTumpangTindih(
+                  String(inc.jamMulai ?? ""),
+                  String(inc.jamSelesai ?? ""),
+                  target.jamMulai,
+                  target.jamSelesai,
+                )
+              ) {
+                continue;
+              }
+              const penunjukan =
+                normalisasiPetaPengganti(iz.pengganti)[sesiId];
+              if (
+                penunjukan?.status === "ditunjuk" &&
+                idn.slug.includes(penunjukan.slug)
+              ) {
+                const kandidatSaya = keadaan.kandidat.find((k) =>
+                  idn.slug.includes(k.slug),
+                );
+                const alasan = kandidatSaya
+                  ? alasanTidakTersedia(kandidatSaya, target, {
+                      ...keadaan.konteks,
+                      kecualiIzinId: iz.id,
+                    })
+                  : null;
+                if (alasan) {
+                  await kirimNotifikasiServer(db, [
+                    buatNotifPenggantiServer(
+                      { tipe: "peran", peran: "admin" },
+                      "admin",
+                      "Pengganti Tertunjuk Kini Bentrok",
+                      `${penunjukan.nama} ditunjuk menggantikan ${iz.guru} — ${target.mapel} kelas ${target.kelas} pukul ${target.jamMulai}–${target.jamSelesai} — tetapi kini ${alasan}. Mohon tunjuk pengganti lain dari halaman Pengajuan.`,
+                      `pengganti-bentrok:${iz.id}:${sesiId}:${Date.now()}`,
+                    ),
+                  ]);
+                  return NextResponse.json(
+                    {
+                      ok: false,
+                      pesan: `Anda kini bentrok untuk sesi ini: ${alasan}. Admin Sekolah sudah diberi tahu untuk menunjuk pengganti lain.`,
+                    },
+                    { status: 409 },
+                  );
+                }
+                continue;
+              }
+              return NextResponse.json(
+                {
+                  ok: false,
+                  pesan:
+                    penunjukan?.status === "ditunjuk"
+                      ? `Mode Ditunjuk aktif: sesi ${target.mapel} kelas ${target.kelas} pukul ${target.jamMulai}–${target.jamSelesai} hanya bisa diambil guru pengganti tertunjuk ${penunjukan.nama}.`
+                      : "Mode Ditunjuk aktif: sesi ini belum punya guru pengganti tertunjuk. Menunggu Admin Sekolah menunjuk pengganti dari halaman Pengajuan.",
+                },
+                { status: 403 },
+              );
+            }
+          }
+        }
+      }
       if (domain === "sesi") {
         try {
           const parsed = (await bacaSetelanServer(db, "pengaturan-honor")) as
@@ -693,6 +825,15 @@ async function tanganiDataPostInti(
       }
       await gantiDomain(db, def, hasil.items);
       await dorongPush(hasil.items);
+      if (domain === "izin" && tambahan.pengganti) {
+        await notifikasiPerubahanPengganti(
+          db,
+          lama,
+          hasil.items,
+          tambahan.pengganti.konteks.jadwal,
+          tambahan.pengganti.modePiket,
+        );
+      }
       return NextResponse.json({ ok: true, jumlah: hasil.items.length });
     }
     /* Domain gabungan + sesi non-admin: GABUNG item milik sendiri
@@ -758,8 +899,72 @@ async function tanganiDataPostInti(
         );
       }
     }
+    let izinLamaAdmin: ItemDomain[] | null = null;
+    let jadwalAdmin: Awaited<
+      ReturnType<typeof muatKeadaanPenggantiServer>
+    >["konteks"]["jadwal"] = [];
+    let modePiketAdmin: "bebas" | "ditunjuk" = "bebas";
+    if (domain === "izin") {
+      const keadaan = await muatKeadaanPenggantiServer(db);
+      izinLamaAdmin = keadaan.izinLama;
+      jadwalAdmin = keadaan.konteks.jadwal;
+      modePiketAdmin = keadaan.modePiket;
+      const lamaPeta = new Map(
+        izinLamaAdmin.map((it) => [String(it.id ?? ""), it]),
+      );
+      for (const it of data as ItemDomain[]) {
+        const peta = (it.pengganti ?? {}) as Record<string, unknown>;
+        const adaDitunjuk = Object.values(peta).some(
+          (v) =>
+            v &&
+            typeof v === "object" &&
+            (v as ItemDomain).status === "ditunjuk",
+        );
+        if (!adaDitunjuk || it.status === "Ditolak") continue;
+        const sebelum = lamaPeta.get(String(it.id ?? ""));
+        const berubah =
+          !sebelum ||
+          JSON.stringify(sebelum.pengganti ?? null) !==
+            JSON.stringify(it.pengganti ?? null) ||
+          sebelum.status !== it.status;
+        if (!berubah) continue;
+        if (keadaan.modePiket !== "ditunjuk") {
+          return NextResponse.json(
+            {
+              ok: false,
+              pesan:
+                "Mode Bebas aktif: guru pengganti tidak ditunjuk lewat pengajuan izin. Aktifkan Mode Ditunjuk di Pengaturan Guru Piket bila penunjukan diperlukan.",
+            },
+            { status: 400 },
+          );
+        }
+        const galat = validasiPenunjukanIzin(
+          it as unknown as IzinLike,
+          keadaan.kandidat,
+          {
+            ...keadaan.konteks,
+            izin: data as unknown as IzinLike[],
+          },
+        );
+        if (galat) {
+          return NextResponse.json(
+            { ok: false, pesan: galat },
+            { status: 400 },
+          );
+        }
+      }
+    }
     await gantiDomain(db, def, data);
     await dorongPush(data);
+    if (domain === "izin" && izinLamaAdmin) {
+      await notifikasiPerubahanPengganti(
+        db,
+        izinLamaAdmin,
+        data as ItemDomain[],
+        jadwalAdmin,
+        modePiketAdmin,
+      );
+    }
     return NextResponse.json({ ok: true, jumlah: data.length });
   } catch (e) {
     return NextResponse.json(
@@ -1906,9 +2111,59 @@ async function tanganiSetelanPost(req: Request, nama: string, konteks: KonteksSe
   try {
     const db = buatKlienTurso();
     await pastikanSkema(db);
+    const nilaiLama =
+      nama === "mode-piket" ? await bacaSetelanServer(db, nama) : null;
     await simpanSetelanServer(db, nama, isi.nilai);
     if (nama !== "versi-domain") {
       await naikkanVersiDomain(db, `setelan:${nama}`);
+    }
+    if (nama === "mode-piket" && nilaiLama !== isi.nilai) {
+      try {
+        const keadaan = await muatKeadaanPenggantiServer(db);
+        const hariIniWib = new Date(Date.now() + 7 * 3600_000)
+          .toISOString()
+          .slice(0, 10);
+        if (isi.nilai === "bebas") {
+          const items = daftarPenunjukan(
+            keadaan.konteks.izin,
+            keadaan.konteks.jadwal,
+          )
+            .filter((r) => r.tanggal >= hariIniWib)
+            .map((r) =>
+              buatNotifPenggantiServer(
+                { tipe: "nama", nama: r.penggantiNama },
+                "guru",
+                "Mode Piket Kini Bebas",
+                `Penunjukanmu menggantikan ${r.guruIzinNama} — ${r.mapel} kelas ${r.kelas}, ${r.tanggal} pukul ${r.jamMulai}–${r.jamSelesai} — tidak lagi mengikat. Sesi kini bebas diklaim guru piket mana pun yang tersedia.`,
+                `mode-piket-bebas:${r.izinId}:${r.sesiId}:${Date.now()}`,
+              ),
+            );
+          await kirimNotifikasiServer(db, items);
+        } else {
+          const tanpaPengganti = keadaan.konteks.izin.filter(
+            (iz) =>
+              iz.status === "Di-ACC" &&
+              (iz.sesiIds ?? []).some(
+                (sesiId) =>
+                  normalisasiPetaPengganti(iz.pengganti)[sesiId]?.status !==
+                  "ditunjuk",
+              ),
+          ).length;
+          if (tanpaPengganti > 0) {
+            await kirimNotifikasiServer(db, [
+              buatNotifPenggantiServer(
+                { tipe: "peran", peran: "admin" },
+                "admin",
+                "Mode Ditunjuk Aktif",
+                `Ada ${tanpaPengganti} pengajuan izin disetujui tanpa guru pengganti tertunjuk. Sesi itu tidak bisa diklaim bebas lagi; tunjuk pengganti manual dari halaman Pengajuan bila perlu.`,
+                `mode-piket-ditunjuk:${Date.now()}`,
+              ),
+            ]);
+          }
+        }
+      } catch {
+        /* notifikasi peralihan gagal tidak menggagalkan simpan */
+      }
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -38,6 +38,7 @@ import AvatarAkun from "../../components/AvatarAkun";
 import { useProfilAkun } from "../../lib/profil-akun";
 import BarisIdentitasGuru from "../../components/BarisIdentitasGuru";
 import JamWib from "../../components/JamWib";
+import KartuDitunjuk from "../../components/KartuDitunjuk";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import { kirimNotif } from "../../lib/notifikasi";
 import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
@@ -560,6 +561,8 @@ export default function BerandaPage() {
             </Link>
           </section>
         )}
+
+        <KartuDitunjuk />
 
         <div className="b-section-head">
           <h2 className="b-section-title">Ringkasan Honor</h2>
