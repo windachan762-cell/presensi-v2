@@ -155,7 +155,7 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
       "banding",
       `Banding presensi — ${akunLoginAktif()?.nama ?? "Guru"}`,
       `Sesi ${kodeSesiBanding}: ${alasanBersih || "lampiran foto bukti tambahan"}`,
-      { tautan: "/admin/verifikasi", kunciEntitas: `banding:${kodeSesiBanding}` }
+      { tautan: "/admin/verifikasi", kunciEntitas: `banding:${kodeSesiBanding}`, peristiwa: "banding" }
     );
     setTerkirim(data);
     setError(null);

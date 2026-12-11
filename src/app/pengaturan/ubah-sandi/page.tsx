@@ -203,7 +203,7 @@ export default function UbahSandiPage() {
         "sandi",
         `Pengajuan ubah kata sandi — ${akun.nama}`,
         `${akun.email} mengajukan kata sandi baru dan menunggu persetujuan Admin Sekolah.`,
-        { tautan: "/admin/pengajuan-sandi", kunciEntitas: `pengajuan-sandi:${akun.email.trim().toLowerCase()}` }
+        { tautan: "/admin/pengajuan-sandi", kunciEntitas: `pengajuan-sandi:${akun.email.trim().toLowerCase()}`, peristiwa: "pengajuan-sandi" }
       );
     } catch {
       /* abaikan */

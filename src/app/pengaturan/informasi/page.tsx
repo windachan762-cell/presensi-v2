@@ -449,7 +449,7 @@ export default function InformasiPage() {
                   "data",
                   `Pengajuan perubahan data — ${profil.nama}`,
                   `${profil.email} mengajukan perubahan data profil dan menunggu tinjauan Admin Sekolah.`,
-                  { tautan: "/admin/data", kunciEntitas: `perubahan-data:${profil.email.trim().toLowerCase()}` }
+                  { tautan: "/admin/data", kunciEntitas: `perubahan-data:${profil.email.trim().toLowerCase()}`, peristiwa: "perubahan-data" }
                 );
                 setPengajuanTerkirim(true);
                 mintaPopupHasil({

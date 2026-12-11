@@ -35,6 +35,7 @@ import {
   type IzinLike,
   type KonteksPengganti,
 } from "./pengganti-inti";
+import { definisiPeristiwa } from "./notifikasi-inti";
 
 export interface KeadaanPenggantiAkses {
   kandidat: GuruKandidatPengganti[];
@@ -557,6 +558,14 @@ function gabungNotifikasi(
       dibacaOleh: [],
       // Saluran & kategori diturunkan server, bukan klaim klien.
       saluran: keAdmin ? "admin" : "guru",
+      // Peristiwa granular: hanya diterima bila cocok saluran +
+      // kategori turunan jenis ini; selain itu diturunkan pembaca.
+      peristiwa: (() => {
+        const def = definisiPeristiwa(teks(inc.peristiwa));
+        if (!def) return undefined;
+        const saluran = keAdmin ? "admin" : "guru";
+        return def.saluran === saluran ? def.kunci : undefined;
+      })(),
       kategori:
         jenis === "presensi"
           ? "presensi"

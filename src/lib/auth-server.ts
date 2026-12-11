@@ -1076,6 +1076,7 @@ export async function prosesLupaSandiPublik(
           dibacaOleh: [],
           saluran: "admin",
           kategori: "sandi-data",
+          peristiwa: "lupa-sandi",
           tautan: "/admin/pengajuan-sandi",
           kunciEntitas,
         });

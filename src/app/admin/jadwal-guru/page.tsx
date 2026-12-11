@@ -730,6 +730,7 @@ export default function SettingJadwalGuruPage() {
       tab.mode === "ganti"
         ? `Jadwal ${jenjang} diganti Admin Sekolah lewat impor Excel: ${lama} sesi lama diganti ${entriTerpilih.length} sesi baru. Cek menu Jadwal untuk melihat jadwal Anda.`
         : `${entriTerpilih.length} sesi jadwal ${jenjang} baru ditambahkan Admin Sekolah lewat impor Excel. Cek menu Jadwal untuk melihat jadwal Anda.`,
+      { tautan: "/jadwal", peristiwa: "jadwal-diperbarui" }
     );
     const teksSukses =
       tab.mode === "ganti"

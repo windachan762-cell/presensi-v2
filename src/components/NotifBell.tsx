@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AKUN_DUMMY, akunLoginAktif } from "../lib/dummy";
 import { bacaSnapshotAkunServer } from "../lib/akun-server";
 import {
+  EVENT_NOTIF_GLOBAL,
   kotakNotifAkun,
   segarkanNotifikasiDariServer,
   tandaiDibaca,
@@ -211,11 +212,13 @@ export default function NotifBell() {
     window.addEventListener("focus", padaFokus);
     document.addEventListener("visibilitychange", padaVisibilitas);
     window.addEventListener(EVENT_SINKRON_SERVER, padaSinkron);
+    window.addEventListener(EVENT_NOTIF_GLOBAL, segarkan);
     return () => {
       window.clearInterval(id);
       window.removeEventListener("focus", padaFokus);
       document.removeEventListener("visibilitychange", padaVisibilitas);
       window.removeEventListener(EVENT_SINKRON_SERVER, padaSinkron);
+      window.removeEventListener(EVENT_NOTIF_GLOBAL, segarkan);
     };
   }, [segarkan]);
 

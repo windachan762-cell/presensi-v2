@@ -175,6 +175,13 @@ export function jalankanCronInti(m: MasukanCron): HasilCron {
     tautan: string,
     kunciEntitas: string,
   ): ItemNotif => ({
+    peristiwa: kunciEntitas.startsWith("sesi-macet:")
+      ? "sesi-macet"
+      : kunciEntitas.startsWith("pengingat-antrean:")
+        ? "pengingat-antrean"
+        : kunciEntitas.startsWith("ringkasan-antrean:")
+          ? "ringkasan-pagi"
+          : "sesi-tidak-selesai",
     id: `notif-cron-${kunciEntitas.replace(/[^a-z0-9]+/gi, "-")}`,
     target: { tipe: "peran", peran: "admin" },
     jenis,

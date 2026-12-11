@@ -45,6 +45,99 @@ export const DAFTAR_KATEGORI_NOTIF: {
   { kunci: "umum", label: "Umum", sub: "Pengumuman dan pedoman dari Admin Sekolah" },
 ];
 
+
+/** Peristiwa notifikasi GRANULAR — satu saklar ON/OFF per peristiwa
+    di menu Admin Notifikasi (saklar global Admin Sekolah) dan di
+    preferensi tiap akun. `jenis` lama tetap dipakai ikon/tautan;
+    `peristiwa` menentukan saklar persisnya. */
+export type PeristiwaNotif =
+  | "presensi-masuk" | "presensi-piket-masuk" | "sesi-tidak-selesai"
+  | "sesi-macet" | "pengajuan-izin" | "izin-dibatalkan" | "banding"
+  | "pengajuan-sandi" | "lupa-sandi" | "perubahan-data"
+  | "pengganti-menolak-admin" | "pengganti-manual" | "pengganti-bentrok"
+  | "mode-piket-berubah" | "pengingat-antrean" | "ringkasan-pagi"
+  | "presensi-acc" | "presensi-tolak" | "keputusan-izin" | "gaji-cair"
+  | "jadwal-baru" | "jadwal-diperbarui" | "pengumuman" | "pedoman-diperbarui"
+  | "pengganti-ditunjuk" | "pengganti-disetujui" | "pengganti-dibatalkan"
+  | "pengganti-menolak-guru" | "mode-piket-bebas"
+  | "keamanan-akun";
+
+export interface DefinisiPeristiwaNotif {
+  kunci: PeristiwaNotif;
+  label: string;
+  sub: string;
+  saluran: PeranNotif;
+  kategori: KategoriNotif;
+  /** Keamanan akun: saklar terkunci ON, selalu tampil. */
+  terkunci?: boolean;
+}
+
+export const DAFTAR_PERISTIWA_NOTIF: DefinisiPeristiwaNotif[] = [
+  // ---- Saluran Admin Sekolah (antrean & peringatan pengelolaan) ----
+  { kunci: "presensi-masuk", label: "Presensi Mengajar Masuk", sub: "Guru mulai presensi mengajar, menunggu verifikasi", saluran: "admin", kategori: "presensi" },
+  { kunci: "presensi-piket-masuk", label: "Presensi Piket Masuk", sub: "Guru piket mulai menggantikan, menunggu verifikasi", saluran: "admin", kategori: "presensi" },
+  { kunci: "sesi-tidak-selesai", label: "Sesi Tidak Selesai / JP Hangus", sub: "Sesi berakhir tidak tuntas dan ada JP hangus", saluran: "admin", kategori: "presensi" },
+  { kunci: "sesi-macet", label: "Sesi Macet", sub: "Sesi masih tercatat berlangsung jauh melewati jam selesai", saluran: "admin", kategori: "presensi" },
+  { kunci: "pengajuan-izin", label: "Pengajuan Izin Baru", sub: "Guru mengajukan izin, menunggu keputusan", saluran: "admin", kategori: "izin" },
+  { kunci: "izin-dibatalkan", label: "Pengajuan Izin Dibatalkan", sub: "Guru membatalkan pengajuan izinnya", saluran: "admin", kategori: "izin" },
+  { kunci: "banding", label: "Banding Presensi", sub: "Guru membanding presensi yang ditolak", saluran: "admin", kategori: "banding" },
+  { kunci: "pengajuan-sandi", label: "Pengajuan Ubah Kata Sandi", sub: "Guru mengajukan kata sandi baru", saluran: "admin", kategori: "sandi-data" },
+  { kunci: "lupa-sandi", label: "Pengajuan Lupa Kata Sandi", sub: "Permintaan lupa kata sandi dari halaman masuk", saluran: "admin", kategori: "sandi-data" },
+  { kunci: "perubahan-data", label: "Pengajuan Perubahan Data", sub: "Guru mengajukan perubahan data profil", saluran: "admin", kategori: "sandi-data" },
+  { kunci: "pengganti-menolak-admin", label: "Guru Pengganti Menolak (Admin)", sub: "Pengganti tertunjuk menolak; perlu tunjuk ulang", saluran: "admin", kategori: "izin" },
+  { kunci: "pengganti-manual", label: "Perlu Penunjukan Manual", sub: "Sesi izin belum punya pengganti pada Mode Ditunjuk", saluran: "admin", kategori: "izin" },
+  { kunci: "pengganti-bentrok", label: "Pengganti Tertunjuk Bentrok", sub: "Pengganti tertunjuk kini bentrok saat mulai piket", saluran: "admin", kategori: "izin" },
+  { kunci: "mode-piket-berubah", label: "Mode Guru Piket Berubah", sub: "Peringatan Admin saat mode piket diganti", saluran: "admin", kategori: "izin" },
+  { kunci: "pengingat-antrean", label: "Pengingat Antrean > 6 Jam", sub: "Antrean persetujuan menunggu lebih dari 6 jam", saluran: "admin", kategori: "umum" },
+  { kunci: "ringkasan-pagi", label: "Ringkasan Antrean Pagi", sub: "Ringkasan antrean menunggu setiap pagi", saluran: "admin", kategori: "umum" },
+  // ---- Saluran Guru (pribadi / siaran guru) ----
+  { kunci: "presensi-acc", label: "Presensi Di-ACC", sub: "Presensi guru disetujui Admin Sekolah", saluran: "guru", kategori: "presensi" },
+  { kunci: "presensi-tolak", label: "Presensi Ditolak", sub: "Presensi guru ditolak beserta alasannya", saluran: "guru", kategori: "presensi" },
+  { kunci: "keputusan-izin", label: "Keputusan Izin", sub: "Pengajuan izin guru Di-ACC atau Ditolak", saluran: "guru", kategori: "izin" },
+  { kunci: "pengganti-ditunjuk", label: "Ditunjuk Guru Pengganti", sub: "Guru dipilih guru lain menggantikannya (Mode Ditunjuk, menunggu ACC)", saluran: "guru", kategori: "izin" },
+  { kunci: "pengganti-disetujui", label: "Penunjukan Pengganti Disetujui", sub: "Izin Di-ACC; sesi ter-reservasi untuk pengganti", saluran: "guru", kategori: "izin" },
+  { kunci: "pengganti-dibatalkan", label: "Penunjukan Pengganti Dibatalkan", sub: "Penunjukan menggantikan dibatalkan/diganti", saluran: "guru", kategori: "izin" },
+  { kunci: "pengganti-menolak-guru", label: "Guru Pengganti Menolak (Guru Izin)", sub: "Pengganti pilihan menolak, diberitahukan ke guru yang izin", saluran: "guru", kategori: "izin" },
+  { kunci: "mode-piket-bebas", label: "Mode Piket Kini Bebas", sub: "Penunjukan lama tidak lagi mengikat karena mode diganti Bebas", saluran: "guru", kategori: "izin" },
+  { kunci: "gaji-cair", label: "Honor Sudah Dicairkan", sub: "Honor periode guru sudah dicairkan", saluran: "guru", kategori: "gaji" },
+  { kunci: "jadwal-baru", label: "Jadwal Baru Diterbitkan", sub: "Dokumen jadwal PDF baru tayang ke guru", saluran: "guru", kategori: "jadwal" },
+  { kunci: "jadwal-diperbarui", label: "Jadwal Guru Diperbarui", sub: "Jadwal guru berubah lewat impor/aturan Admin", saluran: "guru", kategori: "jadwal" },
+  { kunci: "pengumuman", label: "Pengumuman Admin Sekolah", sub: "Notifikasi khusus yang dikirim Admin ke guru", saluran: "guru", kategori: "umum" },
+  { kunci: "pedoman-diperbarui", label: "Pedoman Diperbarui", sub: "Pedoman penggunaan versi terbaru diterbitkan", saluran: "guru", kategori: "umum" },
+  { kunci: "keamanan-akun", label: "Keamanan Akun", sub: "Kode pemulihan dipakai / kata sandi sementara — selalu tampil", saluran: "guru", kategori: "sandi-data", terkunci: true },
+];
+
+export const PERISTIWA_SAH = new Set<string>(
+  DAFTAR_PERISTIWA_NOTIF.map((d) => d.kunci),
+);
+
+export function definisiPeristiwa(
+  kunci: string,
+): DefinisiPeristiwaNotif | undefined {
+  return DAFTAR_PERISTIWA_NOTIF.find((d) => d.kunci === kunci);
+}
+
+/** Saklar global Admin Sekolah per peristiwa (setelan server
+    "notif-jenis-global"): mati = jenis itu tidak tampil, tidak
+    menambah badge, dan tidak di-push untuk akun mana pun.
+    Keamanan akun tidak pernah bisa dimatikan. */
+export type SaklarJenisGlobal = Record<string, boolean>;
+
+export function normalisasiSaklarJenisGlobal(
+  mentah: unknown,
+): SaklarJenisGlobal {
+  const hasil: SaklarJenisGlobal = {};
+  for (const d of DAFTAR_PERISTIWA_NOTIF) hasil[d.kunci] = true;
+  if (mentah && typeof mentah === "object" && !Array.isArray(mentah)) {
+    const o = mentah as Record<string, unknown>;
+    for (const d of DAFTAR_PERISTIWA_NOTIF) {
+      if (d.terkunci) continue;
+      if (typeof o[d.kunci] === "boolean") hasil[d.kunci] = o[d.kunci] as boolean;
+    }
+  }
+  return hasil;
+}
+
 export interface ItemNotif {
   id: string;
   target: TargetNotif;
@@ -60,6 +153,9 @@ export interface ItemNotif {
   saluran?: PeranNotif;
   /** Kategori saklar; absen pada notifikasi lama → dari jenis. */
   kategori?: KategoriNotif;
+  /** Peristiwa granular untuk saklar per jenis; absen pada
+      notifikasi lama → diturunkan peristiwaItem(). */
+  peristiwa?: PeristiwaNotif;
   /** Halaman tujuan saat item diketuk (jalur internal). */
   tautan?: string;
   /** Kunci entitas antrean (mis. "sesi:<id>") untuk anti-duplikat
@@ -152,6 +248,10 @@ export function normalisasiItemNotif(mentah: unknown): ItemNotif | null {
     kategori: kategoriSah.includes(o.kategori as KategoriNotif)
       ? (o.kategori as KategoriNotif)
       : undefined,
+    peristiwa:
+      typeof o.peristiwa === "string" && PERISTIWA_SAH.has(o.peristiwa)
+        ? (o.peristiwa as PeristiwaNotif)
+        : undefined,
     tautan: typeof o.tautan === "string" ? o.tautan : undefined,
     kunciEntitas:
       typeof o.kunciEntitas === "string" ? o.kunciEntitas : undefined,
@@ -183,6 +283,9 @@ export interface AkunNotif {
 export interface PreferensiNotif {
   induk: boolean;
   kategori: Record<KategoriNotif, boolean>;
+  /** Saklar per peristiwa (granular). Setelan lama tanpa field ini
+      diwarisi dari saklar kategori agar pilihan lama tidak hilang. */
+  peristiwa: Record<string, boolean>;
 }
 
 export const PREFERENSI_NOTIF_AWAL: PreferensiNotif = {
@@ -196,6 +299,9 @@ export const PREFERENSI_NOTIF_AWAL: PreferensiNotif = {
     jadwal: true,
     umum: true,
   },
+  peristiwa: Object.fromEntries(
+    DAFTAR_PERISTIWA_NOTIF.map((d) => [d.kunci, true]),
+  ),
 };
 
 /** Normalisasi preferensi tersimpan (parsial/rusak → bawaan aktif). */
@@ -205,6 +311,7 @@ export function normalisasiPreferensiNotif(
   const hasil: PreferensiNotif = {
     induk: true,
     kategori: { ...PREFERENSI_NOTIF_AWAL.kategori },
+    peristiwa: { ...PREFERENSI_NOTIF_AWAL.peristiwa },
   };
   if (!mentah || typeof mentah !== "object" || Array.isArray(mentah)) {
     return hasil;
@@ -217,6 +324,28 @@ export function normalisasiPreferensiNotif(
       const v = (kat as Record<string, unknown>)[kunci];
       if (typeof v === "boolean") hasil.kategori[kunci] = v;
     }
+  }
+  // Warisi saklar kategori lama ke peristiwa-peristiwanya, lalu
+  // timpa dengan saklar granular tersimpan bila ada.
+  for (const d of DAFTAR_PERISTIWA_NOTIF) {
+    hasil.peristiwa[d.kunci] = d.terkunci
+      ? true
+      : hasil.kategori[d.kategori] !== false;
+  }
+  const per = o.peristiwa;
+  if (per && typeof per === "object" && !Array.isArray(per)) {
+    for (const d of DAFTAR_PERISTIWA_NOTIF) {
+      if (d.terkunci) continue;
+      const v = (per as Record<string, unknown>)[d.kunci];
+      if (typeof v === "boolean") hasil.peristiwa[d.kunci] = v;
+    }
+  }
+  // Kategori turunan untuk klien lama: aktif bila ada peristiwa
+  // sekategori yang aktif.
+  for (const { kunci } of DAFTAR_KATEGORI_NOTIF) {
+    hasil.kategori[kunci] = DAFTAR_PERISTIWA_NOTIF.some(
+      (d) => d.kategori === kunci && hasil.peristiwa[d.kunci] !== false,
+    );
   }
   return hasil;
 }
@@ -326,14 +455,80 @@ export function saluranUntukAkun(
     : null;
 }
 
-/** Lolos saringan preferensi? Notifikasi keamanan penting selalu
-    tampil; selain itu saklar induk + kategori harus aktif. */
+/** Peristiwa granular item: field eksplisit bila ada; notifikasi
+    lama diturunkan dari kunci entitas/judul/jenis+saluran agar
+    saklar per jenis tetap berlaku untuk isi kotak lama. */
+export function peristiwaItem(item: ItemNotif): PeristiwaNotif {
+  if (item?.peristiwa && PERISTIWA_SAH.has(item.peristiwa)) {
+    return item.peristiwa;
+  }
+  if (item?.penting === true) return "keamanan-akun";
+  const kunci = item?.kunciEntitas ?? "";
+  const judul = item?.judul ?? "";
+  const saluran = saluranItem(item);
+  if (kunci.startsWith("sesi-tidak-selesai:")) return "sesi-tidak-selesai";
+  if (kunci.startsWith("sesi-macet:")) return "sesi-macet";
+  if (kunci.startsWith("sesi:")) {
+    return /piket/i.test(judul) ? "presensi-piket-masuk" : "presensi-masuk";
+  }
+  if (kunci.startsWith("izin-batal:")) return "izin-dibatalkan";
+  if (kunci.startsWith("izin:")) return "pengajuan-izin";
+  if (kunci.startsWith("banding:")) return "banding";
+  if (kunci.startsWith("pengajuan-sandi:")) return "pengajuan-sandi";
+  if (kunci.startsWith("lupa-sandi:")) return "lupa-sandi";
+  if (kunci.startsWith("perubahan-data:")) return "perubahan-data";
+  if (kunci.startsWith("pengganti-manual:")) return "pengganti-manual";
+  if (kunci.startsWith("pengganti-bentrok:")) return "pengganti-bentrok";
+  if (kunci.startsWith("pengganti-admin:")) return "pengganti-menolak-admin";
+  if (kunci.startsWith("pengganti:")) {
+    if (kunci.includes(":ditunjuk")) return "pengganti-ditunjuk";
+    if (kunci.includes(":disetujui")) return "pengganti-disetujui";
+    if (kunci.includes(":dibatalkan")) return "pengganti-dibatalkan";
+    if (kunci.includes(":ditolak")) return "pengganti-menolak-guru";
+  }
+  if (kunci.startsWith("mode-piket-bebas:")) return "mode-piket-bebas";
+  if (kunci.startsWith("mode-piket-")) return "mode-piket-berubah";
+  if (kunci.startsWith("pengingat-antrean:")) return "pengingat-antrean";
+  if (kunci.startsWith("ringkasan-antrean:")) return "ringkasan-pagi";
+  if (kunci.startsWith("keputusan-sesi:") && kunci.endsWith(":acc")) return "presensi-acc";
+  if (kunci.startsWith("keputusan-sesi:")) return "presensi-tolak";
+  if (kunci.startsWith("keputusan-izin:")) return "keputusan-izin";
+  switch (item?.jenis) {
+    case "acc": return "presensi-acc";
+    case "tolak": return "presensi-tolak";
+    case "gaji": return "gaji-cair";
+    case "jadwal":
+      return /diperbarui/i.test(judul) ? "jadwal-diperbarui" : "jadwal-baru";
+    case "sandi":
+      return saluran === "admin" ? "pengajuan-sandi" : "keamanan-akun";
+    case "data": return "perubahan-data";
+    case "banding": return "banding";
+    case "izin":
+      return saluran === "admin" ? "pengajuan-izin" : "keputusan-izin";
+    case "presensi":
+      return saluran === "admin" ? "presensi-masuk" : "presensi-acc";
+    default:
+      return /pedoman/i.test(judul) ? "pedoman-diperbarui" : "pengumuman";
+  }
+}
+
+/** Lolos saringan preferensi akun + saklar global Admin Sekolah?
+    Notifikasi keamanan penting selalu tampil; selain itu saklar
+    global per peristiwa, saklar induk, dan saklar per peristiwa
+    akun harus aktif. */
 export function lolosPreferensi(
   item: ItemNotif,
   pref: PreferensiNotif,
+  global?: SaklarJenisGlobal,
 ): boolean {
   if (item?.penting === true) return true;
+  const peristiwa = peristiwaItem(item);
+  if (peristiwa === "keamanan-akun") return true;
+  if (global && global[peristiwa] === false) return false;
   if (!pref.induk) return false;
+  if (pref.peristiwa && peristiwa in pref.peristiwa) {
+    return pref.peristiwa[peristiwa] !== false;
+  }
   return pref.kategori[kategoriItem(item)] !== false;
 }
 
@@ -358,13 +553,14 @@ export function pilahKotakNotif(
   semua: ItemNotif[],
   akun: AkunNotif,
   pref: PreferensiNotif = PREFERENSI_NOTIF_AWAL,
+  global?: SaklarJenisGlobal,
 ): KotakTerpilah {
   const kunci = (akun.email ?? "").trim().toLowerCase();
   const kotak: Record<PeranNotif, ItemNotif[]> = { admin: [], guru: [] };
   for (const item of normalisasiDaftarNotif(semua)) {
     const saluran = saluranUntukAkun(item, akun);
     if (!saluran) continue;
-    if (!lolosPreferensi(item, pref)) continue;
+    if (!lolosPreferensi(item, pref, global)) continue;
     kotak[saluran].push(item);
   }
   const ringkas = (daftar: ItemNotif[]): KotakSaluran => {

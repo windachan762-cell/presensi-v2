@@ -49,6 +49,8 @@ const VALIDATOR_SETELAN: Record<string, (v: unknown) => boolean> = {
   "ttd-admin": (v) => teks(v) && v.length <= 500_000,
   "ttd-admin-nama": (v) => teks(v) && v.length <= 120,
   "notif-setelan": (v) => objekPolos(v) && ukuranJson(v) <= 2_000,
+  // Saklar global per jenis notifikasi (Admin Sekolah, semua akun).
+  "notif-jenis-global": (v) => objekPolos(v) && ukuranJson(v) <= 4_000,
   "notif-terkirim": (v) => Array.isArray(v) && v.length <= 10 && ukuranJson(v) <= 8_000,
   "kunci-cron": (v) => teks(v) && v.length <= 200,
   // Hasil jalan cron eksternal terakhir (ditulis endpoint cron,
@@ -89,7 +91,7 @@ export function nilaiSetelanSah(nama: string, nilai: unknown): boolean {
     return teks(nilai) && nilai.length <= 500_000;
   }
   if (POLA_NOTIF_PREF_AKUN.test(nama)) {
-    return objekPolos(nilai) && ukuranJson(nilai) <= 2_000;
+    return objekPolos(nilai) && ukuranJson(nilai) <= 4_000;
   }
   const fn = VALIDATOR_SETELAN[nama];
   return fn ? fn(nilai) : false;

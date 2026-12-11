@@ -478,7 +478,7 @@ export default function HomePage() {
                       "sandi",
                       "Kode Pemulihan Dipakai",
                       `Satu kode pemulihan baru saja dipakai untuk masuk. Sisa kode pemulihan Anda: ${hasil.sisaKodePemulihan ?? 0}. Buat ulang bila hampir habis.`,
-                      { tautan: "/pengaturan", penting: true }
+                      { tautan: "/pengaturan", penting: true, peristiwa: "keamanan-akun" }
                     );
                   }
                   berhasilMasuk(

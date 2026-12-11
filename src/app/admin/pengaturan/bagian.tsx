@@ -16,7 +16,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TtdPad from "../../../components/TtdPad";
 import NotifBell from "../../../components/NotifBell";
-import PreferensiNotifikasi from "../../../components/PreferensiNotifikasi";
+import PreferensiNotifikasi, {
+  SaklarJenisGlobalAdmin,
+} from "../../../components/PreferensiNotifikasi";
 import ModeSwitch from "../../../components/ModeSwitch";
 import { kirimNotif as kirimNotifInbox } from "../../../lib/notifikasi";
 import { AKUN_ADMIN, akunEfektif, cariAkun } from "../../../lib/dummy";
@@ -878,6 +880,7 @@ export function KartuNotifikasi() {
   const [errorNotif, setErrorNotif] = useState("");
   const [suksesNotif, setSuksesNotif] = useState("");
   const [riwayatNotif, setRiwayatNotif] = useState<NotifTerkirim[]>([]);
+  const [modePiket, setModePiket] = useState<ModePiket>("bebas");
 
   useEffect(() => {
     const terapkanRiwayat = () => {
@@ -892,6 +895,7 @@ export function KartuNotifikasi() {
       }
     };
     terapkanRiwayat();
+    setModePiket(bacaModePiket(() => setModePiket(bacaModePiket())));
     // Riwayat kirim notifikasi adalah setelan server.
     tarikSetelanSekali("notif-terkirim", aksesCerminKunci(KUNCI_NOTIF_TERKIRIM, terapkanRiwayat));
     try {
@@ -934,14 +938,16 @@ export function KartuNotifikasi() {
         { tipe: "peran", peran: "guru" },
         "umum",
         judulNotif.trim(),
-        isiNotif.trim()
+        isiNotif.trim(),
+        { peristiwa: "pengumuman" }
       );
     } else if (guruTarget) {
       kirimNotifInbox(
         { tipe: "nama", nama: guruTarget },
         "umum",
         judulNotif.trim(),
-        isiNotif.trim()
+        isiNotif.trim(),
+        { peristiwa: "pengumuman" }
       );
     }
     setErrorNotif("");
@@ -969,7 +975,9 @@ export function KartuNotifikasi() {
     } catch {
       /* abaikan */
     }
-    kirimNotifInbox({ tipe: "nama", nama: namaAdmin }, "umum", judul, isi);
+    kirimNotifInbox({ tipe: "nama", nama: namaAdmin }, "umum", judul, isi, {
+      peristiwa: "pengumuman",
+    });
     setErrorNotif("");
     setSuksesNotif("Notifikasi uji berhasil dikirim ke perangkat ini.");
     mintaPopupHasil({
@@ -984,10 +992,34 @@ export function KartuNotifikasi() {
       <h2 style={GAYA_JUDUL}>Notifikasi</h2>
 
       <p className="l-catatan">
-        Saklar di bawah adalah preferensi akun Anda sendiri (termasuk
-        notifikasi antrean persetujuan Admin Sekolah), tersimpan di
-        server dan berlaku di semua perangkat. Setiap guru mengatur
-        notifikasinya sendiri dari Pengaturan mereka.
+        Semua jenis notifikasi aplikasi ada di halaman ini, masing-masing
+        dengan saklar ON/OFF sendiri. Kelompok <strong>Admin Sekolah</strong>{" "}
+        adalah antrean persetujuan dan peringatan pengelolaan (masuk tab
+        Admin pada lonceng); kelompok <strong>Guru</strong> adalah
+        notifikasi untuk guru, termasuk guru yang dipilih guru lain untuk
+        menggantikannya.
+      </p>
+      <p className="l-catatan">
+        Mode Guru Piket saat ini: <strong>{labelModePiket(modePiket)}</strong>.{" "}
+        {modePiket === "ditunjuk"
+          ? "Guru yang izin memilih guru pengganti yang kosong di jam sesinya; guru terpilih menerima notifikasi Ditunjuk Guru Pengganti, kepastian sesudah izin Di-ACC, dan pembatalan bila berubah."
+          : "Pada Mode Bebas tidak ada penunjukan pengganti: guru yang izin tidak memilih pengganti dan sesi izin bebas diklaim guru piket mana pun, jadi notifikasi penunjukan memang tidak dibuat. Aktifkan Mode Ditunjuk di Pengaturan Guru Piket bila ingin guru memilih penggantinya."}
+      </p>
+
+      <h3 className="l-subjudul">Saklar Jenis Notifikasi — Semua Akun</h3>
+      <p className="l-catatan">
+        Saklar global Admin Sekolah. Jenis yang dimatikan tidak tampil di
+        lonceng, tidak menambah angka penanda, dan tidak dikirim sebagai
+        push ke akun mana pun. Keamanan akun terkunci aktif.
+      </p>
+      <SaklarJenisGlobalAdmin />
+
+      <h3 className="l-subjudul">Notifikasi Akun Saya</h3>
+      <p className="l-catatan">
+        Preferensi akun Anda sendiri per jenis, tersimpan di server dan
+        berlaku di semua perangkat. Setiap guru mengatur notifikasinya
+        sendiri dari Pengaturan mereka; saklar global di atas tetap
+        menang bila jenisnya dimatikan.
       </p>
       <PreferensiNotifikasi />
 
@@ -1067,7 +1099,10 @@ export function KartuNotifikasi() {
       </div>
 
       <p className="l-catatan">
-        Panel tampilan tahap frontend — pengiriman push FCM aktif pada tahap backend.
+        Notifikasi masuk kotak lonceng penerima dan dikirim sebagai push
+        ke HP bila Firebase sudah terhubung (Pengaturan Admin → Firebase —
+        Notifikasi Push, lalu Kirim Uji). Jenis yang saklarnya mati tidak
+        tampil dan tidak di-push.
       </p>
 
       {riwayatNotif.length > 0 && (

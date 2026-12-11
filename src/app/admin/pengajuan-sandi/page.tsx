@@ -233,7 +233,7 @@ export default function PengajuanSandiAdminPage() {
         "sandi",
         "Kata sandi sementara diterbitkan",
         `Pengajuan ${item.jenis === "Lupa" ? "lupa kata sandi" : "reset kata sandi"} Anda telah di-ACC Admin Sekolah. Kata sandi sementara Anda: ${hasil.sandiSementara} — segera ganti setelah masuk.`,
-        { tautan: "/pengaturan", penting: true }
+        { tautan: "/pengaturan", penting: true, peristiwa: "keamanan-akun" }
       );
     }
     const entri: EntriDiproses = {

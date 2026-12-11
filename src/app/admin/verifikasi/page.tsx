@@ -417,7 +417,7 @@ export default function VerifikasiPage() {
         "acc",
         "Presensi Di-ACC",
         `${item.mapel} · ${item.jp} JP · ${item.jam} — telah disetujui Admin Sekolah.`,
-        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:acc` }
+        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:acc`, peristiwa: "presensi-acc" }
       );
     } else if (s === "tolak") {
       kirimNotif(
@@ -425,7 +425,7 @@ export default function VerifikasiPage() {
         "tolak",
         "Presensi Ditolak",
         `${item.mapel} · ${item.jam} — Alasan: ${alasan?.trim() ? alasan.trim() : "Ditolak tanpa alasan tertulis."}`,
-        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:tolak` }
+        { tautan: "/riwayat", kunciEntitas: `keputusan-sesi:${item.id}:tolak`, peristiwa: "presensi-tolak" }
       );
     }
     muat();

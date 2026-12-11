@@ -410,7 +410,7 @@ export default function BerandaPage() {
         "presensi",
         `Sesi tidak selesai — ${sesi.guruNama}`,
         `${sesi.mapel} · Kelas ${sesi.kelas ?? "-"} · ${hasil.hasilBeku?.jpHangus ?? 0} JP hangus. Alasan: ${alasan.trim() || "—"}`,
-        { tautan: "/admin/verifikasi", kunciEntitas: `sesi-tidak-selesai:${sesi.id}` }
+        { tautan: "/admin/verifikasi", kunciEntitas: `sesi-tidak-selesai:${sesi.id}`, peristiwa: "sesi-tidak-selesai" }
       );
     }
     tutupSheet();

@@ -440,7 +440,7 @@ export default function IzinPage() {
       "izin",
       `Pengajuan izin baru — ${guruIzinNama()}`,
       `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""} · ${data.alasan}`,
-      { tautan: "/admin/pengajuan", kunciEntitas: `izin:${data.id}` }
+      { tautan: "/admin/pengajuan", kunciEntitas: `izin:${data.id}`, peristiwa: "pengajuan-izin" }
     );
     setTersimpan(data);
     setError("");
@@ -469,7 +469,7 @@ export default function IzinPage() {
         "izin",
         `Pengajuan izin dibatalkan — ${guruIzinNama()}`,
         `${tersimpan.kategori} · ${tersimpan.mulai} · pengajuan dibatalkan oleh guru.`,
-        { tautan: "/admin/pengajuan", kunciEntitas: `izin-batal:${tersimpan.id}` }
+        { tautan: "/admin/pengajuan", kunciEntitas: `izin-batal:${tersimpan.id}`, peristiwa: "izin-dibatalkan" }
       );
     }
     hapusIzin();

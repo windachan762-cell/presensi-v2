@@ -214,7 +214,8 @@ export default function KelolaJadwalPage() {
       { tipe: "peran", peran: "guru" },
       "jadwal",
       "Jadwal baru diterbitkan",
-      `${baru.judul} (${baru.namaBerkas}) kini tayang di menu Jadwal.`
+      `${baru.judul} (${baru.namaBerkas}) kini tayang di menu Jadwal.`,
+      { tautan: "/jadwal", peristiwa: "jadwal-baru" }
     );
   }
 

@@ -377,7 +377,7 @@ export default function PengaturanAdminPage() {
     { href: "/admin/pengaturan/logo", judul: "Logo & Nama Sekolah", sub: "Logo dan nama di halaman masuk & kepala aplikasi", ikon: <ImageIcon /> },
     { href: "/admin/pengaturan/peta", judul: "Peta Lokasi", sub: "Sumber peta kartu lokasi: Google Maps atau OpenStreetMap", ikon: <MapPinIcon /> },
     { href: "/admin/pengaturan/kontak", judul: "Kontak Bantuan", sub: "Nomor WhatsApp tujuan tombol bantuan guru", ikon: <ChatIcon /> },
-    { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Notifikasi otomatis & kirim notifikasi khusus", ikon: <BellIcon /> },
+    { href: "/admin/pengaturan/notifikasi", judul: "Notifikasi", sub: "Semua jenis notifikasi Admin & Guru + saklar ON/OFF", ikon: <BellIcon /> },
     { href: "/admin/pengaturan/firebase", judul: "Firebase — Notifikasi Push", sub: subFb, ikon: <FlameIcon /> },
     { href: "/admin/pengaturan/cron", judul: "Cron Eksternal", sub: "Selesai sesi otomatis lewat cron eksternal", ikon: <RefreshIcon /> },
   ];

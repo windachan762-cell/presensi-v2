@@ -665,7 +665,7 @@ export default function PiketPage() {
       "presensi",
       `Presensi piket masuk — ${PENGGANTI.nama}`,
       `Menggantikan ${namaTampil(guru?.nama ?? "")} · ${data.mapel} · Kelas ${data.kelas} · ${data.jp} JP`,
-      { tautan: "/admin/verifikasi", kunciEntitas: `sesi:${record.id}` }
+      { tautan: "/admin/verifikasi", kunciEntitas: `sesi:${record.id}`, peristiwa: "presensi-piket-masuk" }
     );
     return record;
   }

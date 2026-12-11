@@ -12,6 +12,7 @@ import {
   type AkunNotif,
   type ItemNotif,
   type PreferensiNotif,
+  type SaklarJenisGlobal,
 } from "./notifikasi-inti";
 
 /** Bentuk token registrasi FCM yang masuk akal: string panjang
@@ -54,13 +55,14 @@ export function penerimaPush(
   akun: AkunNotif[],
   preferensiPerEmail: Map<string, PreferensiNotif>,
   preferensiBawaan: PreferensiNotif,
+  global?: SaklarJenisGlobal,
 ): AkunNotif[] {
   return akun.filter((a) => {
     if (!saluranUntukAkun(item, a)) return false;
     const pref =
       preferensiPerEmail.get(a.email.trim().toLowerCase()) ??
       preferensiBawaan;
-    return lolosPreferensi(item, pref);
+    return lolosPreferensi(item, pref, global);
   });
 }
 

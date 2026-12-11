@@ -16,6 +16,8 @@ import {
 } from "./firebase-server";
 import {
   normalisasiPreferensiNotif,
+  normalisasiSaklarJenisGlobal,
+  type SaklarJenisGlobal,
   PREFERENSI_NOTIF_AWAL,
   type AkunNotif,
   type ItemNotif,
@@ -308,6 +310,22 @@ async function preferensiSemuaAkun(
   return peta;
 }
 
+/** Saklar global per jenis dari setelan Admin Sekolah. */
+async function saklarJenisGlobalServer(
+  db: Client,
+): Promise<SaklarJenisGlobal> {
+  try {
+    const r = await db.execute('SELECT * FROM "pengaturan"');
+    const baris = r.rows.find(
+      (x) => String(x.kunci ?? "") === "setelan:notif-jenis-global",
+    );
+    if (!baris) return normalisasiSaklarJenisGlobal(null);
+    return normalisasiSaklarJenisGlobal(JSON.parse(String(baris.nilai)));
+  } catch {
+    return normalisasiSaklarJenisGlobal(null);
+  }
+}
+
 /** Email token yang mewakili akun: emailnya sendiri + wajah
     pasangannya (pemilik↔guru adalah satu orang; token terdaftar
     mengikuti wajah yang sedang login di perangkat itu). */
@@ -347,10 +365,11 @@ export async function kirimPushNotifikasiBaru(
     if (!sa) {
       return { ...RINGKASAN_AWAL, keadaan: "belum-terhubung" };
     }
-    const [akun, preferensi, tokens] = await Promise.all([
+    const [akun, preferensi, tokens, global] = await Promise.all([
       akunAktifServer(db),
       preferensiSemuaAkun(db),
       semuaTokenFcm(db),
+      saklarJenisGlobalServer(db),
     ]);
     if (!tokens.length || !akun.length) return { ...RINGKASAN_AWAL };
 
@@ -365,6 +384,7 @@ export async function kirimPushNotifikasiBaru(
         akun,
         preferensi,
         PREFERENSI_NOTIF_AWAL,
+        global,
       );
       const emailPenerima = new Set<string>();
       for (const p of penerima) {

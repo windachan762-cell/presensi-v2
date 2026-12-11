@@ -21,19 +21,27 @@ import {
   kategoriDariJenis,
   normalisasiDaftarNotif,
   normalisasiPreferensiNotif,
+  normalisasiSaklarJenisGlobal,
   pilahKotakNotif,
   saluranItem,
   tandaiSelesaiEntitasPada,
   type AkunNotif,
+  type DefinisiPeristiwaNotif,
   type ItemNotif,
   type JenisNotif,
   type KategoriNotif,
+  type PeristiwaNotif,
   type PreferensiNotif,
+  type SaklarJenisGlobal,
   type TargetNotif,
 } from "./notifikasi-inti";
 
 export {
   DAFTAR_KATEGORI_NOTIF,
+  DAFTAR_PERISTIWA_NOTIF,
+  definisiPeristiwa,
+  normalisasiSaklarJenisGlobal,
+  peristiwaItem,
   PREFERENSI_NOTIF_AWAL,
   kategoriDariJenis,
   kategoriItem,
@@ -44,12 +52,15 @@ export {
   saluranItem,
   tautanItem,
   type AkunNotif,
+  type DefinisiPeristiwaNotif,
   type ItemNotif,
   type JenisNotif,
   type KategoriNotif,
   type KotakTerpilah,
   type PeranNotif,
+  type PeristiwaNotif,
   type PreferensiNotif,
+  type SaklarJenisGlobal,
   type TargetNotif,
 } from "./notifikasi-inti";
 
@@ -119,6 +130,7 @@ export interface OpsiKirimNotif {
   kunciEntitas?: string;
   penting?: boolean;
   kategori?: KategoriNotif;
+  peristiwa?: PeristiwaNotif;
 }
 
 /** Kirim satu notifikasi ke kotak masuk target. Bila kunciEntitas
@@ -148,6 +160,7 @@ export function kirimNotif(
         ? "admin"
         : "guru",
     kategori: opsi.kategori ?? kategoriDariJenis(jenis),
+    peristiwa: opsi.peristiwa,
     tautan: opsi.tautan,
     kunciEntitas: opsi.kunciEntitas,
     penting: opsi.penting === true ? true : undefined,
@@ -176,6 +189,7 @@ export function untukAkun(akun: AkunNotif): {
     bacaSemua(),
     akun,
     bacaPreferensiNotif(akun.email),
+    bacaSaklarJenisGlobal(),
   );
   const daftar = [...kotak.admin.daftar, ...kotak.guru.daftar].sort(
     (a, b) => b.pada.localeCompare(a.pada),
@@ -187,7 +201,45 @@ export function untukAkun(akun: AkunNotif): {
     Berdasar peran sesi ASLI akun — mode tampilan tidak berpengaruh,
     jadi admin yang switch ke mode guru tetap menerima saluran Admin. */
 export function kotakNotifAkun(akun: AkunNotif) {
-  return pilahKotakNotif(bacaSemua(), akun, bacaPreferensiNotif(akun.email));
+  return pilahKotakNotif(
+    bacaSemua(),
+    akun,
+    bacaPreferensiNotif(akun.email),
+    bacaSaklarJenisGlobal(),
+  );
+}
+
+/* ---------- Saklar global per jenis (Admin Sekolah) ---------- */
+
+const KUNCI_CERMIN_GLOBAL = "presensi-v2:notif-jenis-global";
+export const EVENT_NOTIF_GLOBAL = "presensi-v2:notif-jenis-global-berubah";
+
+/** Saklar global per peristiwa dari cermin (tarikan server menyusul).
+    Jenis mati tidak tampil/badge di akun mana pun. */
+export function bacaSaklarJenisGlobal(): SaklarJenisGlobal {
+  if (typeof window !== "undefined") {
+    tarikSetelanSekali("notif-jenis-global", {
+      bacaCerminMentah: () => window.localStorage.getItem(KUNCI_CERMIN_GLOBAL),
+      tulisCerminMentah: (mentah) => {
+        try {
+          if (mentah === null) window.localStorage.removeItem(KUNCI_CERMIN_GLOBAL);
+          else window.localStorage.setItem(KUNCI_CERMIN_GLOBAL, mentah);
+        } catch { /* abaikan */ }
+        window.dispatchEvent(new Event(EVENT_NOTIF_GLOBAL));
+      },
+    });
+  }
+  return normalisasiSaklarJenisGlobal(bacaJson(KUNCI_CERMIN_GLOBAL));
+}
+
+/** Simpan saklar global (khusus Admin Sekolah; server menegakkan). */
+export function simpanSaklarJenisGlobal(global: SaklarJenisGlobal): void {
+  const bersih = normalisasiSaklarJenisGlobal(global);
+  simpanJson(KUNCI_CERMIN_GLOBAL, bersih);
+  dorongSetelan("notif-jenis-global", bersih);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(EVENT_NOTIF_GLOBAL));
+  }
 }
 
 /** Tandai satu notifikasi sudah dibaca oleh akun (kunci = email sesi). */

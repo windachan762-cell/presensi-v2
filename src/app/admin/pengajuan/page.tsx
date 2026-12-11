@@ -182,7 +182,7 @@ export default function PengajuanPage() {
       "izin",
       status === "Di-ACC" ? "Pengajuan izin Di-ACC" : "Pengajuan izin Ditolak",
       `Izin ${pengajuan.kategori} Anda ${status === "Di-ACC" ? "telah disetujui" : "ditolak"} Admin Sekolah.`,
-      { tautan: "/izin", kunciEntitas: `keputusan-izin:${pengajuan.id}:${status}` }
+      { tautan: "/izin", kunciEntitas: `keputusan-izin:${pengajuan.id}:${status}`, peristiwa: "keputusan-izin" }
     );
     setDaftarIzin((lama) =>
       lama.map((p) => (p.id === pengajuan.id ? { ...p, status } : p))

@@ -171,7 +171,8 @@ function KartuPedoman({ peran }: { peran: PeranPedoman }) {
         { tipe: "peran", peran },
         "umum",
         `${LABEL_PERAN[peran]} Diperbarui`,
-        "Ketuk untuk membaca pedoman penggunaan terbaru."
+        "Ketuk untuk membaca pedoman penggunaan terbaru.",
+        { peristiwa: "pedoman-diperbarui" }
       );
     } catch (err) {
       const dasar =

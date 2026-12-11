@@ -7,7 +7,7 @@
 import type { Client } from "@libsql/client";
 import { DEFINISI_DOMAIN, bacaDomain, gantiDomain } from "./data-server";
 import { kirimPushNotifikasiBaru } from "./fcm-server";
-import type { ItemNotif } from "./notifikasi-inti";
+import type { ItemNotif, PeristiwaNotif } from "./notifikasi-inti";
 import { naikkanVersiDomain } from "./versi-domain-server";
 import { bacaSetelanServer } from "./setelan-server";
 import type { ModePiket } from "./mode-piket";
@@ -133,6 +133,26 @@ function teksSesi(izin: Item, target: SesiTargetPengganti | null): string {
   return `${target.mapel} kelas ${target.kelas}, ${teks(izin.mulai)} pukul ${target.jamMulai}–${target.jamSelesai}`;
 }
 
+function peristiwaDariKunci(
+  kunciEntitas: string,
+  saluran: "guru" | "admin",
+): PeristiwaNotif {
+  if (kunciEntitas.startsWith("pengganti-manual:")) return "pengganti-manual";
+  if (kunciEntitas.startsWith("pengganti-bentrok:")) return "pengganti-bentrok";
+  if (kunciEntitas.startsWith("pengganti-admin:")) return "pengganti-menolak-admin";
+  if (kunciEntitas.startsWith("mode-piket-bebas:")) return "mode-piket-bebas";
+  if (kunciEntitas.startsWith("mode-piket-")) return "mode-piket-berubah";
+  if (kunciEntitas.includes(":ditunjuk")) return "pengganti-ditunjuk";
+  if (kunciEntitas.includes(":disetujui")) return "pengganti-disetujui";
+  if (kunciEntitas.includes(":dibatalkan")) return "pengganti-dibatalkan";
+  if (kunciEntitas.includes(":ditolak")) {
+    return saluran === "admin"
+      ? "pengganti-menolak-admin"
+      : "pengganti-menolak-guru";
+  }
+  return saluran === "admin" ? "pengganti-manual" : "pengganti-ditunjuk";
+}
+
 function buatNotif(
   target: ItemNotif["target"],
   saluran: "guru" | "admin",
@@ -150,6 +170,7 @@ function buatNotif(
     dibacaOleh: [],
     saluran,
     kategori: "izin",
+    peristiwa: peristiwaDariKunci(kunciEntitas, saluran),
     tautan: saluran === "admin" ? "/admin/pengajuan" : "/beranda",
     kunciEntitas,
   };

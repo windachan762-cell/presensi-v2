@@ -548,6 +548,7 @@ export default function AdminGajiPage() {
         "gaji",
         "Honor Sudah Dicairkan",
         `Honor periode ${labelPeriodeAktif} sudah dicairkan: ${formatRp(bersihAkhir(g))}.`,
+        { tautan: "/honor", peristiwa: "gaji-cair" }
       );
     }
     mintaPopupHasil({

@@ -68,3 +68,12 @@
   color: #5b6b66;
   line-height: 1.5;
 }
+
+.pn-judul-grup {
+  margin: 14px 0 2px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0d6e5c;
+}
