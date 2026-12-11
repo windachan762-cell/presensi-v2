@@ -350,8 +350,9 @@ function KartuPanduan() {
             </li>
             <li>
               Pada kolom domain, isi persis:{" "}
-              <strong>presensi-v2-normabs-projects.vercel.app</strong>. Bila
-              diminta domain tambahan, tambahkan juga{" "}
+              <strong>presensi.andxinstore.eu.org</strong> (domain resmi
+              aplikasi). Bila diminta domain tambahan, tambahkan juga{" "}
+              <strong>presensi-v2-normabs-projects.vercel.app</strong> dan{" "}
               <strong>presensi-v2.vercel.app</strong>.
             </li>
             <li>

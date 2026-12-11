@@ -967,7 +967,10 @@ export function KartuCron() {
     );
   }, []);
 
-  const urlCron = `https://presensi-v2-normabs-projects.vercel.app/api/cron/selesaikan-sesi?kunci=${kunciCron || "…"}`;
+  // Domain custom adalah alamat resmi aplikasi (APK + guru); kedua
+  // domain menyajikan deployment yang sama, jadi URL cron selalu
+  // memakai domain custom apa pun domain yang sedang dibuka admin.
+  const urlCron = `https://presensi.andxinstore.eu.org/api/cron/selesaikan-sesi?kunci=${kunciCron || "…"}`;
 
   function buatUlangKunciCron() {
     const kc = buatKunciCron();
