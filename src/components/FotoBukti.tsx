@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFotoBuktiServer } from "../lib/foto-klien";
 
 /* Foto bukti di halaman detail (dipakai /detail, /detail-piket,
    /detail-ditolak): foto bisa diklik untuk membuka penampil popup
@@ -116,16 +117,27 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: Fot
   /* Foto server tidak ditemukan lagi = sudah terhapus (>60 hari). */
   const [terhapus, setTerhapus] = useState(false);
 
-  const srcEfektif = fotoId ? `/api/db/foto/bukti/${encodeURIComponent(fotoId)}` : photoSrc;
+  /* Foto server dibaca ber-header otorisasi (lib/foto-klien) —
+     <img> mentah ke route foto bergantung cookie sesi yang hilang
+     sesudah aplikasi ditutup-buka, sehingga foto yang ada di server
+     tampil sebagai "sudah dihapus". 404 server = memang terhapus
+     (>60 hari); kegagalan lain = gagal muat, bukan terhapus. */
+  const fotoServer = useFotoBuktiServer(fotoId ?? null);
+  const srcEfektif = fotoId ? (fotoServer.src ?? "") : photoSrc;
 
   useEffect(() => {
     setGagalMuat(false);
     setTerhapus(false);
   }, [srcEfektif]);
 
+  useEffect(() => {
+    if (!fotoId) return;
+    if (fotoServer.terhapus && !fotoServer.memuat) setTerhapus(true);
+    else if (fotoServer.gagal) setGagalMuat(true);
+  }, [fotoId, fotoServer.terhapus, fotoServer.gagal, fotoServer.memuat]);
+
   const tanganiGalat = () => {
-    if (fotoId) setTerhapus(true);
-    else setGagalMuat(true);
+    setGagalMuat(true);
   };
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -283,15 +295,24 @@ export default function FotoBukti({ photoSrc, photoAlt, photoDate, fotoId }: Fot
 
   return (
     <>
-      {terhapus ? (
+      {fotoId && fotoServer.memuat ? (
+        <div className="d-photo-wrap d-photo-gagal" role="img" aria-label="Memuat foto bukti">
+          <CameraSmallIcon />
+          <span>Memuat foto bukti…</span>
+        </div>
+      ) : terhapus ? (
         <div className="d-photo-wrap d-photo-gagal" role="img" aria-label="Foto bukti sudah dihapus">
           <CameraSmallIcon />
           <span>Foto bukti sudah dihapus (lebih dari 60 hari)</span>
         </div>
-      ) : gagalMuat ? (
+      ) : gagalMuat || !srcEfektif ? (
         <div className="d-photo-wrap d-photo-gagal" role="img" aria-label="Foto tidak dapat dimuat">
           <CameraSmallIcon />
-          <span>Foto tidak dapat dimuat</span>
+          <span>
+            {gagalMuat
+              ? "Foto bukti gagal dimuat. Periksa koneksi lalu coba lagi."
+              : "Foto bukti tidak tersimpan untuk sesi ini."}
+          </span>
         </div>
       ) : (
       <div

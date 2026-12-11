@@ -112,6 +112,18 @@ export const SKEMA_DDL: string[] = [
   /* Foto profil guru & admin: TIDAK PERNAH dihapus otomatis — tidak
      ada kolom kedaluwarsa dan logika pembersihan tidak menyentuh
      tabel ini. Baris hanya berubah bila pemiliknya mengganti foto. */
+  /* Lampiran bukti izin & banding: isi berkas gambar/PDF yang
+     diunggah guru, berkunci "izin:<id>" / "banding:<kodeSesi>".
+     Dulu hanya NAMA berkas yang disimpan sehingga foto bukti izin/
+     banding tidak pernah bisa tampil di permukaan mana pun.
+     TIDAK dihapus otomatis (mengikuti umur pengajuan/banding). */
+  `CREATE TABLE IF NOT EXISTS foto_lampiran (
+    kunci TEXT PRIMARY KEY,
+    data TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT 'image/jpeg',
+    ukuran INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS foto_profil (
     email TEXT PRIMARY KEY,
     data TEXT NOT NULL DEFAULT '',
@@ -394,6 +406,7 @@ export const TABEL_V2 = [
   "pengaturan",
   "foto_bukti",
   "foto_profil",
+  "foto_lampiran",
   "pedoman",
   "pedoman_chunk",
   "guru_edit",

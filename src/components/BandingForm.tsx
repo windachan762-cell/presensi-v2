@@ -11,11 +11,19 @@ import {
   simpanBandingKode,
   type BandingTersimpan,
 } from "../lib/banding";
+import {
+  kunciLampiranBanding,
+  unggahFotoLampiran,
+} from "../lib/foto-klien";
+import { prosesFotoBukti } from "../lib/sesi";
+import BuktiLampiran from "./BuktiLampiran";
+import { EVENT_SINKRON_SERVER } from "../lib/sinkron-server";
 
-/* Formulir Ajukan Banding di /detail-ditolak. Migrasi Tahap A:
-   catatan banding kini server-first di Turso lewat lib/banding
-   (foto bukti sendiri tidak disimpan — hanya nama berkasnya,
-   persis seperti sebelumnya). */
+/* Formulir Ajukan Banding di /detail-ditolak. Catatan banding
+   server-first di Turso lewat lib/banding; isi foto bukti kini
+   ikut diunggah sebagai lampiran server "banding:<kodeSesi>"
+   (dulu hanya nama berkas, sehingga foto tidak pernah tampil di
+   sisi guru sesudah reload maupun di sisi Admin Sekolah). */
 
 /* Kode penyimpanan PER SESI: diturunkan dari kode sesi yang dibuka
    (prop kunciSesi), bukan satu konstanta untuk semua sesi — banding
@@ -60,6 +68,7 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   const [alasan, setAlasan] = useState("");
   const [fotoNama, setFotoNama] = useState<string | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [fotoDataUrl, setFotoDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [terkirim, setTerkirim] = useState<BandingTerkirim | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -68,9 +77,16 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
   /* Pulihkan status banding sesi INI yang pernah dikirim (setelah muat
      ulang / berganti sesi). */
   useEffect(() => {
-    setTerkirim(null);
-    const tersimpan = bacaBandingKode(kodeSesiBanding);
-    if (tersimpan) setTerkirim(tersimpan);
+    const muat = () => {
+      const tersimpan = bacaBandingKode(kodeSesiBanding);
+      setTerkirim(tersimpan);
+    };
+    muat();
+    /* Tarikan domain banding dari server tiba sesudah mount pada
+       perangkat segar — baca ulang agar status+foto banding yang
+       sudah terkirim tampil tanpa reload. */
+    window.addEventListener(EVENT_SINKRON_SERVER, muat);
+    return () => window.removeEventListener(EVENT_SINKRON_SERVER, muat);
   }, [kodeSesiBanding]);
 
   /* Lepas object URL pratinjau saat berganti/dibuang */
@@ -80,23 +96,36 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
     };
   }, [fotoUrl]);
 
-  const pilihFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pilihFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (fotoUrl) URL.revokeObjectURL(fotoUrl);
-    setFotoNama(file.name);
-    setFotoUrl(URL.createObjectURL(file));
-    setError(null);
+    try {
+      const hasil = await prosesFotoBukti(
+        file,
+        akunLoginAktif()?.nama ?? "Guru",
+      );
+      if (!hasil.dataUrl) throw new Error("foto tidak terbaca");
+      if (fotoUrl) URL.revokeObjectURL(fotoUrl);
+      setFotoNama(file.name);
+      setFotoUrl(URL.createObjectURL(file));
+      setFotoDataUrl(hasil.dataUrl);
+      setError(null);
+    } catch {
+      const pesan = "Foto bukti tidak dapat dibaca. Coba foto lain.";
+      setError(pesan);
+      mintaPopupHasil({ sukses: false, judul: "Foto Gagal Dipilih", pesan });
+    }
   };
 
   const hapusFoto = () => {
     if (fotoUrl) URL.revokeObjectURL(fotoUrl);
     setFotoNama(null);
     setFotoUrl(null);
+    setFotoDataUrl(null);
   };
 
-  const kirim = () => {
+  const kirim = async () => {
     const alasanBersih = alasan.trim();
     if (!alasanBersih && !fotoNama) {
       const pesan = "Isi alasan banding atau lampirkan foto bukti terlebih dahulu.";
@@ -114,6 +143,13 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
       diajukanPada: new Date().toISOString(),
     };
     simpanBandingKode(kodeSesiBanding, data);
+    let fotoTerunggah = true;
+    if (fotoDataUrl) {
+      fotoTerunggah = await unggahFotoLampiran(
+        kunciLampiranBanding(kodeSesiBanding),
+        fotoDataUrl,
+      );
+    }
     kirimNotif(
       { tipe: "peran", peran: "admin" },
       "banding",
@@ -126,7 +162,9 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
     mintaPopupHasil({
       sukses: true,
       judul: "Banding Terkirim",
-      pesan: "Banding Anda tersimpan dan menunggu ditinjau Admin Sekolah.",
+      pesan: fotoTerunggah
+        ? "Banding Anda tersimpan dan menunggu ditinjau Admin Sekolah."
+        : "Banding tersimpan, tetapi foto bukti gagal terunggah — Admin Sekolah hanya melihat nama berkasnya.",
     });
   };
 
@@ -155,10 +193,16 @@ export default function BandingForm({ kunciSesi }: { kunciSesi?: string }) {
             Banding Diajukan · Menunggu
           </span>
           {terkirim.alasan && <p className="bd-alasan">{terkirim.alasan}</p>}
-          {fotoUrl && (
+          {fotoUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img className="bd-preview bd-preview-sent" src={fotoUrl} alt="Foto bukti tambahan banding" />
-          )}
+          ) : terkirim.fotoNama ? (
+            <BuktiLampiran
+              kunci={kunciLampiranBanding(kodeSesiBanding)}
+              nama={terkirim.fotoNama}
+              alt="Foto bukti tambahan banding"
+            />
+          ) : null}
           {terkirim.fotoNama && <p className="bd-foto-nama">Foto bukti: {terkirim.fotoNama}</p>}
           <p className="bd-desc bd-desc-sent">Banding Anda menunggu peninjauan Admin Sekolah.</p>
           <button type="button" className="bd-cancel" onClick={batalkan}>

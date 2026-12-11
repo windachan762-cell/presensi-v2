@@ -39,6 +39,9 @@ import "./izin-pengganti.css";
 import { kirimNotif, tandaiSelesaiEntitas } from "../../lib/notifikasi";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
 import NotifBell from "../../components/NotifBell";
+import BuktiLampiran from "../../components/BuktiLampiran";
+import { kunciLampiranIzin, unggahFotoLampiran } from "../../lib/foto-klien";
+import { prosesFotoBukti } from "../../lib/sesi";
 
 /* ---------- Ikon ---------- */
 
@@ -217,9 +220,13 @@ export default function IzinPage() {
   const [sesiIds, setSesiIds] = useState<string[]>([]);
   const [kategori, setKategori] = useState(KATEGORI_IZIN[0]);
   const [alasan, setAlasan] = useState("");
-  const [bukti, setBukti] = useState<{ nama: string; ukuran: number } | null>(
-    null
-  );
+  const [bukti, setBukti] = useState<{
+    nama: string;
+    ukuran: number;
+    /** Isi berkas siap unggah (gambar terkompresi / PDF) — dulu hanya
+        nama yang disimpan sehingga bukti tidak pernah bisa tampil. */
+    dataUrl: string;
+  } | null>(null);
   const [error, setErrorMentah] = useState("");
   const [modePiket, setModePiket] = useState<ModePiket>("bebas");
   const [pilihanPengganti, setPilihanPengganti] = useState<
@@ -293,7 +300,7 @@ export default function IzinPage() {
     if (error) setError("");
   }
 
-  function pilihBerkas(e: React.ChangeEvent<HTMLInputElement>) {
+  async function pilihBerkas(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
@@ -301,7 +308,32 @@ export default function IzinPage() {
       setError("Ukuran file melebihi 5 MB.");
       return;
     }
-    setBukti({ nama: f.name, ukuran: f.size });
+    try {
+      if (f.type.startsWith("image/")) {
+        const hasil = await prosesFotoBukti(f, guruIzinNama());
+        if (!hasil.dataUrl) throw new Error("gambar tidak terbaca");
+        setBukti({ nama: f.name, ukuran: f.size, dataUrl: hasil.dataUrl });
+      } else if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
+        if (f.size > 1536 * 1024) {
+          setError("PDF bukti maksimal 1,5 MB agar dapat dilihat Admin Sekolah. Perkecil berkasnya atau unggah sebagai foto.");
+          return;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(typeof fr.result === "string" ? fr.result : "");
+          fr.onerror = () => reject(new Error("pdf tidak terbaca"));
+          fr.readAsDataURL(f);
+        });
+        if (!dataUrl) throw new Error("pdf tidak terbaca");
+        setBukti({ nama: f.name, ukuran: f.size, dataUrl });
+      } else {
+        setError("Bukti pendukung harus berupa foto/gambar atau PDF.");
+        return;
+      }
+    } catch {
+      setError("Berkas bukti tidak dapat dibaca. Coba berkas lain.");
+      return;
+    }
     if (error) setError("");
   }
 
@@ -389,6 +421,15 @@ export default function IzinPage() {
     };
     setMengirim(true);
     const hasilSimpan = await simpanIzinTunggu(data);
+    /* Isi berkas bukti diunggah ke server sebagai lampiran pengajuan
+       ini agar tampil di sisi guru & Admin Sekolah. */
+    let buktiTerunggah = true;
+    if (hasilSimpan.ok && bukti?.dataUrl) {
+      buktiTerunggah = await unggahFotoLampiran(
+        kunciLampiranIzin(data.id),
+        bukti.dataUrl,
+      );
+    }
     setMengirim(false);
     if (!hasilSimpan.ok) {
       setError(hasilSimpan.pesan ?? "Pengajuan ditolak server.");
@@ -406,7 +447,7 @@ export default function IzinPage() {
     mintaPopupHasil({
       sukses: true,
       judul: "Pengajuan Izin Terkirim",
-      pesan: `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""}. Status: Menunggu Verifikasi Admin Sekolah.`,
+      pesan: `${kategori} · ${data.mulai}${data.mode === "hari" ? ` – ${data.selesai}` : ""}. Status: Menunggu Verifikasi Admin Sekolah.${bukti && !buktiTerunggah ? " Catatan: berkas bukti gagal terunggah — Admin Sekolah hanya melihat nama berkasnya." : ""}`,
     });
   }
 
@@ -560,7 +601,14 @@ export default function IzinPage() {
               {tersimpan.buktiNama && (
                 <div className="z-summary-row">
                   <dt>Bukti Pendukung</dt>
-                  <dd>{tersimpan.buktiNama}</dd>
+                  <dd>
+                    {tersimpan.buktiNama}
+                    <BuktiLampiran
+                      kunci={kunciLampiranIzin(tersimpan.id)}
+                      nama={tersimpan.buktiNama}
+                      alt="Bukti pendukung izin"
+                    />
+                  </dd>
                 </div>
               )}
             </dl>

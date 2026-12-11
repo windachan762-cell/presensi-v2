@@ -96,6 +96,29 @@ function izinMilik(idn: IdentitasAkses, it: ItemDomain): boolean {
   return slugMilik(idn, it.guru);
 }
 
+/** Kode sesi banding ("PRS-YYYYMMDD-XXXX") dari item sesi — rumus
+    yang sama dengan kodeSesi klien (lib/sesi-tampil). Item banding
+    berkunci KODE ini, bukan id sesi: pencocokan lama membandingkan
+    kode banding dengan id sesi sehingga banding guru tidak pernah
+    tersimpan/terbaca (jumlah 0) dan Admin Sekolah tidak pernah
+    melihat catatan/foto bandingnya. */
+export function kodeSesiDariItem(it: ItemDomain): string {
+  const akhiran = teks(it.id)
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(-4)
+    .toUpperCase();
+  return `PRS-${teks(it.tanggal).replace(/-/g, "")}${akhiran ? `-${akhiran}` : ""}`;
+}
+
+function kodeBandingMilik(
+  idn: IdentitasAkses,
+  sesiServer: ItemDomain[],
+): Set<string> {
+  return new Set(
+    sesiServer.filter((s) => sesiMilik(idn, s)).map(kodeSesiDariItem),
+  );
+}
+
 function targetNotif(it: ItemDomain): { tipe: string; peran: string; nama: string } {
   const t = (it.target ?? {}) as ItemDomain;
   return { tipe: teks(t.tipe), peran: teks(t.peran), nama: teks(t.nama) };
@@ -424,9 +447,7 @@ function gabungBanding(
   idn: IdentitasAkses,
   sesiServer: ItemDomain[],
 ): ItemDomain[] {
-  const sesiMilikIds = new Set(
-    sesiServer.filter((s) => sesiMilik(idn, s)).map((s) => teks(s.id)),
-  );
+  const sesiMilikIds = kodeBandingMilik(idn, sesiServer);
   const masukMap = new Map(masuk.map((it) => [teks(it.id), it]));
   const hasil: ItemDomain[] = [];
   const idLama = new Set<string>();
@@ -816,11 +837,7 @@ export function saringDomainGuru(
           return o;
         });
     case "banding": {
-      const sesiMilikIds = new Set(
-        (tambahan.sesi ?? [])
-          .filter((s) => sesiMilik(idn, s))
-          .map((s) => teks(s.id)),
-      );
+      const sesiMilikIds = kodeBandingMilik(idn, tambahan.sesi ?? []);
       return items.filter((it) => sesiMilikIds.has(teks(it.id)));
     }
     case "notifikasi":

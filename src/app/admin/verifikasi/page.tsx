@@ -33,7 +33,7 @@ import {
   EVT_DATA_DIKOSONGKAN,
 } from "../../../lib/data-dikosongkan";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
-import { urlFotoBukti } from "../../../lib/foto-klien";
+import { kunciLampiranBanding, useFotoBuktiServer, useFotoLampiranServer } from "../../../lib/foto-klien";
 import {
   bacaGuruEdit,
   bacaGuruTambahan,
@@ -246,23 +246,22 @@ function dariSesi(s: SesiPresensi): AntreanItem {
   };
 }
 
-/* Foto bukti pada antrean/detail verifikasi: memakai foto server
-   (fotoId) bila ada, selain itu foto lokal. Foto server yang sudah
-   terhapus otomatis (>60 hari) tampil sebagai placeholder jelas,
-   bukan gambar rusak. */
-function sumberFoto(v: AntreanItem): string | null {
-  if (v.fotoId) return urlFotoBukti(v.fotoId);
-  return v.fotoDataUrl ?? null;
-}
-
-function FotoVerifKecil({ v }: { v: AntreanItem }) {
-  const [gagal, setGagal] = useState(false);
-  const src = sumberFoto(v);
-  if (!src) return null;
-  if (gagal) {
+/* Foto bukti pada antrean/detail verifikasi: foto server (fotoId)
+   dibaca ber-header otorisasi lewat jalur bersama lib/foto-klien
+   (<img> mentah bergantung cookie sesi yang hilang sesudah aplikasi
+   ditutup-buka → foto ada tetapi tampil kosong/terhapus), selain
+   itu foto lokal. 404 server = sudah terhapus otomatis (>60 hari). */
+function FotoVerifKecil({ v, kecil = false }: { v: AntreanItem; kecil?: boolean }) {
+  const [gagalImg, setGagalImg] = useState(false);
+  const fotoServer = useFotoBuktiServer(v.fotoId ?? null);
+  const src = v.fotoId ? fotoServer.src : (v.fotoDataUrl ?? null);
+  const gagal = gagalImg || fotoServer.terhapus || fotoServer.gagal;
+  if (!v.fotoId && !src) return null;
+  if (v.fotoId && fotoServer.memuat) return null;
+  if (gagal || !src) {
     return (
       <div
-        className="v-thumb"
+        className={"v-thumb" + (kecil ? " v-thumb-kecil" : "")}
         role="img"
         aria-label="Foto bukti sudah dihapus (lebih dari 60 hari)"
         title="Foto bukti sudah dihapus (lebih dari 60 hari)"
@@ -274,26 +273,57 @@ function FotoVerifKecil({ v }: { v: AntreanItem }) {
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="v-thumb" src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagal(true)} />
+    <img className={"v-thumb" + (kecil ? " v-thumb-kecil" : "")} src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagalImg(true)} />
+  );
+}
+
+/* Foto lampiran banding guru pada detail verifikasi (isi berkas
+   tersimpan di server sebagai lampiran "banding:<kodeSesi>"). */
+function FotoBandingVerif({ v }: { v: AntreanItem }) {
+  const akhiran = v.id.replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
+  const kode = `PRS-${(v.tanggal ?? "").replace(/-/g, "")}${akhiran ? `-${akhiran}` : ""}`;
+  const lampiran = useFotoLampiranServer(
+    v.sumber === "sesi" && v.tanggal ? kunciLampiranBanding(kode) : null,
+  );
+  if (lampiran.memuat || !lampiran.src) return null;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <p className="v-info-label" style={{ marginBottom: 6 }}>
+        Foto Bukti Banding Guru
+      </p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="v-foto-besar" src={lampiran.src} alt={`Foto bukti banding ${v.nama}`} />
+    </div>
   );
 }
 
 function FotoVerifBesar({ v }: { v: AntreanItem }) {
-  const [gagal, setGagal] = useState(false);
-  const src = sumberFoto(v);
-  if (src && !gagal) {
+  const [gagalImg, setGagalImg] = useState(false);
+  const fotoServer = useFotoBuktiServer(v.fotoId ?? null);
+  const src = v.fotoId ? fotoServer.src : (v.fotoDataUrl ?? null);
+  if (v.fotoId && fotoServer.memuat) {
+    return (
+      <div className="v-foto-kosong">
+        <CameraIcon />
+        <span>Memuat foto bukti…</span>
+      </div>
+    );
+  }
+  if (src && !gagalImg) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img className="v-foto-besar" src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagal(true)} />
+      <img className="v-foto-besar" src={src} alt={`Foto bukti ${v.nama}`} onError={() => setGagalImg(true)} />
     );
   }
   return (
     <div className="v-foto-kosong">
       <CameraIcon />
       <span>
-        {v.fotoId
+        {v.fotoId && fotoServer.terhapus
           ? "Foto bukti sudah dihapus (lebih dari 60 hari)."
-          : "Foto bukti tidak tersimpan di perangkat ini."}
+          : v.fotoId
+            ? "Foto bukti gagal dimuat. Periksa koneksi lalu coba lagi."
+            : "Foto bukti tidak tersimpan di perangkat ini."}
       </span>
     </div>
   );
@@ -588,6 +618,13 @@ export default function VerifikasiPage() {
                   key={v.kunci}
                   onClick={() => setDetail(v)}
                 >
+                  <AvatarGuru
+                    email={emailPerSlug[slugGuru(v.nama)]}
+                    inisial={v.inisial}
+                    nama={v.nama}
+                    kelas={"a-avatar" + (v.jenis === "piket" ? " a-avatar-peach" : "")}
+                  />
+                  <FotoVerifKecil v={v} kecil />
                   <div className="v-diproses-info">
                     <div className="v-diproses-nama">{namaTampil(v.nama)}</div>
                     <div className="v-diproses-meta">
@@ -643,6 +680,7 @@ export default function VerifikasiPage() {
             </p>
 
             <FotoVerifBesar v={detail} />
+            <FotoBandingVerif v={detail} />
 
             <div className="v-info-grid">
               <div className="v-info-baris">

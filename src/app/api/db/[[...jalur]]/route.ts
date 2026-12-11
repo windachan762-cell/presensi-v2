@@ -18,6 +18,9 @@ import {
   ambilFotoBukti,
   ambilFotoProfil,
   uraiDataUrlFoto,
+  uraiDataUrlLampiran,
+  simpanFotoLampiran,
+  ambilFotoLampiran,
   responsGambar,
   hapusFotoProfil,
 } from "../../../../lib/foto-server";
@@ -139,6 +142,7 @@ import {
 import {
   DOMAIN_GABUNG_GURU,
   gabungDomainGuru,
+  kodeSesiDariItem,
   saringDomainGuru,
   slugAkses,
   type IdentitasAkses,
@@ -1214,6 +1218,122 @@ async function tanganiFotoProfilDelete(
   } catch (e) {
     return NextResponse.json(
       { ok: false, pesan: e instanceof Error ? e.message : "Hapus foto profil gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+
+/* ---------- lampiran bukti izin & banding ----------
+   Isi berkas bukti unggahan guru (gambar/PDF), berkunci
+   "izin:<idPengajuan>" / "banding:<kodeSesi>". Dulu hanya nama
+   berkas yang disimpan, jadi foto bukti izin/banding tidak pernah
+   bisa tampil di sisi guru maupun Admin Sekolah. Baca: admin semua;
+   guru hanya lampiran pengajuan/sesi miliknya. Tulis: guru hanya
+   untuk pengajuan/sesinya sendiri (item yang belum tercatat di
+   server diizinkan — unggahan berjalan sejajar dorongan domain,
+   pola yang sama dengan foto bukti; lampiran yatim tidak terhubung
+   ke pengajuan siapa pun). */
+
+
+/** true = milik sesi ini; false = milik orang lain; null = item
+    pemilik belum tercatat di server. */
+async function kepemilikanLampiran(
+  db: ReturnType<typeof buatKlienTurso>,
+  kunci: string,
+  konteks: KonteksSesi,
+): Promise<boolean | null> {
+  const [jenis, ...sisa] = kunci.split(":");
+  const ref = sisa.join(":");
+  if (jenis !== "izin" && jenis !== "banding") return false;
+  if (!ref) return false;
+  const idn = await identitasAksesSesi(db, konteks.pengguna);
+  if (jenis === "izin") {
+    const def = definisiDomain("izin");
+    if (!def) return null;
+    const item = ((await bacaDomain(db, def)) as ItemDomain[]).find(
+      (it) => it.id === ref,
+    );
+    if (!item) return null;
+    const slugPemilik =
+      typeof item.guru === "string" ? slugAkses(item.guru) : "";
+    return idn.slug.includes(slugPemilik);
+  }
+  const def = definisiDomain("sesi");
+  if (!def) return null;
+  const item = ((await bacaDomain(db, def)) as ItemDomain[]).find(
+    (it) => kodeSesiDariItem(it) === ref,
+  );
+  if (!item) return null;
+  const slugPemilik =
+    typeof item.guruNama === "string" ? slugAkses(item.guruNama) : "";
+  return idn.slug.includes(slugPemilik);
+}
+
+async function tanganiFotoLampiranPost(req: Request, konteks: KonteksSesi) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  let isi: { kunci?: unknown; dataUrl?: unknown };
+  try {
+    isi = (await req.json()) as typeof isi;
+  } catch {
+    return NextResponse.json({ ok: false, pesan: "Isi permintaan bukan JSON." }, { status: 400 });
+  }
+  const kunci = typeof isi.kunci === "string" ? isi.kunci.trim() : "";
+  if (!/^(izin|banding):[A-Za-z0-9._-]+$/.test(kunci)) {
+    return NextResponse.json({ ok: false, pesan: "Kunci lampiran tidak sah." }, { status: 400 });
+  }
+  const berkas = uraiDataUrlLampiran(isi.dataUrl);
+  if (!berkas) {
+    return NextResponse.json(
+      { ok: false, pesan: "Lampiran tidak sah (gambar maks 400 KB terkompresi, PDF maks 1,5 MB)." },
+      { status: 400 },
+    );
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    if (!PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      const milik = await kepemilikanLampiran(db, kunci, konteks);
+      if (milik === false) {
+        return NextResponse.json(
+          { ok: false, pesan: "Anda hanya dapat mengunggah bukti untuk pengajuan Anda sendiri." },
+          { status: 403 },
+        );
+      }
+    }
+    await simpanFotoLampiran(db, kunci, berkas);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Unggah lampiran gagal." },
+      { status: 500 },
+    );
+  }
+}
+
+async function tanganiFotoLampiranGet(kunciMentah: string, konteks: KonteksSesi) {
+  if (!tursoTerkonfigurasi()) return belumTerhubung();
+  const kunci = decodeURIComponent(kunciMentah).trim();
+  if (!/^(izin|banding):[A-Za-z0-9._-]+$/.test(kunci)) {
+    return NextResponse.json({ ok: false, pesan: "Lampiran tidak ditemukan." }, { status: 404 });
+  }
+  try {
+    const db = buatKlienTurso();
+    await pastikanSkema(db);
+    if (!PERAN_ADMIN.includes(konteks.pengguna.peran)) {
+      const milik = await kepemilikanLampiran(db, kunci, konteks);
+      if (milik !== true) {
+        return NextResponse.json({ ok: false, pesan: "Lampiran tidak ditemukan." }, { status: 404 });
+      }
+    }
+    const berkas = await ambilFotoLampiran(db, kunci);
+    if (!berkas) {
+      return NextResponse.json({ ok: false, pesan: "Lampiran tidak ditemukan." }, { status: 404 });
+    }
+    return responsGambar(berkas, "bukti");
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, pesan: e instanceof Error ? e.message : "Gagal mengambil lampiran." },
       { status: 500 },
     );
   }
@@ -3482,6 +3602,10 @@ export async function GET(req: Request, { params }: Konteks) {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiFotoProfilGet(j[2]);
   }
+  if (j.length === 3 && j[0] === "foto" && j[1] === "lampiran") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoLampiranGet(j[2], g.konteks);
+  }
   if (j.length === 1 && j[0] === "pedoman") {
     const g = await gerbangSesi(req);
     if ("respons" in g) return g.respons;
@@ -3588,6 +3712,10 @@ export async function POST(req: Request, { params }: Konteks) {
   if (j.length === 2 && j[0] === "foto" && j[1] === "profil") {
     const g = await gerbangSesi(req);
     return "respons" in g ? g.respons : tanganiFotoProfilPost(req, g.konteks);
+  }
+  if (j.length === 2 && j[0] === "foto" && j[1] === "lampiran") {
+    const g = await gerbangSesi(req);
+    return "respons" in g ? g.respons : tanganiFotoLampiranPost(req, g.konteks);
   }
   if (j.length === 2 && j[0] === "fcm" && j[1] === "token") {
     const g = await gerbangSesi(req);

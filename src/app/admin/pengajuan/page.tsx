@@ -38,6 +38,17 @@ import { useProfilAkun } from "../../../lib/profil-akun";
 import { kirimNotif, tandaiSelesaiEntitas } from "../../../lib/notifikasi";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
+import AvatarGuru from "../../../components/AvatarGuru";
+import BuktiLampiran from "../../../components/BuktiLampiran";
+import { kunciLampiranIzin } from "../../../lib/foto-klien";
+import {
+  bacaGuruEdit,
+  bacaGuruTambahan,
+  bacaGuruTerhapus,
+  gabungGuru,
+  inisialDariNama,
+} from "../../../lib/admin-data";
+import { slugDariNama } from "../../../lib/jabatan";
 
 /* ---------- Ikon ---------- */
 
@@ -113,12 +124,18 @@ export default function PengajuanPage() {
     Record<string, string>
   >({});
   const [sibuk, setSibuk] = useState<string | null>(null);
+  const [emailPerSlug, setEmailPerSlug] = useState<Record<string, string>>({});
   const profil = useProfilAkun();
 
   useEffect(() => {
     const muat = () => {
       setDaftarIzin(bacaSemuaIzinAdmin());
       setSandi(bacaPengajuanSandi());
+      const peta: Record<string, string> = {};
+      for (const g of gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus())) {
+        if (g.email) peta[slugDariNama(g.nama)] = g.email;
+      }
+      setEmailPerSlug(peta);
     };
     muat();
     setModePiket(bacaModePiket());
@@ -233,6 +250,12 @@ export default function PengajuanPage() {
     return (
       <section className="a-card" key={izin.id}>
         <div className="l-pengajuan-kepala">
+          <AvatarGuru
+            email={emailPerSlug[slugDariNama(izin.guru)]}
+            inisial={inisialDariNama(izin.guru)}
+            nama={izin.guru}
+            kelas="a-avatar"
+          />
           <div style={{ flex: "1 1 auto", minWidth: 0 }}>
             <div className="l-pengajuan-judul">Izin · {izin.kategori}</div>
             <div className="l-pengajuan-guru">{namaTampil(izin.guru)}</div>
@@ -251,6 +274,16 @@ export default function PengajuanPage() {
         <div className="a-kotak-info l-pengajuan-alasan">
           <span>{izin.alasan}</span>
         </div>
+        {izin.buktiNama ? (
+          <div style={{ marginTop: 10 }}>
+            <strong>Bukti Pendukung:</strong> {izin.buktiNama}
+            <BuktiLampiran
+              kunci={kunciLampiranIzin(izin.id)}
+              nama={izin.buktiNama}
+              alt={`Bukti pendukung izin ${izin.guru}`}
+            />
+          </div>
+        ) : null}
         {modePiket === "ditunjuk" &&
           status !== "Ditolak" &&
           sesiIzin.length > 0 && (

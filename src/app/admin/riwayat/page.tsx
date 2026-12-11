@@ -25,6 +25,7 @@ import {
 } from "../../../lib/admin-data";
 import { bacaPengaturanHonor } from "../../../lib/pengaturan-honor";
 import DetailSesiModal from "../../../components/DetailSesiModal";
+import AvatarGuru from "../../../components/AvatarGuru";
 import "../admin.css";
 import "../verifikasi.css";
 import "./riwayat.css";
@@ -127,6 +128,7 @@ interface EntriGuru {
   kunci: string;
   nama: string;
   inisial: string;
+  email?: string;
   mapel?: string;
   jenjang?: string;
   sesi: BarisSesi[];
@@ -184,6 +186,7 @@ export default function RiwayatAdminPage() {
       const entri = pastikan(g.nama);
       entri.nama = g.nama;
       entri.inisial = g.inisial;
+      entri.email = g.email;
       entri.mapel = g.mapel;
       entri.jenjang = g.jenjang;
     }
@@ -323,7 +326,7 @@ export default function RiwayatAdminPage() {
                   key={g.kunci}
                   onClick={() => pilihGuru(g.kunci)}
                 >
-                  <span className="a-avatar">{g.inisial}</span>
+                  <AvatarGuru email={g.email} inisial={g.inisial} nama={g.nama} kelas="a-avatar" />
                   <span className="rw-baris-identitas">
                     <span className="rw-baris-nama">{namaTampil(g.nama)}</span>
                     <span className="rw-baris-meta">
@@ -354,7 +357,7 @@ export default function RiwayatAdminPage() {
 
           <div className="a-card rw-kartu-atas">
             <div className="rw-guru-kepala">
-              <span className="a-avatar">{guruAktif.inisial}</span>
+              <AvatarGuru email={guruAktif.email} inisial={guruAktif.inisial} nama={guruAktif.nama} kelas="a-avatar" />
               <div className="rw-baris-identitas">
                 <div className="rw-baris-nama">{namaTampil(guruAktif.nama)}</div>
                 <div className="rw-baris-meta">

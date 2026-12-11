@@ -9,6 +9,7 @@ import "./kelola.css";
 import AdminNav from "../../../components/AdminNav";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
+import AvatarGuru from "../../../components/AvatarGuru";
 import { dataSudahDikosongkan } from "../../../lib/data-dikosongkan";
 import { bacaSnapshotAkunServer } from "../../../lib/akun-server";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
@@ -358,14 +359,12 @@ export default function KelolaAdminPage() {
               hakKelola && a.peran !== "pemilik" && !akunSendiri;
             return (
               <section key={a.email} className="a-card ka-baris">
-                <span
-                  className={
-                    "a-avatar" + (a.peran === "pemilik" ? " a-avatar-peach" : "")
-                  }
-                  aria-hidden="true"
-                >
-                  {inisial(a.nama)}
-                </span>
+                <AvatarGuru
+                  email={a.email}
+                  inisial={inisial(a.nama)}
+                  nama={a.nama}
+                  kelas={"a-avatar" + (a.peran === "pemilik" ? " a-avatar-peach" : "")}
+                />
                 <span className="ka-teks">
                   <span className="ka-nama" style={{ display: "block" }}>
                     {namaTampil(a.nama)}

@@ -45,6 +45,12 @@
   margin-top: 12px;
   background: #eef1f0;
 }
+.v-thumb-kecil {
+  width: 56px;
+  height: 56px;
+  margin-top: 0;
+  flex: none;
+}
 .v-diproses-klik { cursor: pointer; }
 
 /* Modal detail sesi */

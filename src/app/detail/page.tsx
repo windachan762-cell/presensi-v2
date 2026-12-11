@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import DetailSesiView from "../../components/DetailSesiView";
+import BandingForm from "../../components/BandingForm";
 import type { SesiPresensi } from "../../lib/sesi";
-import { cariSesiGabungan } from "../../lib/sesi-tampil";
+import { cariSesiGabungan, kodeSesi } from "../../lib/sesi-tampil";
 
 /* Detail Presensi dari record sesi: ?id= dibaca dari URL (record store
    terpusat / contoh); tanpa id tampil contoh Di-ACC lama. */
@@ -28,5 +29,14 @@ export default function DetailPage() {
       </main>
     );
   }
-  return <DetailSesiView sesi={sesi} />;
+  /* Sesi ditolak yang dibuka dari Riwayat wajib memuat Ajukan
+     Banding (termasuk foto buktinya) — sama seperti /detail-ditolak;
+     tanpa ini banding tidak terjangkau dari alur guru. */
+  return (
+    <DetailSesiView sesi={sesi}>
+      {sesi.statusVerifikasi === "tolak" && (
+        <BandingForm kunciSesi={kodeSesi(sesi).replace(/^#/, "")} />
+      )}
+    </DetailSesiView>
+  );
 }

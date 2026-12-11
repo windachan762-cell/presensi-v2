@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { headerOtorisasi } from "./auth-klien";
 
 /* Pembantu KLIEN foto server (Turso lewat route API).
@@ -122,4 +123,165 @@ export async function ambilFotoProfilServer(
   })();
   cacheFotoProfil.set(kunci, { pada: Date.now(), nilai: ada?.nilai ?? null, janji });
   return janji;
+}
+
+/* ---------- Baca foto server BER-HEADER OTORISASI ----------
+   AKAR bug "foto unggahan tidak muncul": permukaan foto bukti dulu
+   memakai <img src="/api/db/foto/bukti/<id>"> mentah. <img> tidak
+   bisa membawa header Authorization, jadi satu-satunya jalan masuk
+   adalah cookie sesi — cookie itu hanya ditanam saat login dan
+   (tanpa "Ingat saya") berumur sesi peramban, sedangkan token login
+   hidup di localStorage/sessionStorage. Sesudah aplikasi ditutup-
+   dibuka (APK) cookie hilang tetapi sesi tetap sah: semua <img>
+   foto bukti menjawab 401 dan permukaan menampilkannya sebagai
+   "sudah dihapus >60 hari"/kosong, padahal foto ada di server.
+   Jalur baca bersama ini mengambil foto lewat fetch ber-header
+   otorisasi (pola yang sama dengan foto profil) lalu menyajikannya
+   sebagai blob URL; cookie tidak lagi menentukan tampil/tidaknya
+   foto di permukaan mana pun. */
+
+export interface HasilFotoServer {
+  /** Blob URL siap <img src>; null selama memuat / tidak ada. */
+  src: string | null;
+  /** Server menjawab 404: foto memang sudah tidak ada (mis. >60 hari). */
+  terhapus: boolean;
+  /** Gagal jaringan/izin — bukan bukti foto terhapus. */
+  gagal: boolean;
+  memuat: boolean;
+}
+
+const cacheFotoServer = new Map<string, Promise<HasilFotoServer>>();
+
+function ambilFotoServer(path: string): Promise<HasilFotoServer> {
+  const ada = cacheFotoServer.get(path);
+  if (ada) return ada;
+  const janji = (async (): Promise<HasilFotoServer> => {
+    try {
+      const r = await fetch(path, {
+        cache: "no-store",
+        headers: { ...headerOtorisasi() },
+      });
+      if (r.status === 404) {
+        return { src: null, terhapus: true, gagal: false, memuat: false };
+      }
+      if (!r.ok) {
+        cacheFotoServer.delete(path);
+        return { src: null, terhapus: false, gagal: true, memuat: false };
+      }
+      const blob = await r.blob();
+      return {
+        src: URL.createObjectURL(blob),
+        terhapus: false,
+        gagal: false,
+        memuat: false,
+      };
+    } catch {
+      cacheFotoServer.delete(path);
+      return { src: null, terhapus: false, gagal: true, memuat: false };
+    }
+  })();
+  cacheFotoServer.set(path, janji);
+  return janji;
+}
+
+/** Foto bukti presensi dari server (ber-header otorisasi). */
+export function ambilFotoBuktiServer(fotoId: string): Promise<HasilFotoServer> {
+  return ambilFotoServer(urlFotoBukti(fotoId));
+}
+
+/** Kunci lampiran bukti izin satu pengajuan. */
+export function kunciLampiranIzin(izinId: string): string {
+  return `izin:${izinId}`;
+}
+
+/** Kunci lampiran foto banding satu sesi (kode sesi tanpa '#'). */
+export function kunciLampiranBanding(kodeSesi: string): string {
+  return `banding:${kodeSesi.replace(/^#/, "")}`;
+}
+
+/** Unggah lampiran bukti (izin/banding) ke server; true bila terkonfirmasi. */
+export async function unggahFotoLampiran(
+  kunci: string,
+  dataUrl: string,
+): Promise<boolean> {
+  try {
+    const r = await fetch("/api/db/foto/lampiran", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headerOtorisasi() },
+      body: JSON.stringify({ kunci, dataUrl }),
+    });
+    if (r.ok) {
+      cacheFotoServer.delete(
+        `/api/db/foto/lampiran/${encodeURIComponent(kunci)}`,
+      );
+    }
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Lampiran bukti (izin/banding) dari server (ber-header otorisasi). */
+export function ambilFotoLampiranServer(
+  kunci: string,
+): Promise<HasilFotoServer> {
+  return ambilFotoServer(`/api/db/foto/lampiran/${encodeURIComponent(kunci)}`);
+}
+
+const HASIL_MEMUAT: HasilFotoServer = {
+  src: null,
+  terhapus: false,
+  gagal: false,
+  memuat: true,
+};
+const HASIL_KOSONG: HasilFotoServer = {
+  src: null,
+  terhapus: true,
+  gagal: false,
+  memuat: false,
+};
+
+function useFotoServer(
+  ambil: (() => Promise<HasilFotoServer>) | null,
+  kunciEfek: string | null,
+): HasilFotoServer {
+  const [hasil, setHasil] = useState<HasilFotoServer>(
+    kunciEfek ? HASIL_MEMUAT : HASIL_KOSONG,
+  );
+  useEffect(() => {
+    if (!kunciEfek || !ambil) {
+      setHasil(HASIL_KOSONG);
+      return;
+    }
+    let batal = false;
+    setHasil(HASIL_MEMUAT);
+    void ambil().then((h) => {
+      if (!batal) setHasil(h);
+    });
+    return () => {
+      batal = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kunciEfek]);
+  return hasil;
+}
+
+/** Hook foto bukti: satu jalur baca untuk semua permukaan. */
+export function useFotoBuktiServer(
+  fotoId: string | null | undefined,
+): HasilFotoServer {
+  return useFotoServer(
+    fotoId ? () => ambilFotoBuktiServer(fotoId) : null,
+    fotoId ?? null,
+  );
+}
+
+/** Hook lampiran bukti izin/banding: satu jalur baca bersama. */
+export function useFotoLampiranServer(
+  kunci: string | null | undefined,
+): HasilFotoServer {
+  return useFotoServer(
+    kunci ? () => ambilFotoLampiranServer(kunci) : null,
+    kunci ?? null,
+  );
 }

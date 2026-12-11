@@ -225,9 +225,9 @@ export default function DetailSesiView({
       rows={rows}
       photoTitle={piket ? "Foto Bukti Piket" : "Foto Bukti Mengajar"}
       fotoId={sesi.fotoId}
-      photoSrc={
-        sesi.fotoDataUrl ?? (piket ? "/foto-form.jpg" : "/foto-detail.jpg")
-      }
+      /* Tanpa foto lokal & tanpa fotoId: kosong jujur — JANGAN foto
+         contoh, itu bukan foto unggahan guru ini. */
+      photoSrc={sesi.fotoDataUrl ?? ""}
       photoAlt={piket ? "Foto bukti piket di kelas" : "Foto bukti mengajar di kelas"}
       photoDate={`${tanggalTeks} · ${sesi.jamMulai} WIB`}
       afterHero={

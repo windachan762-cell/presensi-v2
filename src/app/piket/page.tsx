@@ -44,6 +44,7 @@ import { bacaModePiket, EVENT_MODE_PIKET, type ModePiket } from "../../lib/mode-
 import { normalisasiPetaPengganti } from "../../lib/pengganti-inti";
 import { EVENT_SINKRON_SERVER } from "../../lib/sinkron-server";
 import AvatarAkun from "../../components/AvatarAkun";
+import AvatarGuru from "../../components/AvatarGuru";
 import { useProfilAkun } from "../../lib/profil-akun";
 import { kirimNotif } from "../../lib/notifikasi";
 import { mintaPopupHasil } from "../../lib/popup-hasil";
@@ -982,7 +983,7 @@ export default function PiketPage() {
             aria-expanded={guruTerbuka}
             onClick={() => setGuruTerbuka((v) => !v)}
           >
-            <span className="k-avatar k-avatar-green">{guru.inisial}</span>
+            <AvatarGuru email={guru.email} inisial={guru.inisial} nama={guru.nama} kelas="k-avatar k-avatar-green" />
             <span className="k-person-text">
               <strong>{namaTampil(guru.nama)}</strong>
               <span>{guru.mapel}</span>
@@ -1017,9 +1018,12 @@ export default function PiketPage() {
                     setCariGuru("");
                   }}
                 >
-                  <span className="k-avatar k-avatar-green k-avatar-sm">
-                    {g.inisial}
-                  </span>
+                  <AvatarGuru
+                    email={g.email}
+                    inisial={g.inisial}
+                    nama={g.nama}
+                    kelas="k-avatar k-avatar-green k-avatar-sm"
+                  />
                   <span className="k-person-text">
                     <strong>{namaTampil(g.nama)}</strong>
                     <span>{g.mapel}</span>

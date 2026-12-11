@@ -9,6 +9,7 @@ import AdminNav from "../../../components/AdminNav";
 import PdfViewer from "../../../components/PdfViewer";
 import NotifBell from "../../../components/NotifBell";
 import ModeSwitch from "../../../components/ModeSwitch";
+import AvatarGuru from "../../../components/AvatarGuru";
 import type { MasukanSlipAdmin } from "../../../lib/slip-pdf";
 import { formatRp } from "../../../lib/admin";
 import { mintaPopupHasil } from "../../../lib/popup-hasil";
@@ -278,6 +279,7 @@ export default function AdminGajiPage() {
         id: g.id,
         nama: g.nama,
         inisial: g.inisial,
+        email: g.email,
         mapel: mapelTugas.length > 0 ? mapelTugas.join(", ") : g.mapel,
         jenjang: g.jenjang,
         jp,
@@ -786,14 +788,15 @@ export default function AdminGajiPage() {
               >
                 <div className="g-kartu-atas">
                   <div className="g-identitas">
-                    <span
-                      className={
+                    <AvatarGuru
+                      email={g.email}
+                      inisial={g.inisial}
+                      nama={g.nama}
+                      kelas={
                         "a-avatar" +
                         (cair ? " a-avatar-abu" : idx % 2 === 1 ? " a-avatar-peach" : "")
                       }
-                    >
-                      {g.inisial}
-                    </span>
+                    />
                     <div>
                       <h3>{namaTampil(g.nama)}</h3>
                       <p>

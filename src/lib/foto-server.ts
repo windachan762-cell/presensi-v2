@@ -175,3 +175,58 @@ export function responsGambar(
     },
   });
 }
+
+/* ---------- Lampiran bukti izin & banding ----------
+   Isi berkas bukti yang diunggah guru (gambar terkompresi klien
+   atau PDF), berkunci "izin:<id>" / "banding:<kodeSesi>".
+   TIDAK dihapus otomatis — cron retensi hanya menyentuh foto_bukti. */
+
+/** Batas lampiran PDF (gambar mengikuti MAKS_UKURAN_FOTO_BYTES). */
+export const MAKS_UKURAN_LAMPIRAN_PDF_BYTES = 1536 * 1024;
+
+const POLA_DATA_URL_LAMPIRAN =
+  /^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/;
+
+/** Urai & validasi data URL lampiran; null bila format/ukuran tidak sah. */
+export function uraiDataUrlLampiran(dataUrl: unknown): FotoTerurai | null {
+  if (typeof dataUrl !== "string") return null;
+  const cocok = POLA_DATA_URL_LAMPIRAN.exec(dataUrl.trim());
+  if (!cocok) return null;
+  const base64 = cocok[2].replace(/\s+/g, "");
+  const ukuranBytes = Math.floor((base64.length * 3) / 4);
+  const batas =
+    cocok[1] === "application/pdf"
+      ? MAKS_UKURAN_LAMPIRAN_PDF_BYTES
+      : MAKS_UKURAN_FOTO_BYTES;
+  if (ukuranBytes <= 0 || ukuranBytes > batas) return null;
+  const mime = cocok[1] === "image/jpg" ? "image/jpeg" : cocok[1];
+  return { mime, base64, ukuranBytes };
+}
+
+/** Simpan/ganti lampiran bukti satu kunci (upsert). */
+export async function simpanFotoLampiran(
+  db: Client,
+  kunci: string,
+  berkas: FotoTerurai,
+): Promise<void> {
+  await db.execute({
+    sql: `INSERT INTO foto_lampiran (kunci, data, mime, ukuran, dibuat_pada)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(kunci) DO UPDATE SET data = excluded.data,
+            mime = excluded.mime, ukuran = excluded.ukuran,
+            dibuat_pada = excluded.dibuat_pada`,
+    args: [kunci, berkas.base64, berkas.mime, berkas.ukuranBytes, new Date().toISOString()],
+  });
+}
+
+/** Ambil lampiran bukti; null bila belum ada. Bentuk baca tabel
+    penuh yang sama dengan ambilFotoBukti (lihat catatan di sana). */
+export async function ambilFotoLampiran(
+  db: Client,
+  kunci: string,
+): Promise<FotoTersimpan | null> {
+  const r = await db.execute('SELECT * FROM "foto_lampiran"');
+  const baris = r.rows.find((x) => String(x.kunci) === kunci);
+  if (!baris) return null;
+  return { base64: String(baris.data), mime: String(baris.mime) };
+}

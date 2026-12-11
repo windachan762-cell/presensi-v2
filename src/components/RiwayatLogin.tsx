@@ -14,6 +14,7 @@ import { bacaSesiLogin, type SesiLogin } from "../lib/sesi-login";
 import { tautanPeta, teksKoordinat } from "../lib/lokasi";
 import { urlSematanPeta, type ProviderPeta } from "../lib/sumber-peta";
 import { useProviderPeta } from "./SumberPeta";
+import AvatarGuru from "./AvatarGuru";
 
 /**
  * Daftar RIWAYAT LOGIN — tampilan menyamai web V1: avatar inisial,
@@ -302,9 +303,12 @@ export default function RiwayatLogin({
             onClick={() => setTerpilih(e)}
             aria-label={`Detail login ${e.nama || ""} ${waktuLogin(e.pada)}`}
           >
-            <span className="rl-avatar" aria-hidden="true">
-              {inisialNama(e.nama)}
-            </span>
+            <AvatarGuru
+              email={e.email}
+              inisial={inisialNama(e.nama)}
+              nama={e.nama || ""}
+              kelas="rl-avatar"
+            />
             <span className="rl-teks">
               <span className="rl-baris-nama">
                 <span className="rl-nama">{namaTampil(e.nama) || "—"}</span>

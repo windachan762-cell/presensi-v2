@@ -8,7 +8,7 @@ import {
 } from "../lib/sesi";
 import { kodeSesi } from "../lib/sesi-tampil";
 import { tautanPeta, teksKoordinat } from "../lib/lokasi";
-import { urlFotoBukti } from "../lib/foto-klien";
+import { kunciLampiranBanding, useFotoBuktiServer, useFotoLampiranServer } from "../lib/foto-klien";
 import {
   bacaBandingKode,
   type BandingTersimpan,
@@ -62,16 +62,26 @@ function formatTanggal(iso: string): string {
    sebagai placeholder jelas, bukan gambar rusak — sama seperti
    Verifikasi. */
 function FotoBesar({ sesi }: { sesi: SesiPresensi }) {
-  const [gagal, setGagal] = useState(false);
-  const src = sesi.fotoId ? urlFotoBukti(sesi.fotoId) : (sesi.fotoDataUrl ?? null);
-  if (src && !gagal) {
+  const [gagalImg, setGagalImg] = useState(false);
+  /* Jalur baca bersama ber-header otorisasi (lib/foto-klien). */
+  const fotoServer = useFotoBuktiServer(sesi.fotoId ?? null);
+  const src = sesi.fotoId ? fotoServer.src : (sesi.fotoDataUrl ?? null);
+  if (sesi.fotoId && fotoServer.memuat) {
+    return (
+      <div className="v-foto-kosong">
+        <CameraIcon />
+        <span>Memuat foto bukti…</span>
+      </div>
+    );
+  }
+  if (src && !gagalImg) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         className="v-foto-besar"
         src={src}
         alt={`Foto bukti ${sesi.guruNama}`}
-        onError={() => setGagal(true)}
+        onError={() => setGagalImg(true)}
       />
     );
   }
@@ -79,11 +89,30 @@ function FotoBesar({ sesi }: { sesi: SesiPresensi }) {
     <div className="v-foto-kosong">
       <CameraIcon />
       <span>
-        {sesi.fotoId
+        {sesi.fotoId && fotoServer.terhapus
           ? "Foto bukti sudah dihapus (lebih dari 60 hari)."
-          : "Foto bukti tidak tersimpan di perangkat ini."}
+          : sesi.fotoId
+            ? "Foto bukti gagal dimuat. Periksa koneksi lalu coba lagi."
+            : "Foto bukti tidak tersimpan di perangkat ini."}
       </span>
     </div>
+  );
+}
+
+/* Foto lampiran banding guru (isi berkasnya kini tersimpan di server
+   sebagai lampiran "banding:<kodeSesi>" — dulu hanya nama berkas). */
+function FotoBanding({ sesi }: { sesi: SesiPresensi }) {
+  const kode = kodeSesi(sesi).replace(/^#/, "");
+  const lampiran = useFotoLampiranServer(kunciLampiranBanding(kode));
+  if (lampiran.memuat || !lampiran.src) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="v-foto-besar"
+      src={lampiran.src}
+      alt={`Foto bukti banding ${sesi.guruNama}`}
+      style={{ marginTop: 10 }}
+    />
   );
 }
 
@@ -290,6 +319,7 @@ export default function DetailSesiModal({
               {banding.alasan ? ` Alasan: ${banding.alasan}` : ""}
               {banding.fotoNama ? ` Foto bukti tambahan: ${banding.fotoNama}.` : ""}
             </span>
+            {banding.fotoNama ? <FotoBanding sesi={sesi} /> : null}
           </div>
         ) : null}
 

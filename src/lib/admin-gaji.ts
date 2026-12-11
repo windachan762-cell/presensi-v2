@@ -7,6 +7,8 @@ export interface GuruGaji {
   id: string;
   nama: string;
   inisial: string;
+  /** Email dataset untuk foto profil (AvatarGuru). */
+  email?: string;
   mapel: string;
   jenjang: string;
   jp: number;

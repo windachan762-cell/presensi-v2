@@ -28,6 +28,8 @@ export interface GuruPiket {
   nama: string;
   inisial: string;
   mapel: string;
+  /** Email dataset untuk foto profil (AvatarGuru). */
+  email?: string;
 }
 
 export interface SesiPiket {
@@ -92,6 +94,7 @@ export function daftarGuruPiket(): GuruPiket[] {
         nama: g.nama,
         inisial: inisialDariNama(g.nama),
         mapel: `${g.mapel} · ${g.jenjang}`,
+        email: g.email,
       });
     }
     for (const e of bacaJadwalGuru()) {
