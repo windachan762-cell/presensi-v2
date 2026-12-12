@@ -7,17 +7,26 @@
  *
  * Isi: pembangunan data DH (guru → mapel → JP per tanggal) dari sesi
  * Di-ACC + penyesuaian + tunjangan jabatan, kolom tanggal grid
- * (periode gajian / kalender bulanan), dan ekspor workbook Excel
- * format DH lewat jalur unduh-berkas (APK folder Download). */
+ * (periode gajian / kalender bulanan), model lembar bersama untuk
+ * PENINJAU berkas dan ekspor workbook Excel format DH lewat jalur
+ * unduh-berkas (APK folder Download) — pratinjau dan berkas terunduh
+ * dibangun dari model yang sama persis, tidak bisa beda isi.
+ * Periode belum terisi tetap bisa ditinjau dan diunduh sebagai
+ * berkas kerangka berpenanda jujur (permintaan user 2026-12-12). */
 
 import {
   bacaJangkar,
   bacaModeGajian,
   labelPeriode,
+  NAMA_BULAN,
   periodeBerjalan,
   periodePertama,
   type PeriodeGajian,
 } from "./periode";
+import type {
+  GuruExcel,
+  PengaturanDokumenExcel,
+} from "../app/admin/rekap/excel";
 import {
   bacaPengaturanHonor,
   bacaPenyesuaian,
@@ -274,24 +283,47 @@ export function bangunRekapDH(
   };
 }
 
+/* ---------- Model lembar: satu sumber peninjau + berkas ---------- */
+
 /**
- * Ekspor Excel format DH untuk daftar guru yang diberikan (halaman
- * Rekap meneruskan daftar tersaring pencariannya; Menu Cepat
- * meneruskan seluruh guru periode berjalan). Mengunduh berkas lewat
- * jalur unduh-berkas dan mengembalikan nama berkasnya.
+ * Model lembar DH siap tampil/unduh. Peninjau (komponen
+ * PeninjauRekapExcel) menggambar model ini; unduhan membangun
+ * workbook dari model yang sama — isi keduanya identik by design.
  */
-export async function eksporExcelRekapDH(opts: {
+export interface ModelLembarRekap {
+  periode: PeriodeGajian;
+  tampilan: TampilanRekap;
+  /** Kolom tanggal tampil (kepala kolom lembar). */
+  kolom: KolomTanggalRekap[];
+  /** Tampilan kalender: perDay diindeks nomor tanggal sebulan. */
+  bulanKalender: boolean;
+  teachers: GuruExcel[];
+  settings: PengaturanDokumenExcel;
+  periodeLabel: string;
+  /** Penanda jujur area data bila belum ada baris guru. */
+  catatanKosong: string | null;
+  signDate: Date;
+  jumlahGuru: number;
+}
+
+export const CATATAN_REKAP_KOSONG =
+  "Belum ada sesi presensi Di-ACC pada periode ini — berkas kerangka, data akan terisi sesudah presensi diverifikasi.";
+
+/**
+ * Bangun model lembar dari daftar guru yang diberikan (halaman Rekap
+ * meneruskan daftar tersaring pencariannya; Menu Cepat meneruskan
+ * seluruh guru periode berjalan). Daftar kosong tetap menghasilkan
+ * model kerangka lengkap berpenanda — bukan penolakan.
+ */
+export function bangunModelLembarRekapDH(opts: {
   periode: PeriodeGajian;
   tampilan: TampilanRekap;
   kolom: KolomTanggalRekap[];
   guru: GuruDH[];
   tarif: number;
-}): Promise<string> {
+  catatanKosong?: string;
+}): ModelLembarRekap {
   const { periode, tampilan, kolom, guru, tarif } = opts;
-  const { bangunWorkbookDH, namaBerkasGajian } = await import(
-    "../app/admin/rekap/excel"
-  );
-  const label = labelPeriode(periode);
   const [py, pm] = periode.dari.split("-").map(Number);
   const bulanKalender = tampilan === "bulanan" || periode.mode === "bulan";
 
@@ -300,7 +332,7 @@ export async function eksporExcelRekapDH(opts: {
   // Pada tampilan kalender, perDay diindeks nomor tanggal sebulan
   // penuh agar JP di luar kolom tampil tetap terhitung di total
   // (persis perilaku repo).
-  const teachers = guru.map((g) => {
+  const teachers: GuruExcel[] = guru.map((g) => {
     const sumberBaris =
       g.baris.length > 0
         ? g.baris
@@ -334,7 +366,11 @@ export async function eksporExcelRekapDH(opts: {
     };
   });
 
-  const wb = await bangunWorkbookDH({
+  return {
+    periode,
+    tampilan,
+    kolom,
+    bulanKalender,
     teachers,
     settings: {
       judulRekap: PENGATURAN_DOKUMEN.judulRekap,
@@ -344,21 +380,66 @@ export async function eksporExcelRekapDH(opts: {
       namaTtd: PENGATURAN_DOKUMEN.namaTtd,
       tarifJp: tarif,
     },
+    periodeLabel: labelPeriode(periode),
+    catatanKosong:
+      teachers.length === 0
+        ? (opts.catatanKosong ?? CATATAN_REKAP_KOSONG)
+        : null,
     signDate: new Date(),
-    daysCount: kolom.length,
-    redDates: kolom.flatMap((k, i) => (k.merah ? [i + 1] : [])),
-    dayNumbers: kolom.map((k) => k.nomor),
-    periodeLabel: label,
-  });
+    jumlahGuru: guru.length,
+  };
+}
 
+/** Unduh workbook Excel dari model lembar (jalur unduh-berkas). */
+export async function unduhModelLembarRekapDH(
+  model: ModelLembarRekap,
+): Promise<string> {
+  const { bangunWorkbookDH, namaBerkasGajian } = await import(
+    "../app/admin/rekap/excel"
+  );
+  const wb = await bangunWorkbookDH({
+    teachers: model.teachers,
+    settings: model.settings,
+    signDate: model.signDate,
+    daysCount: model.kolom.length,
+    redDates: model.kolom.flatMap((k, i) => (k.merah ? [i + 1] : [])),
+    dayNumbers: model.kolom.map((k) => k.nomor),
+    periodeLabel: model.periodeLabel,
+    catatanKosong: model.catatanKosong ?? undefined,
+  });
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const namaBerkas = namaBerkasGajian(periode);
+  const namaBerkas = namaBerkasGajian(model.periode);
   const { unduhBerkas } = await import("./unduh-berkas");
   await unduhBerkas(blob, namaBerkas);
   return namaBerkas;
+}
+
+/** Ekspor langsung tanpa peninjau (tombol Ekspor Excel halaman Rekap). */
+export async function eksporExcelRekapDH(opts: {
+  periode: PeriodeGajian;
+  tampilan: TampilanRekap;
+  kolom: KolomTanggalRekap[];
+  guru: GuruDH[];
+  tarif: number;
+  catatanKosong?: string;
+}): Promise<string> {
+  return unduhModelLembarRekapDH(bangunModelLembarRekapDH(opts));
+}
+
+/** Teks baris kota+tanggal blok tanda tangan (WIB, sama seperti berkas). */
+export function teksKotaTanggalTtd(model: ModelLembarRekap): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(model.signDate);
+  const ambil = (t: string) =>
+    Number(parts.find((p) => p.type === t)?.value || 0);
+  return `${model.settings.kotaTtd} ${ambil("day")} ${NAMA_BULAN[ambil("month") - 1]} ${ambil("year")}`;
 }
 
 /** Periode gajian yang sedang berjalan menurut mode + jangkar setelan. */
@@ -368,40 +449,27 @@ export function periodeRekapBerjalan(): PeriodeGajian {
   return periodeBerjalan(mode, jangkar) ?? periodePertama(jangkar);
 }
 
-export type HasilEksporCepat =
-  | { status: "kosong"; periode: PeriodeGajian }
-  | {
-      status: "berhasil";
-      periode: PeriodeGajian;
-      namaBerkas: string;
-      jumlahGuru: number;
-    };
-
 /**
- * Ekspor Excel rekap periode gajian berjalan (ubin Menu Akses Cepat).
- * Bila belum ada sesi Di-ACC pada periode berjalan, TIDAK mengunduh
- * berkas kosong — mengembalikan status "kosong" agar pemanggil
- * menampilkan popup jujur + jalan ke halaman Rekap.
+ * Model lembar periode gajian berjalan (ubin Menu Akses Cepat membuka
+ * peninjau ini). Periode belum terisi tetap menghasilkan model
+ * kerangka berpenanda — peninjau selalu bisa dibuka.
  */
-export async function eksporExcelRekapPeriodeBerjalan(): Promise<HasilEksporCepat> {
+export function bangunModelRekapPeriodeBerjalan(): {
+  model: ModelLembarRekap;
+  jumlahAcc: number;
+} {
   const periode = periodeRekapBerjalan();
   const sumber = bacaSumberRekap();
   const hasil = bangunRekapDH(periode, sumber);
-  if (hasil.jumlahAcc === 0) {
-    return { status: "kosong", periode };
-  }
   const kolom = bangunKolomRekap(periode, "periode");
-  const namaBerkas = await eksporExcelRekapDH({
-    periode,
-    tampilan: "periode",
-    kolom,
-    guru: hasil.guruDH,
-    tarif: sumber.tarif,
-  });
   return {
-    status: "berhasil",
-    periode,
-    namaBerkas,
-    jumlahGuru: hasil.guruDH.length,
+    model: bangunModelLembarRekapDH({
+      periode,
+      tampilan: "periode",
+      kolom,
+      guru: hasil.guruDH,
+      tarif: sumber.tarif,
+    }),
+    jumlahAcc: hasil.jumlahAcc,
   };
 }

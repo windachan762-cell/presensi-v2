@@ -244,8 +244,14 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin: 24px 0 12px;
+}
+.r-aksi-rekap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .r-kepala-daftar .r-judul-daftar {
   font-size: clamp(17px, 5vw, 20px);

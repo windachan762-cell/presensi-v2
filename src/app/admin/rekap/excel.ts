@@ -83,6 +83,10 @@ export async function bangunWorkbookDH(opts: {
   dayNumbers?: number[];
   /** Label periode gajian — ditulis "Periode: <label>" pada baris 3. */
   periodeLabel?: string;
+  /** Penanda jujur bila belum ada baris guru (periode belum terisi):
+   *  satu baris gabungan miring di area data, kerangka berkas tetap
+   *  lengkap (kop, kepala kolom, JUMLAH TOTAL, tanda tangan). */
+  catatanKosong?: string;
 }): Promise<ExcelJS.Workbook> {
   const { teachers, settings } = opts;
   const tarif = settings.tarifJp;
@@ -274,6 +278,19 @@ export async function bangunWorkbookDH(opts: {
     am.value = totalGuru;
     am.alignment = { horizontal: "center", vertical: "middle" };
   });
+
+  // Periode belum terisi: baris penanda jujur di area data agar
+  // berkas kerangka tidak dikira rekap final yang kosong melompong.
+  if (teachers.length === 0 && opts.catatanKosong) {
+    ws.mergeCells(row, 1, row, LAST);
+    const cell = ws.getCell(row, 1);
+    cell.value = opts.catatanKosong;
+    cell.font = { name: FONT, size: 11, italic: true };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = borderAll;
+    ws.getRow(row).height = 30;
+    row++;
+  }
 
   // Baris JUMLAH TOTAL
   const totalRow = row;

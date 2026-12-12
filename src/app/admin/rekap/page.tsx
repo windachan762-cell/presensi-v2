@@ -57,11 +57,14 @@ import {
 } from "./lib";
 import {
   bangunKolomRekap,
+  bangunModelLembarRekapDH,
   bangunRekapDH,
+  CATATAN_REKAP_KOSONG,
   eksporExcelRekapDH,
   type GuruDH,
   type TampilanRekap,
 } from "../../../lib/rekap-dh";
+import PeninjauRekapExcel from "../../../components/PeninjauRekapExcel";
 import "../admin.css";
 import "../verifikasi.css";
 
@@ -133,6 +136,15 @@ function DownloadIcon() {
   );
 }
 
+function EyeIcon() {
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3.2" />
+    </svg>
+  );
+}
+
 function CloseIcon() {
   return (
     <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -172,6 +184,10 @@ export default function RekapPage() {
   const [cari, setCari] = useState("");
   const [modalGuru, setModalGuru] = useState<GuruDH | null>(null);
   const [mengekspor, setMengekspor] = useState(false);
+  /* Peninjau berkas Excel: model dibangun hidup dari periode +
+     saringan terpilih, jadi ganti periode isi peninjau ikut berubah.
+     Periode kosong tetap bisa ditinjau (kerangka berpenanda). */
+  const [tinjauTerbuka, setTinjauTerbuka] = useState(false);
 
   // Kalender rekap (seksi pengaturan di bawah)
   const [kalTahun, setKalTahun] = useState(2026);
@@ -354,6 +370,28 @@ export default function RekapPage() {
 
   const grandTampil = tampil.reduce((s, g) => s + g.total, 0);
 
+  /* Penanda berkas kosong jujur soal sebabnya: pencarian yang tidak
+     menemukan guru berbeda dari periode yang belum terisi. */
+  const catatanKosong =
+    cari.trim() && guruDH.length > 0
+      ? "Pencarian tidak menemukan guru pada periode ini — berkas kerangka tanpa baris guru."
+      : CATATAN_REKAP_KOSONG;
+
+  const modelTinjau = useMemo(
+    () =>
+      periodeAktif
+        ? bangunModelLembarRekapDH({
+            periode: periodeAktif,
+            tampilan,
+            kolom,
+            guru: tampil,
+            tarif,
+            catatanKosong,
+          })
+        : null,
+    [periodeAktif, tampilan, kolom, tampil, tarif, catatanKosong],
+  );
+
   /* ---------- Ekspor Excel (logika bersama lib/rekap-dh) ---------- */
 
   async function eksporExcel() {
@@ -366,6 +404,7 @@ export default function RekapPage() {
         kolom,
         guru: tampil,
         tarif,
+        catatanKosong,
       });
     } catch (e) {
       const { mintaPopupHasil } = await import("../../../lib/popup-hasil");
@@ -538,14 +577,24 @@ export default function RekapPage() {
             {periodeAktif ? ` • ${labelPeriode(periodeAktif)}` : ""}
           </div>
         </div>
-        <button
-          type="button"
-          className="a-btn a-btn-oranye"
-          onClick={eksporExcel}
-          disabled={tampil.length === 0 || mengekspor}
-        >
-          <DownloadIcon /> {mengekspor ? "Menyiapkan..." : "Ekspor Excel"}
-        </button>
+        <div className="r-aksi-rekap">
+          <button
+            type="button"
+            className="a-btn a-btn-outline"
+            onClick={() => setTinjauTerbuka(true)}
+            disabled={!periodeAktif}
+          >
+            <EyeIcon /> Tinjau
+          </button>
+          <button
+            type="button"
+            className="a-btn a-btn-oranye"
+            onClick={eksporExcel}
+            disabled={mengekspor}
+          >
+            <DownloadIcon /> {mengekspor ? "Menyiapkan..." : "Ekspor Excel"}
+          </button>
+        </div>
       </div>
 
       <main>
@@ -556,7 +605,8 @@ export default function RekapPage() {
         ) : tampil.length === 0 ? (
           <div className="a-card">
             <p className="a-kosong">
-              Tidak ada sesi Di-ACC pada periode ini.
+              Tidak ada sesi Di-ACC pada periode ini. Berkas Excel-nya
+              tetap bisa ditinjau lewat tombol Tinjau di atas.
             </p>
           </div>
         ) : (
@@ -813,6 +863,13 @@ export default function RekapPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {tinjauTerbuka && modelTinjau ? (
+        <PeninjauRekapExcel
+          model={modelTinjau}
+          onTutup={() => setTinjauTerbuka(false)}
+        />
       ) : null}
 
       <AdminNav />

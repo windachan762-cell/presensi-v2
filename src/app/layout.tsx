@@ -40,6 +40,7 @@ import "../components/mode-switch.css";
 import "../components/nav-progress.css";
 import "../components/notif.css";
 import "../components/pdf-viewer.css";
+import "../components/peninjau-rekap.css";
 import "../components/potong-foto.css";
 import "../components/preferensi-notifikasi.css";
 import "../components/riwayat-login.css";

@@ -26,7 +26,12 @@ import {
   type CatatanGagalSinkron,
 } from "../../lib/sinkron-server";
 import { hariIniWIB, labelPeriode, labelTanggalLengkap } from "../../lib/periode";
-import { periodeRekapBerjalan } from "../../lib/rekap-dh";
+import {
+  bangunModelRekapPeriodeBerjalan,
+  periodeRekapBerjalan,
+  type ModelLembarRekap,
+} from "../../lib/rekap-dh";
+import PeninjauRekapExcel from "../../components/PeninjauRekapExcel";
 import { KUNCI_MODE } from "./pengaturan/bagian";
 import "./admin.css";
 import "./beranda.css";
@@ -414,9 +419,11 @@ export default function BerandaAdminPage() {
      hardcoded "Senin, 7 Desember 2026"). */
   const [tanggalLabel, setTanggalLabel] = useState("");
   /* Ubin Ekspor Excel Rekap: label periode gajian berjalan +
-     keadaan menyiapkan (anti dobel ketuk). */
+     model peninjau berkas (dibangun segar saat ubin diketuk;
+     periode kosong tetap bisa ditinjau sebagai kerangka). */
   const [labelPeriodeBerjalan, setLabelPeriodeBerjalan] = useState("");
-  const [mengeksporRekap, setMengeksporRekap] = useState(false);
+  const [modelTinjauRekap, setModelTinjauRekap] =
+    useState<ModelLembarRekap | null>(null);
 
   useEffect(() => {
     /* Muat ulang sesudah tarikan server selesai / realtime berubah:
@@ -462,46 +469,13 @@ export default function BerandaAdminPage() {
     };
   }, []);
 
-  /* Ketuk ubin Ekspor Excel Rekap: unduh Excel DH periode gajian
-     berjalan (logika bersama lib/rekap-dh, identik tombol halaman
-     Rekap). Belum ada sesi Di-ACC -> popup jujur + jalan ke Rekap,
-     bukan berkas kosong. */
-  async function eksporExcelRekapCepat() {
-    if (mengeksporRekap) return;
-    setMengeksporRekap(true);
-    try {
-      const { eksporExcelRekapPeriodeBerjalan } = await import(
-        "../../lib/rekap-dh"
-      );
-      const { mintaPopupHasil } = await import("../../lib/popup-hasil");
-      const hasil = await eksporExcelRekapPeriodeBerjalan();
-      if (hasil.status === "kosong") {
-        mintaPopupHasil({
-          sukses: false,
-          judul: "Belum Ada Data Rekap",
-          pesan: `Periode berjalan (${labelPeriode(hasil.periode)}) belum mempunyai sesi presensi Di-ACC, jadi belum ada rekap yang bisa diekspor. Untuk mengekspor periode lain, buka halaman Rekap dan pilih periodenya di sana.`,
-          aksi: { label: "Buka Rekap", href: "/admin/rekap" },
-        });
-      } else {
-        mintaPopupHasil({
-          sukses: true,
-          judul: "Ekspor Excel Berhasil",
-          pesan: `Berkas ${hasil.namaBerkas} (${labelPeriode(hasil.periode)}, ${hasil.jumlahGuru} guru) sudah diunduh.`,
-        });
-      }
-    } catch (e) {
-      const { mintaPopupHasil } = await import("../../lib/popup-hasil");
-      mintaPopupHasil({
-        sukses: false,
-        judul: "Ekspor Excel Gagal",
-        pesan:
-          e instanceof Error && e.message
-            ? e.message
-            : "Terjadi kesalahan tak terduga saat membuat berkas Excel.",
-      });
-    } finally {
-      setMengeksporRekap(false);
-    }
+  /* Ketuk ubin Ekspor Excel Rekap: buka PENINJAU berkas periode
+     gajian berjalan dulu (unduh dari dalam peninjau). Periode belum
+     terisi tetap ditinjau sebagai kerangka berpenanda — bukan popup
+     penolakan (permintaan user 2026-12-12). */
+  function tinjauExcelRekapCepat() {
+    const { model } = bangunModelRekapPeriodeBerjalan();
+    setModelTinjauRekap(model);
   }
 
   return (
@@ -599,9 +573,7 @@ export default function BerandaAdminPage() {
       <button
         type="button"
         className="ab-ubin ab-ubin-lebar ab-ubin-tombol"
-        onClick={eksporExcelRekapCepat}
-        disabled={mengeksporRekap}
-        aria-busy={mengeksporRekap}
+        onClick={tinjauExcelRekapCepat}
       >
         <span className="ab-ikon-kotak ab-ikon-besar ab-ikon-peach">
           <DownloadIcon />
@@ -609,11 +581,9 @@ export default function BerandaAdminPage() {
         <span className="ab-ubin-teks">
           <span className="ab-ubin-label">Ekspor Excel Rekap</span>
           <span className="ab-ubin-sub">
-            {mengeksporRekap
-              ? "Menyiapkan berkas Excel…"
-              : labelPeriodeBerjalan
-                ? `Periode berjalan ${labelPeriodeBerjalan} — ketuk untuk unduh`
-                : "Rekap honor periode berjalan — ketuk untuk unduh"}
+            {labelPeriodeBerjalan
+              ? `Periode berjalan ${labelPeriodeBerjalan} — ketuk untuk tinjau & unduh`
+              : "Rekap honor periode berjalan — ketuk untuk tinjau & unduh"}
           </span>
         </span>
       </button>
@@ -655,6 +625,13 @@ export default function BerandaAdminPage() {
           ))
         )}
       </div>
+
+      {modelTinjauRekap ? (
+        <PeninjauRekapExcel
+          model={modelTinjauRekap}
+          onTutup={() => setModelTinjauRekap(null)}
+        />
+      ) : null}
 
       <AdminNav aktif="beranda" />
     </div>
