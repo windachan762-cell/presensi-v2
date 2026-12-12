@@ -156,6 +156,21 @@ a.ab-stat:active { transform: scale(0.98); }
   margin-top: clamp(10px, 3vw, 14px);
   text-decoration: none;
 }
+/* Ubin lebar berbentuk tombol (Ekspor Excel Rekap): reset gaya
+   tombol bawaan agar identik ubin tautan; keadaan menyiapkan
+   terlihat redup dan tidak bisa diketuk dobel. */
+button.ab-ubin-tombol {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+button.ab-ubin-tombol:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
 .ab-ubin-teks { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ab-ubin-sub {
   font-size: clamp(12px, 3.4vw, 13.5px);

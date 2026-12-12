@@ -23,6 +23,9 @@ export interface PermintaanPopupHasil {
   judul: string;
   /** Penyebab/penjelasan — untuk gagal: penyebab spesifik proses. */
   pesan?: string;
+  /** Tombol aksi opsional di samping "Mengerti" (mis. jalan ke
+      halaman Rekap saat ekspor periode berjalan belum ada data). */
+  aksi?: { label: string; href: string };
 }
 
 export interface PopupHasil extends PermintaanPopupHasil {
@@ -62,6 +65,10 @@ export function buatAntreanPopup(): AntreanPopup {
         sukses: p.sukses === true,
         judul: String(p.judul ?? ""),
         pesan: p.pesan ? String(p.pesan) : undefined,
+        aksi:
+          p.aksi && p.aksi.label && p.aksi.href
+            ? { label: String(p.aksi.label), href: String(p.aksi.href) }
+            : undefined,
       };
       isi.push(item);
       beritahu();

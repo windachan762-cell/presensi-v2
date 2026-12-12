@@ -25,7 +25,8 @@ import {
   bacaCatatanGagalSinkron,
   type CatatanGagalSinkron,
 } from "../../lib/sinkron-server";
-import { hariIniWIB, labelTanggalLengkap } from "../../lib/periode";
+import { hariIniWIB, labelPeriode, labelTanggalLengkap } from "../../lib/periode";
+import { periodeRekapBerjalan } from "../../lib/rekap-dh";
 import { KUNCI_MODE } from "./pengaturan/bagian";
 import "./admin.css";
 import "./beranda.css";
@@ -297,6 +298,23 @@ function LockResetIcon() {
   );
 }
 
+function DownloadIcon() {
+  return (
+    <svg width={24} height={24}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 4v10.5m0 0 4.2-4.2M12 14.5 7.8 10.3" />
+      <path d="M4.5 19.5h15" />
+    </svg>
+  );
+}
+
 function BookIcon() {
   return (
     <svg width={24} height={24}
@@ -395,6 +413,10 @@ export default function BerandaAdminPage() {
   /* Tanggal kepala halaman = hari ini WIB sebenarnya (F4 — dulu
      hardcoded "Senin, 7 Desember 2026"). */
   const [tanggalLabel, setTanggalLabel] = useState("");
+  /* Ubin Ekspor Excel Rekap: label periode gajian berjalan +
+     keadaan menyiapkan (anti dobel ketuk). */
+  const [labelPeriodeBerjalan, setLabelPeriodeBerjalan] = useState("");
+  const [mengeksporRekap, setMengeksporRekap] = useState(false);
 
   useEffect(() => {
     /* Muat ulang sesudah tarikan server selesai / realtime berubah:
@@ -402,6 +424,7 @@ export default function BerandaAdminPage() {
        kosong sampai halaman dimuat ulang manual. */
     const muat = () => {
     setTanggalLabel(labelTanggalLengkap(hariIniWIB()));
+    setLabelPeriodeBerjalan(labelPeriode(periodeRekapBerjalan()));
     setMenunggu(hitungMenungguVerifikasi());
     // Guru Aktif: hanya guru aktif===true, yang terhapus dikeluarkan
     // (gabungGuru menerima daftar tombstone terhapus).
@@ -438,6 +461,48 @@ export default function BerandaAdminPage() {
       window.removeEventListener("focus", segarkanGagal);
     };
   }, []);
+
+  /* Ketuk ubin Ekspor Excel Rekap: unduh Excel DH periode gajian
+     berjalan (logika bersama lib/rekap-dh, identik tombol halaman
+     Rekap). Belum ada sesi Di-ACC -> popup jujur + jalan ke Rekap,
+     bukan berkas kosong. */
+  async function eksporExcelRekapCepat() {
+    if (mengeksporRekap) return;
+    setMengeksporRekap(true);
+    try {
+      const { eksporExcelRekapPeriodeBerjalan } = await import(
+        "../../lib/rekap-dh"
+      );
+      const { mintaPopupHasil } = await import("../../lib/popup-hasil");
+      const hasil = await eksporExcelRekapPeriodeBerjalan();
+      if (hasil.status === "kosong") {
+        mintaPopupHasil({
+          sukses: false,
+          judul: "Belum Ada Data Rekap",
+          pesan: `Periode berjalan (${labelPeriode(hasil.periode)}) belum mempunyai sesi presensi Di-ACC, jadi belum ada rekap yang bisa diekspor. Untuk mengekspor periode lain, buka halaman Rekap dan pilih periodenya di sana.`,
+          aksi: { label: "Buka Rekap", href: "/admin/rekap" },
+        });
+      } else {
+        mintaPopupHasil({
+          sukses: true,
+          judul: "Ekspor Excel Berhasil",
+          pesan: `Berkas ${hasil.namaBerkas} (${labelPeriode(hasil.periode)}, ${hasil.jumlahGuru} guru) sudah diunduh.`,
+        });
+      }
+    } catch (e) {
+      const { mintaPopupHasil } = await import("../../lib/popup-hasil");
+      mintaPopupHasil({
+        sukses: false,
+        judul: "Ekspor Excel Gagal",
+        pesan:
+          e instanceof Error && e.message
+            ? e.message
+            : "Terjadi kesalahan tak terduga saat membuat berkas Excel.",
+      });
+    } finally {
+      setMengeksporRekap(false);
+    }
+  }
 
   return (
     <div className="a-shell">
@@ -531,6 +596,27 @@ export default function BerandaAdminPage() {
           </Link>
         ))}
       </div>
+      <button
+        type="button"
+        className="ab-ubin ab-ubin-lebar ab-ubin-tombol"
+        onClick={eksporExcelRekapCepat}
+        disabled={mengeksporRekap}
+        aria-busy={mengeksporRekap}
+      >
+        <span className="ab-ikon-kotak ab-ikon-besar ab-ikon-peach">
+          <DownloadIcon />
+        </span>
+        <span className="ab-ubin-teks">
+          <span className="ab-ubin-label">Ekspor Excel Rekap</span>
+          <span className="ab-ubin-sub">
+            {mengeksporRekap
+              ? "Menyiapkan berkas Excel…"
+              : labelPeriodeBerjalan
+                ? `Periode berjalan ${labelPeriodeBerjalan} — ketuk untuk unduh`
+                : "Rekap honor periode berjalan — ketuk untuk unduh"}
+          </span>
+        </span>
+      </button>
       <Link href="/admin/riwayat" className="ab-ubin ab-ubin-lebar">
         <span className="ab-ikon-kotak ab-ikon-besar ab-ikon-mint">
           <HistoryIcon />

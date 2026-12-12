@@ -65,9 +65,25 @@ export default function PopupHasilGlobal() {
         </div>
         <h2 className="ph-judul">{aktif.judul}</h2>
         {aktif.pesan ? <p className="ph-pesan">{aktif.pesan}</p> : null}
-        <button type="button" className="ph-tombol" onClick={tutup} autoFocus>
-          Mengerti
-        </button>
+        {aktif.aksi ? (
+          <div className="ph-aksi-baris">
+            <button type="button" className="ph-tombol ph-tombol-outline" onClick={tutup}>
+              Mengerti
+            </button>
+            <a
+              className="ph-tombol ph-tombol-aksi"
+              href={aktif.aksi.href}
+              onClick={tutup}
+              autoFocus
+            >
+              {aktif.aksi.label}
+            </a>
+          </div>
+        ) : (
+          <button type="button" className="ph-tombol" onClick={tutup} autoFocus>
+            Mengerti
+          </button>
+        )}
       </div>
     </div>
   );

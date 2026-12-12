@@ -1,5 +1,5 @@
 "use client";
-import { bandingNamaAbjad, namaTampil } from "../../../lib/nama-gelar";
+import { namaTampil } from "../../../lib/nama-gelar";
 import { EVENT_SINKRON_SERVER } from "../../../lib/sinkron-server";
 
 import { useEffect, useMemo, useState } from "react";
@@ -30,13 +30,12 @@ import {
   labelPenyesuaian,
   type PenyesuaianGuru,
 } from "../../../lib/pengaturan-honor";
-import { jpEfektifSesi, type SesiPresensi } from "../../../lib/sesi";
+import type { SesiPresensi } from "../../../lib/sesi";
 import { bacaSesiGabungan } from "../../../lib/sesi-tampil";
 import { bacaDaftarIzin } from "../../../lib/izin";
 import {
   bacaJabatan,
   bacaPenugasanJabatan,
-  tunjanganJabatanGuru,
   type Jabatan,
   type PetaJabatanGuru,
 } from "../../../lib/jabatan";
@@ -52,13 +51,17 @@ import {
   kalenderBawaan,
   kalenderUntuk,
   kunciBulanKalender,
-  PENGATURAN_DOKUMEN,
   simpanKalender,
   hapusKalender,
-  slugInti,
-  tanggalRentang,
   type KalenderRekap,
 } from "./lib";
+import {
+  bangunKolomRekap,
+  bangunRekapDH,
+  eksporExcelRekapDH,
+  type GuruDH,
+  type TampilanRekap,
+} from "../../../lib/rekap-dh";
 import "../admin.css";
 import "../verifikasi.css";
 
@@ -138,37 +141,10 @@ function CloseIcon() {
   );
 }
 
-/* ---------- Model DH ---------- */
+/* Model DH + perhitungan + ekspor: satu logika bersama di
+   lib/rekap-dh (dipakai juga ubin Ekspor Excel Rekap Menu Cepat). */
 
-interface KolomTanggal {
-  nomor: number;
-  ymd: string | null;
-  merah: boolean;
-}
-
-interface BarisMapelDH {
-  mapel: string;
-  jenjang: string;
-  /** ymd -> JP dibayar + penanda JP Tidak Selesai. */
-  perTanggal: Map<string, { jp: number; takSelesai: boolean }>;
-  totalJp: number;
-}
-
-interface GuruDH {
-  nama: string;
-  slug: string;
-  baris: BarisMapelDH[];
-  totalJp: number;
-  honor: number;
-  tunjangan: number;
-  bonus: number;
-  potongan: number;
-  entri: PenyesuaianGuru[];
-  total: number;
-  adaTakSelesai: boolean;
-}
-
-type Tampilan = "periode" | "bulanan";
+type Tampilan = TampilanRekap;
 
 function tanggalPanjang(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -327,178 +303,44 @@ export default function RekapPage() {
   }, [tampilan, kunciBulan, kunciPeriode, mode, jangkar]);
 
   /* Kolom tanggal grid mengikuti tampilan & kalender rekap. */
-  const kolom: KolomTanggal[] = useMemo(() => {
-    if (!periodeAktif) return [];
-    const [y, m] = periodeAktif.dari.split("-").map(Number);
-    const bulanKalender =
-      tampilan === "bulanan" || periodeAktif.mode === "bulan";
-    if (bulanKalender) {
-      const kal =
-        petaKalender[kunciBulanKalender(y, m - 1)] ??
-        kalenderUntuk(y, m - 1);
-      const dalamBulan = hariDalamBulan(y, m - 1);
-      return Array.from({ length: kal.days }, (_, i) => {
-        const d = i + 1;
+  const kolom = useMemo(
+    () =>
+      periodeAktif
+        ? bangunKolomRekap(periodeAktif, tampilan, petaKalender)
+        : [],
+    [periodeAktif, tampilan, petaKalender],
+  );
+
+  /* Bangun data DH dari sesi Di-ACC dalam rentang periode aktif
+     (logika bersama lib/rekap-dh). */
+  const { guruDH, totalJp, persenHadir, totalPiket, grandTotal } =
+    useMemo(() => {
+      if (!periodeAktif) {
         return {
-          nomor: d,
-          ymd:
-            d <= dalamBulan
-              ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-              : null,
-          merah: kal.red.includes(d),
+          guruDH: [] as GuruDH[],
+          totalJp: 0,
+          persenHadir: 0,
+          totalPiket: 0,
+          grandTotal: 0,
         };
-      });
-    }
-    return tanggalRentang(periodeAktif.dari, periodeAktif.sampai).map((ymd) => {
-      const dt = new Date(ymdKeMsUtc(ymd));
-      return {
-        nomor: Number(ymd.slice(8, 10)),
-        ymd,
-        merah: dt.getUTCDay() === 0,
-      };
-    });
-  }, [periodeAktif, tampilan, petaKalender]);
-
-  function ymdKeMsUtc(ymd: string): number {
-    const [y, m, d] = ymd.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  }
-
-  /* Bangun data DH dari sesi Di-ACC dalam rentang periode aktif. */
-  const { guruDH, totalJp, persenHadir, totalPiket, grandTotal } = useMemo(() => {
-    const kosong = {
-      guruDH: [] as GuruDH[],
-      totalJp: 0,
-      persenHadir: 0,
-      totalPiket: 0,
-      grandTotal: 0,
-    };
-    if (!periodeAktif) return kosong;
-    const { dari, sampai } = periodeAktif;
-    const dalamRentang = (s: SesiPresensi) =>
-      s.tanggal >= dari && s.tanggal < sampai;
-    const sesiRentang = semuaSesi.filter(dalamRentang);
-    const acc = sesiRentang.filter((s) => s.statusVerifikasi === "acc");
-
-    const perGuru = new Map<
-      string,
-      { nama: string; sesi: SesiPresensi[] }
-    >();
-    for (const s of acc) {
-      const kunci = slugInti(s.guruNama);
-      const ada = perGuru.get(kunci);
-      if (ada) ada.sesi.push(s);
-      else perGuru.set(kunci, { nama: s.guruNama, sesi: [s] });
-    }
-    // Guru tanpa sesi Di-ACC tetapi punya penyesuaian periode ini
-    // tetap tampil (barisnya kosong, totalnya dari penyesuaian).
-    for (const p of semuaPenyesuaian) {
-      if (p.tanggal < dari || p.tanggal >= sampai) continue;
-      // guruId penyesuaian adalah slug inti pada dataset V2.
-      if (!perGuru.has(p.guruId)) {
-        perGuru.set(p.guruId, { nama: namaDariSlug(p.guruId), sesi: [] });
       }
-    }
-
-    const hasil: GuruDH[] = [];
-    for (const [slug, g] of Array.from(perGuru.entries())) {
-      const barisMap = new Map<string, BarisMapelDH>();
-      let adaTakSelesai = false;
-      for (const s of g.sesi) {
-        const kunciMapel = `${s.mapel}||${s.jenjang ?? ""}`;
-        let baris = barisMap.get(kunciMapel);
-        if (!baris) {
-          baris = {
-            mapel: s.mapel,
-            jenjang: s.jenjang ?? "",
-            perTanggal: new Map(),
-            totalJp: 0,
-          };
-          barisMap.set(kunciMapel, baris);
-        }
-        const jp = jpEfektifSesi(s);
-        const takSelesai = Boolean(s.hasilBeku && s.hasilBeku.jpHangus > 0);
-        if (takSelesai) adaTakSelesai = true;
-        const sel = baris.perTanggal.get(s.tanggal) ?? { jp: 0, takSelesai: false };
-        sel.jp += jp;
-        sel.takSelesai = sel.takSelesai || takSelesai;
-        baris.perTanggal.set(s.tanggal, sel);
-        baris.totalJp += jp;
-      }
-      const baris = Array.from(barisMap.values()).sort((a, b) =>
-        a.mapel.localeCompare(b.mapel, "id-ID")
-      );
-      const totalJpGuru = baris.reduce((s, b) => s + b.totalJp, 0);
-      const honor = totalJpGuru * tarif;
-
-      const idKandidat = new Set<string>([
-        slug,
-        ...g.sesi.map((s) => s.guruId).filter((x): x is string => Boolean(x)),
-      ]);
-      const entri = semuaPenyesuaian.filter(
-        (p) =>
-          idKandidat.has(p.guruId) && p.tanggal >= dari && p.tanggal < sampai
-      );
-      const bonus = entri
-        .filter((p) => p.jenis === "bonus")
-        .reduce((s, p) => s + p.nominal, 0);
-      const potongan = entri
-        .filter((p) => p.jenis === "potongan")
-        .reduce((s, p) => s + p.nominal, 0);
-
-      const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
-      /* Aturan tunggal tunjangan (lib/jabatan) — identik dengan
-         aturan Rekap DH sebelumnya, kini dipakai semua permukaan. */
-      const tunjangan = tunjanganJabatanGuru(
-        ga ?? { nama: g.nama, tunjanganJabatan: 0 },
+      return bangunRekapDH(periodeAktif, {
+        semuaSesi,
+        semuaPenyesuaian,
+        tarif,
+        guruAdmin,
         katalogJabatan,
         penugasanJabatan,
-      ).nominal;
-
-      hasil.push({
-        nama: g.nama,
-        slug,
-        baris,
-        totalJp: totalJpGuru,
-        honor,
-        tunjangan,
-        bonus,
-        potongan,
-        entri,
-        total: honor + tunjangan + bonus - potongan,
-        adaTakSelesai,
       });
-    }
-    hasil.sort((a, b) => bandingNamaAbjad(a.nama, b.nama));
-
-    return {
-      guruDH: hasil,
-      totalJp: acc.reduce((s, x) => s + jpEfektifSesi(x), 0),
-      persenHadir:
-        sesiRentang.length > 0
-          ? Math.round((acc.length / sesiRentang.length) * 100)
-          : 0,
-      totalPiket: acc.filter((s) => s.jenis === "piket").length,
-      grandTotal: hasil.reduce((s, g) => s + g.total, 0),
-    };
-  }, [
-    periodeAktif,
-    semuaSesi,
-    semuaPenyesuaian,
-    tarif,
-    guruAdmin,
-    katalogJabatan,
-    penugasanJabatan,
-  ]);
-
-  function namaDariSlug(slug: string): string {
-    const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
-    if (ga) return ga.nama;
-    return slug
-      .split("-")
-      .map((k) => k.charAt(0).toUpperCase() + k.slice(1))
-      .join(" ");
-  }
+    }, [
+      periodeAktif,
+      semuaSesi,
+      semuaPenyesuaian,
+      tarif,
+      guruAdmin,
+      katalogJabatan,
+      penugasanJabatan,
+    ]);
 
   const tampil = useMemo(() => {
     const kata = cari.trim().toLowerCase();
@@ -512,84 +354,19 @@ export default function RekapPage() {
 
   const grandTampil = tampil.reduce((s, g) => s + g.total, 0);
 
-  /* ---------- Ekspor Excel (ExcelJS, format DH persis repo) ---------- */
+  /* ---------- Ekspor Excel (logika bersama lib/rekap-dh) ---------- */
 
   async function eksporExcel() {
     if (!periodeAktif || mengekspor) return;
     setMengekspor(true);
     try {
-      const { bangunWorkbookDH, namaBerkasGajian } = await import("./excel");
-      const label = labelPeriode(periodeAktif);
-      const [py, pm] = periodeAktif.dari.split("-").map(Number);
-      const bulanKalender =
-        tampilan === "bulanan" || periodeAktif.mode === "bulan";
-
-      // Data yang sama dengan grid DH halaman, dibentuk per guru/mapel
-      // dengan perDay mengikuti kolom tanggal grid (pola RekapTeacher
-      // repo). Pada tampilan kalender, perDay diindeks nomor tanggal
-      // sebulan penuh agar JP di luar kolom tampil tetap terhitung di
-      // total (persis perilaku repo).
-      const teachers = tampil.map((g) => {
-        const sumber =
-          g.baris.length > 0
-            ? g.baris
-            : [
-                {
-                  mapel: "",
-                  jenjang: "",
-                  perTanggal: new Map<
-                    string,
-                    { jp: number; takSelesai: boolean }
-                  >(),
-                  totalJp: 0,
-                },
-              ];
-        return {
-          nama: g.nama,
-          tunjangan: g.tunjangan,
-          bonus: g.bonus,
-          potongan: g.potongan,
-          baris: sumber.map((b) => {
-            let perDay: number[];
-            if (bulanKalender) {
-              perDay = new Array(hariDalamBulan(py, pm - 1)).fill(0);
-              b.perTanggal.forEach((v, ymd) => {
-                perDay[Number(ymd.slice(8, 10)) - 1] += v.jp;
-              });
-            } else {
-              perDay = kolom.map((k) =>
-                k.ymd ? (b.perTanggal.get(k.ymd)?.jp ?? 0) : 0
-              );
-            }
-            return { mapel: b.mapel, jenjang: b.jenjang, perDay };
-          }),
-        };
+      await eksporExcelRekapDH({
+        periode: periodeAktif,
+        tampilan,
+        kolom,
+        guru: tampil,
+        tarif,
       });
-
-      const wb = await bangunWorkbookDH({
-        teachers,
-        settings: {
-          judulRekap: PENGATURAN_DOKUMEN.judulRekap,
-          namaYayasan: PENGATURAN_DOKUMEN.namaYayasan,
-          kotaTtd: PENGATURAN_DOKUMEN.kotaTtd,
-          jabatanTtd: PENGATURAN_DOKUMEN.jabatanTtd,
-          namaTtd: PENGATURAN_DOKUMEN.namaTtd,
-          tarifJp: tarif,
-        },
-        signDate: new Date(),
-        daysCount: kolom.length,
-        redDates: kolom.flatMap((k, i) => (k.merah ? [i + 1] : [])),
-        dayNumbers: kolom.map((k) => k.nomor),
-        periodeLabel: label,
-      });
-
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      const namaBerkas = namaBerkasGajian(periodeAktif);
-      const { unduhBerkas } = await import("../../../lib/unduh-berkas");
-      await unduhBerkas(blob, namaBerkas);
     } catch (e) {
       const { mintaPopupHasil } = await import("../../../lib/popup-hasil");
       mintaPopupHasil({
