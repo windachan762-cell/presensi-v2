@@ -1,158 +1,362 @@
-/* Peninjau berkas Excel rekap DH — lembar pratinjau persis berkas.
-   Dimuat di layout akar (aturan anti-kilatan gaya). */
+/* Peninjau berkas Excel rekap DH — lembar pratinjau dokumen resmi.
+   Dimuat di layout akar (aturan anti-kilatan gaya).
+   Rancang ulang 2026-12-12 (permintaan user "tampilan ui uxnya
+   dirubah lebih bagus"): kop bergaris ganda, kepala kolom + nama
+   guru melekat saat digulir, baris guru berkelompok, angka
+   akuntansi rata kanan, total menonjol, kaki tombol melekat. */
 
+@keyframes pr-masuk-latar {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pr-masuk-lembar {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .pr-latar {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(13, 26, 20, 0.58);
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  animation: pr-masuk-latar 200ms ease-out;
 }
 @media (min-width: 720px) {
   .pr-latar { align-items: center; padding: 20px; }
 }
 .pr-lembar {
-  background: #f4f6f5;
+  background: #eef2ef;
   width: 100%;
   max-width: 1080px;
   height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: pr-masuk-lembar 240ms ease-out;
 }
 @media (min-width: 720px) {
   .pr-lembar {
     height: auto;
     max-height: calc(100dvh - 40px);
-    border-radius: 20px;
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(13, 26, 20, 0.35);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .pr-latar, .pr-lembar { animation: none; }
+}
+
+/* ---------- Kepala ---------- */
 .pr-kepala {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px 12px;
+  padding: 14px 16px 12px;
   background: #fff;
-  border-bottom: 1px solid #e3eae6;
+  border-bottom: 1px solid #dde6df;
 }
+.pr-kepala-teks { min-width: 0; }
 .pr-kepala h2 {
   margin: 0;
   font-size: clamp(17px, 5vw, 20px);
+  line-height: 1.25;
   color: #14201c;
 }
-.pr-kepala p {
-  margin: 3px 0 0;
-  font-size: clamp(12.5px, 3.5vw, 13.5px);
-  color: #5b6b66;
+.pr-chip-baris {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.pr-chip {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #eef4ef;
+  color: #33503c;
+  border: 1px solid #d5e2d8;
+}
+.pr-chip-awas {
+  background: #fdf3e0;
+  color: #7a5410;
+  border-color: #eed9ae;
+}
+.pr-chip-ok {
+  background: #e3f2e4;
+  color: #1e5c2e;
+  border-color: #bfe0c4;
 }
 .pr-x {
   flex: none;
   width: 48px;
   height: 48px;
-  border: none;
+  border: 1px solid #dde6df;
   border-radius: 12px;
-  background: transparent;
-  color: #44534d;
+  background: #f7faf7;
+  color: #33463c;
   cursor: pointer;
   display: grid;
   place-items: center;
 }
+.pr-x:active { background: #e8efe9; }
+
+/* ---------- Ringkasan ---------- */
+.pr-ringkasan {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #fff;
+  border-bottom: 1px solid #dde6df;
+}
+.pr-ringkas-item {
+  background: #f4f8f4;
+  border: 1px solid #e0eae1;
+  border-radius: 12px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.pr-ringkas-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6b62;
+}
+.pr-ringkas-item strong {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(14px, 4vw, 17px);
+  color: #14201c;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-ringkas-total {
+  background: #1e4630;
+  border-color: #1e4630;
+}
+.pr-ringkas-total .pr-ringkas-label { color: #a9c8b2; }
+.pr-ringkas-total strong { color: #fff; }
+
+/* ---------- Kertas dokumen ---------- */
 .pr-gulir {
   flex: 1;
   overflow: auto;
-  padding: 14px;
+  padding: 14px 12px 18px;
   -webkit-overflow-scrolling: touch;
 }
 .pr-kertas {
   background: #fff;
-  border: 1px solid #dfe7e2;
-  border-radius: 10px;
-  padding: 18px 14px 22px;
+  border: 1px solid #d8e2da;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(20, 40, 28, 0.07);
+  padding: 18px 12px 22px;
+}
+.pr-kop {
+  text-align: center;
+  border-bottom: 4px double #1e4630;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
 }
 .pr-judul {
-  text-align: center;
-  font-weight: 800;
-  font-size: 15px;
-  letter-spacing: 0.01em;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  font-size: clamp(15px, 4.4vw, 19px);
+  letter-spacing: 0.02em;
   color: #14201c;
   line-height: 1.35;
+  text-wrap: balance;
+}
+.pr-yayasan {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(12.5px, 3.6vw, 15px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #33503c;
+  margin-top: 3px;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 .pr-periode {
-  text-align: center;
+  display: inline-block;
+  margin-top: 9px;
   font-weight: 700;
   font-size: 13px;
-  color: #14201c;
-  margin: 2px 0 12px;
+  color: #1e4630;
+  background: #eef4ef;
+  border: 1px solid #d5e2d8;
+  border-radius: 999px;
+  padding: 5px 14px;
 }
-/* Tabel digeser di dalam wadahnya saja — halaman tidak ikut menyamping. */
+.pr-petunjuk-geser {
+  margin: 0 2px 8px;
+  font-size: 12px;
+  color: #5b6b62;
+  line-height: 1.45;
+}
+@media (min-width: 720px) {
+  .pr-petunjuk-geser { display: none; }
+}
+
+/* Tabel digeser di dalam wadahnya saja — halaman tidak ikut
+   menyamping. Wadah juga wadah gulir tegak agar kepala kolom
+   melekat (sticky) selama tabel digulir. */
 .pr-tabel-bungkus {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: 58dvh;
+  border: 1px solid #c3d2c7;
+  border-radius: 8px;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .pr-tabel {
-  border-collapse: collapse;
-  font-size: 11.5px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
   color: #14201c;
   white-space: nowrap;
+  --pr-tinggi-kepala-1: 40px;
+  --pr-tinggi-kepala-2: 28px;
+  --pr-lebar-no: 40px;
 }
 .pr-tabel th,
 .pr-tabel td {
-  border: 1px solid #b9c4be;
-  padding: 5px 6px;
+  border-right: 1px solid #ccd8cf;
+  border-bottom: 1px solid #ccd8cf;
+  padding: 6px 7px;
   vertical-align: middle;
+  background: #fff;
 }
 .pr-tabel thead th {
-  background: #70ad47;
+  background: #2f5d3a;
+  color: #fff;
   font-weight: 700;
   text-align: center;
+  position: sticky;
+  z-index: 3;
+}
+.pr-tabel thead tr:first-child th {
+  top: 0;
+  height: var(--pr-tinggi-kepala-1);
+}
+.pr-tabel thead tr:nth-child(2) th {
+  top: var(--pr-tinggi-kepala-1);
+  height: var(--pr-tinggi-kepala-2);
+  background: #3a6e47;
+  font-variant-numeric: tabular-nums;
 }
 .pr-tabel thead tr.pr-nomor-kolom th {
-  background: #ffff00;
+  top: calc(var(--pr-tinggi-kepala-1) + var(--pr-tinggi-kepala-2));
+  background: #f5d90a;
+  color: #4a3f00;
   font-weight: 600;
+  font-size: 11px;
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
+/* No + Nama guru melekat di kiri selama tabel digeser. */
+.pr-tabel thead th:nth-child(1),
+.pr-tabel td.pr-no {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: var(--pr-lebar-no);
+  max-width: var(--pr-lebar-no);
+}
+.pr-tabel thead th:nth-child(2),
+.pr-tabel td.pr-nama {
+  position: sticky;
+  left: var(--pr-lebar-no);
+  z-index: 2;
+  box-shadow: 6px 0 8px -6px rgba(20, 40, 28, 0.35);
+}
+.pr-tabel thead th:nth-child(1),
+.pr-tabel thead th:nth-child(2) { z-index: 4; }
 .pr-tabel .pr-tengah { text-align: center; }
-.pr-tabel .pr-nama {
+.pr-tabel td.pr-no {
   font-weight: 700;
-  text-align: center;
+  color: #33503c;
+  font-variant-numeric: tabular-nums;
+}
+.pr-tabel .pr-nama {
+  min-width: 148px;
+  max-width: 196px;
   white-space: normal;
-  min-width: 150px;
-  max-width: 210px;
+}
+.pr-nama-teks {
+  display: block;
+  font-weight: 700;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.pr-tabel .pr-mapel { min-width: 96px; white-space: normal; }
-.pr-tabel .pr-uang { text-align: right; font-variant-numeric: tabular-nums; }
-.pr-tabel td.pr-merah { background: #ff0000; color: #fff; }
+.pr-nama-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a6d1f;
+}
+.pr-tabel .pr-mapel { min-width: 104px; white-space: normal; line-height: 1.35; }
+.pr-tabel .pr-mapel-kosong { font-style: italic; color: #7a8a80; }
+.pr-tabel .pr-jp { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pr-tabel .pr-uang {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 92px;
+}
+/* Kelompok guru: zebra halus + garis pemisah tegas antar guru. */
+.pr-tabel tbody tr.pr-grup-genap td { background: #f3f7f3; }
+.pr-tabel tbody tr.pr-grup-awal td { border-top: 2px solid #9db8a5; }
+.pr-tabel tbody tr:first-child td { border-top: none; }
+.pr-tabel td.pr-merah { background: #c62828; color: #fff; font-weight: 700; }
+.pr-tabel tbody tr.pr-grup-genap td.pr-merah { background: #c62828; }
 .pr-tabel .pr-kosong {
   text-align: center;
   font-style: italic;
-  color: #44534d;
+  color: #6b5310;
+  background: #fdf6e0;
   white-space: normal;
   padding: 14px 18px;
   min-width: 260px;
+  line-height: 1.5;
 }
 .pr-tabel tr.pr-total td {
-  background: #d9d9d9;
+  background: #1e4630;
+  color: #fff;
   font-weight: 800;
-  font-size: 13px;
+  font-size: 13.5px;
   text-align: center;
+  border-top: 3px double #f5d90a;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 .pr-tabel tr.pr-total td.pr-uang { text-align: right; }
+
+/* ---------- Tanda tangan ---------- */
 .pr-ttd {
-  margin: 26px 8px 0 auto;
+  margin: 28px 10px 0 auto;
   width: max-content;
   max-width: 100%;
   font-size: 12.5px;
   color: #14201c;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .pr-ttd-ruang { height: 54px; }
 .pr-ttd-nama { font-weight: 800; text-decoration: underline; }
+
+/* ---------- Kaki melekat ---------- */
 .pr-kaki {
   background: #fff;
-  border-top: 1px solid #e3eae6;
+  border-top: 1px solid #dde6df;
+  box-shadow: 0 -6px 18px rgba(20, 40, 28, 0.08);
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -161,12 +365,34 @@
 .pr-kaki p {
   margin: 0;
   font-size: 12.5px;
-  color: #5b6b66;
+  color: #5b6b62;
   line-height: 1.45;
 }
-.pr-unduh { min-height: 52px; width: 100%; }
+.pr-kaki-tombol {
+  display: flex;
+  gap: 10px;
+}
+.pr-tutup {
+  flex: none;
+  min-height: 52px;
+  min-width: 104px;
+  padding: 0 20px;
+  border: 1.5px solid #c3d2c7;
+  border-radius: 12px;
+  background: #fff;
+  color: #1e4630;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pr-tutup:active { background: #eef4ef; }
+.pr-unduh {
+  flex: 1;
+  min-height: 52px;
+  font-size: 15px;
+}
 @media (min-width: 720px) {
   .pr-kaki { flex-direction: row; align-items: center; }
   .pr-kaki p { flex: 1; }
-  .pr-unduh { width: auto; min-width: 220px; }
+  .pr-unduh { flex: none; min-width: 220px; }
 }

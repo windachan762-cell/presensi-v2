@@ -118,6 +118,12 @@ export default function PeninjauRekapExcel({
     };
   });
   const grandTotal = barisGuru.reduce((s, g) => s + g.total, 0);
+  const totalJpSemua = barisGuru.reduce(
+    (s, g) => s + g.baris.reduce((x, b) => x + b.totalJp, 0),
+    0,
+  );
+  const formatRp = (n: number) =>
+    `${n < 0 ? "−" : ""}Rp${Math.abs(Math.round(n)).toLocaleString("id-ID")}`;
 
   return (
     <div className="pr-latar" onClick={onTutup}>
@@ -129,12 +135,19 @@ export default function PeninjauRekapExcel({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pr-kepala">
-          <div>
+          <div className="pr-kepala-teks">
             <h2>Peninjau Berkas Excel</h2>
-            <p>
-              Periode: {model.periodeLabel} • {model.jumlahGuru} guru
-              {model.catatanKosong ? " • belum ada sesi Di-ACC" : ""}
-            </p>
+            <div className="pr-chip-baris">
+              <span className="pr-chip">{model.periodeLabel}</span>
+              <span className="pr-chip">{model.jumlahGuru} guru</span>
+              {model.catatanKosong ? (
+                <span className="pr-chip pr-chip-awas">
+                  Belum ada sesi Di-ACC
+                </span>
+              ) : (
+                <span className="pr-chip pr-chip-ok">Sudah terisi</span>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -146,11 +159,32 @@ export default function PeninjauRekapExcel({
           </button>
         </div>
 
+        <div className="pr-ringkasan" aria-label="Ringkasan rekap">
+          <div className="pr-ringkas-item">
+            <span className="pr-ringkas-label">Total JP</span>
+            <strong>{totalJpSemua} JP</strong>
+          </div>
+          <div className="pr-ringkas-item">
+            <span className="pr-ringkas-label">Jumlah Guru</span>
+            <strong>{model.jumlahGuru} guru</strong>
+          </div>
+          <div className="pr-ringkas-item pr-ringkas-total">
+            <span className="pr-ringkas-label">Jumlah Total</span>
+            <strong>{formatRp(grandTotal)}</strong>
+          </div>
+        </div>
+
         <div className="pr-gulir">
           <div className="pr-kertas">
-            <div className="pr-judul">{settings.judulRekap}</div>
-            <div className="pr-judul">{settings.namaYayasan}</div>
-            <div className="pr-periode">Periode: {model.periodeLabel}</div>
+            <div className="pr-kop">
+              <div className="pr-judul">{settings.judulRekap}</div>
+              <div className="pr-yayasan">{settings.namaYayasan}</div>
+              <div className="pr-periode">Periode: {model.periodeLabel}</div>
+            </div>
+            <p className="pr-petunjuk-geser">
+              Geser tabel ke samping untuk melihat kolom berikutnya.
+              Nama guru tetap terlihat di kiri.
+            </p>
             <div className="pr-tabel-bungkus">
               <table className="pr-tabel">
                 <thead>
@@ -179,19 +213,42 @@ export default function PeninjauRekapExcel({
                 <tbody>
                   {barisGuru.map((g, gi) =>
                     g.baris.map((b, bi) => (
-                      <tr key={`${gi}-${bi}`}>
+                      <tr
+                        key={`${gi}-${bi}`}
+                        className={
+                          (gi % 2 === 1 ? "pr-grup-genap " : "") +
+                          (bi === 0 ? "pr-grup-awal" : "")
+                        }
+                      >
                         {bi === 0 ? (
                           <>
-                            <td rowSpan={g.baris.length} className="pr-tengah">
+                            <td
+                              rowSpan={g.baris.length}
+                              className="pr-tengah pr-no"
+                            >
                               {gi + 1}
                             </td>
                             <td rowSpan={g.baris.length} className="pr-nama">
-                              {namaTampil(g.nama)}
+                              <span className="pr-nama-teks">
+                                {namaTampil(g.nama)}
+                              </span>
+                              {g.baris.every((x) => x.totalJp === 0) ? (
+                                <span className="pr-nama-sub">
+                                  Belum ada JP periode ini
+                                </span>
+                              ) : null}
                             </td>
                           </>
                         ) : null}
-                        <td>{b.jenjang}</td>
-                        <td className="pr-mapel">{b.mapel}</td>
+                        <td className="pr-tengah">{b.jenjang}</td>
+                        <td
+                          className={
+                            "pr-mapel" +
+                            (b.mapel.startsWith("—") ? " pr-mapel-kosong" : "")
+                          }
+                        >
+                          {b.mapel}
+                        </td>
                         {kolom.map((k, i) => {
                           const v = model.bulanKalender
                             ? (b.perDay[k.nomor - 1] ?? 0)
@@ -207,7 +264,7 @@ export default function PeninjauRekapExcel({
                             </td>
                           );
                         })}
-                        <td className="pr-tengah">{b.totalJp}</td>
+                        <td className="pr-tengah pr-jp">{b.totalJp}</td>
                         {bi === 0 ? (
                           <td rowSpan={g.baris.length} className="pr-uang">
                             {g.tunjangan ? angkaAkuntansi(g.tunjangan) : ""}
@@ -252,16 +309,25 @@ export default function PeninjauRekapExcel({
               ? "Nama guru dan mata pelajaran sudah tertulis; JP dan honor terisi sesudah presensi Di-ACC. Unduhan sama persis dengan pratinjau ini."
               : "Isi pratinjau ini sama persis dengan berkas Excel yang diunduh."}
           </p>
-          <button
-            type="button"
-            className="a-btn a-btn-oranye pr-unduh"
-            onClick={unduh}
-            disabled={mengekspor}
-            aria-busy={mengekspor}
-          >
-            <DownloadIcon />{" "}
-            {mengekspor ? "Menyiapkan..." : "Unduh Excel"}
-          </button>
+          <div className="pr-kaki-tombol">
+            <button
+              type="button"
+              className="pr-tutup"
+              onClick={onTutup}
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              className="a-btn a-btn-oranye pr-unduh"
+              onClick={unduh}
+              disabled={mengekspor}
+              aria-busy={mengekspor}
+            >
+              <DownloadIcon />{" "}
+              {mengekspor ? "Menyiapkan..." : "Unduh Excel"}
+            </button>
+          </div>
         </div>
       </div>
     </div>
