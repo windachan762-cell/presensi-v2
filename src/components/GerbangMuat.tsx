@@ -33,10 +33,11 @@ import type { CSSProperties } from "react";
  * pun (perintah user 2026-12-10: "logo bisa membesar dan mengecil
  * mengikuti perangkat yg di buka").
  *
- * Pengangkatan: skrip sebaris mengangkat gerbang pada window load
- * (transisi opacity 250 ms ease-out, lalu elemen dibuang + <style>
- * penekan ditanam agar node ciptaan ulang hidrasi tidak tampil
- * lagi), dengan batas aman 2,8 detik; bila JS mati, animasi CSS
+ * Pengangkatan: skrip sebaris mengangkat gerbang begitu dokumen
+ * terurai dan seluruh stylesheet terbukti termuat (transisi
+ * opacity 250 ms ease-out, lalu elemen dibuang + <style> penekan
+ * ditanam agar node ciptaan ulang hidrasi tidak tampil lagi),
+ * dengan batas aman 4 detik; bila JS mati, animasi CSS
  * murni (#gerbang-muat di css-kritis.ts) menyembunyikannya pada
  * 4 detik. Gerbang tidak pernah mengunci halaman lebih lama.
  */
@@ -116,7 +117,17 @@ const gayaTeks: CSSProperties = {
    hidrasi), node ciptaan ulang itu langsung tak terlihat dan tidak
    menahan halaman sampai animasi CSS 4 dtk. Gerbang memang tidak
    pernah tampil sah dua kali, jadi penekanan permanen ini aman. */
-const SKRIP_ANGKAT = `(function(){var g=document.getElementById("gerbang-muat");if(!g)return;var sudah=false;function angkat(){if(sudah)return;sudah=true;g.style.opacity="0";g.style.pointerEvents="none";setTimeout(function(){var st=document.createElement("style");st.textContent="#gerbang-muat{display:none!important}";document.head.appendChild(st);var gg=document.getElementById("gerbang-muat");if(gg&&gg.parentNode)gg.parentNode.removeChild(gg)},320)}if(document.readyState==="complete"){setTimeout(angkat,60)}else{window.addEventListener("load",function(){setTimeout(angkat,60)})}setTimeout(angkat,2800)})();`;
+/* Pengangkatan gerbang (diperbaiki 2026-12-12, laporan kilatan
+   FOUC masih terjadi): dulu gerbang terangkat pada window load
+   dengan batas paksa 2,8 detik — di jaringan lambat batas itu
+   tercapai SEBELUM berkas CSS tiba, sehingga halaman tanpa gaya
+   sempat terlihat; sebaliknya window load juga menunggu gambar
+   logo sehingga gerbang bisa menahan terlalu lama. Sekarang
+   gerbang terangkat tepat saat dokumen terurai DAN seluruh
+   stylesheet <link> terbukti termuat (link.sheet terisi) — tidak
+   menunggu gambar/JS — dengan batas aman 4 detik agar tidak
+   pernah mengunci halaman. */
+const SKRIP_ANGKAT = `(function(){var g=document.getElementById("gerbang-muat");if(!g)return;var sudah=false;function angkat(){if(sudah)return;sudah=true;g.style.opacity="0";g.style.pointerEvents="none";setTimeout(function(){var st=document.createElement("style");st.textContent="#gerbang-muat{display:none!important}";document.head.appendChild(st);var gg=document.getElementById("gerbang-muat");if(gg&&gg.parentNode)gg.parentNode.removeChild(gg)},320)}function cssSiap(){var l=document.querySelectorAll('link[rel="stylesheet"]');for(var i=0;i<l.length;i++){if(!l[i].sheet)return false}return true}function periksa(){if(document.readyState!=="loading"&&cssSiap()){setTimeout(angkat,40)}else{setTimeout(periksa,50)}}periksa();setTimeout(angkat,4000)})();`;
 
 /* Logo gerbang: <img> endpoint sudah dirender server & sedang
    dimuat peramban. Skrip ini hanya: (1) memasang penangan

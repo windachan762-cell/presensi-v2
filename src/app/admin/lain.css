@@ -203,7 +203,7 @@
 /* Kartu pengajuan */
 .l-pengajuan-kepala { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .l-pengajuan-judul { font-weight: 700; font-size: clamp(15px, 4.3vw, 17px); color: #14201c; }
-.l-pengajuan-guru { font-weight: 600; color: #33413c; font-size: clamp(13.5px, 3.9vw, 15px); margin-top: 3px; }
+.l-pengajuan-guru { font-weight: 600; color: #33413c; font-size: clamp(13.5px, 3.9vw, 15px); margin-top: 3px; overflow-wrap: anywhere; }
 .l-pengajuan-meta { color: #5b6b66; font-size: clamp(13px, 3.7vw, 14.5px); margin-top: 6px; }
 .l-pengajuan-alasan { margin-top: 12px; }
 .l-aksi-row { display: flex; gap: 12px; margin-top: 14px; }

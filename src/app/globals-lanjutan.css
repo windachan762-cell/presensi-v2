@@ -1033,11 +1033,13 @@
   font-weight: 800;
   letter-spacing: -0.3px;
   color: #14171a;
+  overflow-wrap: anywhere;
 }
 
 .s-profile-nip {
   font-size: clamp(13.5px, 3.9vw, 16px);
   color: #454e57;
+  overflow-wrap: anywhere;
 }
 
 .s-profile-email {

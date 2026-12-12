@@ -13,6 +13,7 @@ import {
   useProfilAkun,
 } from "../../../lib/profil-akun";
 import BarisIdentitasGuru from "../../../components/BarisIdentitasGuru";
+import PotongFotoProfil from "../../../components/PotongFotoProfil";
 import { kirimNotif } from "../../../lib/notifikasi";
 
 /* ---------- Ikon ---------- */
@@ -127,39 +128,6 @@ function SendIcon() {
   );
 }
 
-/* Perkecil foto pilihan guru lewat canvas: maks 256px, JPEG — ringan
-   disimpan di perangkat dan tidak membebani aplikasi. */
-function perkecilFoto(berkas: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(berkas);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const sisi = Math.min(img.width, img.height);
-      const maks = 256;
-      const skala = sisi > maks ? maks / sisi : 1;
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(sisi * skala);
-      canvas.height = Math.round(sisi * skala);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("canvas tidak tersedia"));
-        return;
-      }
-      const sx = (img.width - sisi) / 2;
-      const sy = (img.height - sisi) / 2;
-      ctx.drawImage(img, sx, sy, sisi, sisi, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/jpeg", 0.85));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("berkas bukan gambar"));
-    };
-    img.src = url;
-  });
-}
-
-
 export default function InformasiPage() {
   const router = useRouter();
   const berkasRef = useRef<HTMLInputElement>(null);
@@ -193,12 +161,21 @@ export default function InformasiPage() {
     setKontak(bacaKontakAkun());
   }, []);
 
-  const pilihFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  /* Berkas terpilih masuk pemotong dulu (kotak potong + lingkaran
+     pratinjau, bisa digeser/diperbesar) agar foto pas dan presisi —
+     tidak lagi terpotong tengah sembarangan. */
+  const [berkasPotong, setBerkasPotong] = useState<File | null>(null);
+
+  const pilihFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const berkas = e.target.files?.[0];
     e.target.value = "";
     if (!berkas) return;
+    setBerkasPotong(berkas);
+  };
+
+  const simpanHasilPotong = async (hasil: string) => {
+    setBerkasPotong(null);
     try {
-      const hasil = await perkecilFoto(berkas);
       // Satu-satunya jalur tulis foto: lib profil-akun menyimpan ke kunci
       // yang sama + menyiarkan perubahan ke semua permukaan akun.
       const simpan = await simpanFotoProfil(hasil);
@@ -474,6 +451,23 @@ export default function InformasiPage() {
           </>
         )}
       </div>
+
+      {berkasPotong && (
+        <PotongFotoProfil
+          berkas={berkasPotong}
+          onSimpan={simpanHasilPotong}
+          onBatal={() => setBerkasPotong(null)}
+          onGalat={(pesan) => {
+            setBerkasPotong(null);
+            setFotoBaru(false);
+            mintaPopupHasil({
+              sukses: false,
+              judul: "Foto Profil Gagal Diperbarui",
+              pesan,
+            });
+          }}
+        />
+      )}
     </main>
   );
 }
