@@ -12,7 +12,11 @@
  * unduh-berkas (APK folder Download) — pratinjau dan berkas terunduh
  * dibangun dari model yang sama persis, tidak bisa beda isi.
  * Periode belum terisi tetap bisa ditinjau dan diunduh sebagai
- * berkas kerangka berpenanda jujur (permintaan user 2026-12-12). */
+ * berkas kerangka berpenanda jujur (permintaan user 2026-12-12).
+ * Semua guru aktif + mapel penugasannya SELALU ditulis sebagai
+ * baris walaupun belum ada sesi Di-ACC / belum diatur apa pun
+ * (permintaan user 2026-12-12 siang): kolom tanggal/JP/honornya
+ * kosong, total hanya menjumlah angka nyata. */
 
 import {
   bacaJangkar,
@@ -45,8 +49,11 @@ import {
   bacaGuruEdit,
   bacaGuruTambahan,
   bacaGuruTerhapus,
+  bacaMapelGuru,
   gabungGuru,
+  penugasanDari,
   type GuruAdmin,
+  type PetaMapelGuru,
 } from "./admin-data";
 import { bandingNamaAbjad } from "./nama-gelar";
 import {
@@ -87,6 +94,9 @@ export interface GuruDH {
   entri: PenyesuaianGuru[];
   total: number;
   adaTakSelesai: boolean;
+  /** Punya sesi Di-ACC dalam rentang periode (false = baris guru+
+   *  mapel tetap ditulis, angkanya kosong — penanda jujur UI). */
+  adaSesiAcc: boolean;
 }
 
 export type TampilanRekap = "periode" | "bulanan";
@@ -98,6 +108,8 @@ export interface SumberRekap {
   guruAdmin: GuruAdmin[];
   katalogJabatan: Jabatan[];
   penugasanJabatan: PetaJabatanGuru;
+  /** Penugasan mapel per guru (id guru -> mapel per jenjang). */
+  petaMapel: PetaMapelGuru;
 }
 
 /** Baca seluruh sumber data rekap segar dari cermin lokal. */
@@ -110,6 +122,7 @@ export function bacaSumberRekap(): SumberRekap {
     guruAdmin: gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()),
     katalogJabatan: bacaJabatan(),
     penugasanJabatan: bacaPenugasanJabatan(),
+    petaMapel: bacaMapelGuru(),
   };
 }
 
@@ -162,13 +175,26 @@ export interface HasilRekapDH {
   jumlahAcc: number;
 }
 
-/** Bangun data DH dari sesi Di-ACC dalam rentang periode. */
+/**
+ * Bangun data DH periode: SEMUA guru aktif beserta mapel
+ * penugasannya selalu ditulis (permintaan user 2026-12-12), sesi
+ * Di-ACC dalam rentang mengisi angka JP/honornya. Guru nonaktif/
+ * terhapus hanya tampil bila punya sesi Di-ACC atau penyesuaian
+ * pada periode ini (riwayatnya nyata).
+ */
 export function bangunRekapDH(
   periode: PeriodeGajian,
   sumber: SumberRekap,
 ): HasilRekapDH {
-  const { semuaSesi, semuaPenyesuaian, tarif, guruAdmin, katalogJabatan, penugasanJabatan } =
-    sumber;
+  const {
+    semuaSesi,
+    semuaPenyesuaian,
+    tarif,
+    guruAdmin,
+    katalogJabatan,
+    penugasanJabatan,
+    petaMapel,
+  } = sumber;
   const namaDariSlug = (slug: string): string => {
     const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
     if (ga) return ga.nama;
@@ -185,6 +211,13 @@ export function bangunRekapDH(
   const acc = sesiRentang.filter((s) => s.statusVerifikasi === "acc");
 
   const perGuru = new Map<string, { nama: string; sesi: SesiPresensi[] }>();
+  /* Semai semua guru aktif dari Data Guru: namanya selalu tertulis
+     di rekap/peninjau/Excel walaupun belum ada sesi apa pun. */
+  for (const ga of guruAdmin) {
+    if (ga.aktif === false) continue;
+    const kunci = slugInti(ga.nama);
+    if (!perGuru.has(kunci)) perGuru.set(kunci, { nama: ga.nama, sesi: [] });
+  }
   for (const s of acc) {
     const kunci = slugInti(s.guruNama);
     const ada = perGuru.get(kunci);
@@ -226,8 +259,35 @@ export function bangunRekapDH(
       baris.perTanggal.set(s.tanggal, sel);
       baris.totalJp += jp;
     }
-    const baris = Array.from(barisMap.values()).sort((a, b) =>
-      a.mapel.localeCompare(b.mapel, "id-ID"),
+    /* Mapel penugasan guru selalu ditulis sebagai baris, walau
+       belum ada sesinya (angka kosong). Baris sesi mapel yang sama
+       tidak didobel; jenjang kosong dari sesi dilengkapi penugasan. */
+    const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
+    if (ga) {
+      for (const p of penugasanDari(petaMapel, ga)) {
+        const mapel = (p.mapel ?? "").trim();
+        if (!mapel) continue;
+        const sama = Array.from(barisMap.values()).find(
+          (b) =>
+            b.mapel.trim().toLowerCase() === mapel.toLowerCase() &&
+            (b.jenjang === p.jenjang || b.jenjang === ""),
+        );
+        if (sama) {
+          if (!sama.jenjang) sama.jenjang = p.jenjang;
+        } else {
+          barisMap.set(`${mapel}||${p.jenjang}`, {
+            mapel,
+            jenjang: p.jenjang,
+            perTanggal: new Map(),
+            totalJp: 0,
+          });
+        }
+      }
+    }
+    const baris = Array.from(barisMap.values()).sort(
+      (a, b) =>
+        a.mapel.localeCompare(b.mapel, "id-ID") ||
+        a.jenjang.localeCompare(b.jenjang, "id-ID"),
     );
     const totalJpGuru = baris.reduce((s, b) => s + b.totalJp, 0);
     const honor = totalJpGuru * tarif;
@@ -246,7 +306,6 @@ export function bangunRekapDH(
       .filter((p) => p.jenis === "potongan")
       .reduce((s, p) => s + p.nominal, 0);
 
-    const ga = guruAdmin.find((x) => slugInti(x.nama) === slug);
     /* Aturan tunggal tunjangan (lib/jabatan) — dipakai semua permukaan. */
     const tunjangan = tunjanganJabatanGuru(
       ga ?? { nama: g.nama, tunjanganJabatan: 0 },
@@ -266,6 +325,7 @@ export function bangunRekapDH(
       entri,
       total: honor + tunjangan + bonus - potongan,
       adaTakSelesai,
+      adaSesiAcc: g.sesi.length > 0,
     });
   }
   hasil.sort((a, b) => bandingNamaAbjad(a.nama, b.nama));
@@ -300,20 +360,26 @@ export interface ModelLembarRekap {
   teachers: GuruExcel[];
   settings: PengaturanDokumenExcel;
   periodeLabel: string;
-  /** Penanda jujur area data bila belum ada baris guru. */
+  /** Penanda jujur di bawah baris guru (belum ada sesi Di-ACC /
+   *  pencarian kosong); baris guru-mapel tetap tertulis. */
   catatanKosong: string | null;
   signDate: Date;
   jumlahGuru: number;
 }
 
 export const CATATAN_REKAP_KOSONG =
-  "Belum ada sesi presensi Di-ACC pada periode ini — berkas kerangka, data akan terisi sesudah presensi diverifikasi.";
+  "Belum ada sesi presensi Di-ACC pada periode ini — nama guru dan mata pelajaran tetap ditulis; JP dan honor terisi sesudah presensi diverifikasi.";
+
+/** Penanda baris guru yang belum punya mapel penugasan. */
+export const PENANDA_MAPEL_KOSONG = "— belum ada mapel —";
 
 /**
  * Bangun model lembar dari daftar guru yang diberikan (halaman Rekap
  * meneruskan daftar tersaring pencariannya; Menu Cepat meneruskan
- * seluruh guru periode berjalan). Daftar kosong tetap menghasilkan
- * model kerangka lengkap berpenanda — bukan penolakan.
+ * seluruh guru periode berjalan — semua guru aktif + mapelnya
+ * selalu tertulis). catatanKosong diteruskan apa adanya: penanda
+ * "belum ada sesi Di-ACC" tetap tampil di bawah baris guru-mapel
+ * bila pemanggil menyatakannya; null = tanpa penanda.
  */
 export function bangunModelLembarRekapDH(opts: {
   periode: PeriodeGajian;
@@ -321,7 +387,7 @@ export function bangunModelLembarRekapDH(opts: {
   kolom: KolomTanggalRekap[];
   guru: GuruDH[];
   tarif: number;
-  catatanKosong?: string;
+  catatanKosong?: string | null;
 }): ModelLembarRekap {
   const { periode, tampilan, kolom, guru, tarif } = opts;
   const [py, pm] = periode.dari.split("-").map(Number);
@@ -338,7 +404,9 @@ export function bangunModelLembarRekapDH(opts: {
         ? g.baris
         : [
             {
-              mapel: "",
+              // Guru tanpa mapel penugasan tetap ditulis namanya,
+              // baris mapelnya berpenanda jujur.
+              mapel: PENANDA_MAPEL_KOSONG,
               jenjang: "",
               perTanggal: new Map<string, { jp: number; takSelesai: boolean }>(),
               totalJp: 0,
@@ -382,9 +450,11 @@ export function bangunModelLembarRekapDH(opts: {
     },
     periodeLabel: labelPeriode(periode),
     catatanKosong:
-      teachers.length === 0
-        ? (opts.catatanKosong ?? CATATAN_REKAP_KOSONG)
-        : null,
+      opts.catatanKosong === undefined
+        ? teachers.length === 0
+          ? CATATAN_REKAP_KOSONG
+          : null
+        : opts.catatanKosong,
     signDate: new Date(),
     jumlahGuru: guru.length,
   };
@@ -424,7 +494,7 @@ export async function eksporExcelRekapDH(opts: {
   kolom: KolomTanggalRekap[];
   guru: GuruDH[];
   tarif: number;
-  catatanKosong?: string;
+  catatanKosong?: string | null;
 }): Promise<string> {
   return unduhModelLembarRekapDH(bangunModelLembarRekapDH(opts));
 }
@@ -451,8 +521,8 @@ export function periodeRekapBerjalan(): PeriodeGajian {
 
 /**
  * Model lembar periode gajian berjalan (ubin Menu Akses Cepat membuka
- * peninjau ini). Periode belum terisi tetap menghasilkan model
- * kerangka berpenanda — peninjau selalu bisa dibuka.
+ * peninjau ini). Semua guru aktif + mapelnya selalu tertulis;
+ * periode belum ada sesi Di-ACC tetap berpenanda jujur.
  */
 export function bangunModelRekapPeriodeBerjalan(): {
   model: ModelLembarRekap;
@@ -469,6 +539,7 @@ export function bangunModelRekapPeriodeBerjalan(): {
       kolom,
       guru: hasil.guruDH,
       tarif: sumber.tarif,
+      catatanKosong: hasil.jumlahAcc === 0 ? CATATAN_REKAP_KOSONG : null,
     }),
     jumlahAcc: hasil.jumlahAcc,
   };

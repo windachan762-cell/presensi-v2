@@ -6,10 +6,11 @@
  * tangan), digambar dari ModelLembarRekap yang sama dengan pembangun
  * workbook — pratinjau dan berkas tidak bisa beda isi.
  *
- * Periode belum terisi tetap ditinjau: kerangka lengkap + baris
- * penanda jujur, dan tombol Unduh Excel menghasilkan berkas kerangka
- * yang sama (permintaan user 2026-12-12: "ada peninjau filenya
- * walaupun belum di isi"). */
+ * Periode belum terisi tetap ditinjau (permintaan user 2026-12-12:
+ * "ada peninjau filenya walaupun belum di isi"; "meski belum di isi
+ * atau di atur jika sudah ada data guru dan mapelnya di tulis"):
+ * semua guru aktif + mapelnya tertulis, angka kosong, baris
+ * penanda jujur di bawahnya, unduhan sama persis. */
 
 import { useEffect, useState } from "react";
 import { namaTampil } from "../lib/nama-gelar";
@@ -83,7 +84,7 @@ export default function PeninjauRekapExcel({
         sukses: true,
         judul: "Ekspor Excel Berhasil",
         pesan: model.catatanKosong
-          ? `Berkas kerangka ${namaBerkas} (${model.periodeLabel}) sudah diunduh. Periode ini belum mempunyai sesi Di-ACC, jadi isinya kerangka berpenanda.`
+          ? `Berkas ${namaBerkas} (${model.periodeLabel}, ${model.jumlahGuru} guru) sudah diunduh. Nama guru dan mata pelajaran tertulis; JP dan honor masih kosong karena belum ada sesi Di-ACC.`
           : `Berkas ${namaBerkas} (${model.periodeLabel}, ${model.jumlahGuru} guru) sudah diunduh.`,
       });
     } catch (e) {
@@ -131,10 +132,8 @@ export default function PeninjauRekapExcel({
           <div>
             <h2>Peninjau Berkas Excel</h2>
             <p>
-              Periode: {model.periodeLabel}
-              {model.catatanKosong
-                ? " • belum ada data Di-ACC"
-                : ` • ${model.jumlahGuru} guru`}
+              Periode: {model.periodeLabel} • {model.jumlahGuru} guru
+              {model.catatanKosong ? " • belum ada sesi Di-ACC" : ""}
             </p>
           </div>
           <button
@@ -178,13 +177,6 @@ export default function PeninjauRekapExcel({
                   </tr>
                 </thead>
                 <tbody>
-                  {model.catatanKosong ? (
-                    <tr>
-                      <td colSpan={jumlahKolom} className="pr-kosong">
-                        {model.catatanKosong}
-                      </td>
-                    </tr>
-                  ) : null}
                   {barisGuru.map((g, gi) =>
                     g.baris.map((b, bi) => (
                       <tr key={`${gi}-${bi}`}>
@@ -230,6 +222,13 @@ export default function PeninjauRekapExcel({
                       </tr>
                     )),
                   )}
+                  {model.catatanKosong ? (
+                    <tr>
+                      <td colSpan={jumlahKolom} className="pr-kosong">
+                        {model.catatanKosong}
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr className="pr-total">
                     <td colSpan={jumlahKolom - 1}>JUMLAH TOTAL</td>
                     <td className="pr-uang">{angkaAkuntansi(grandTotal)}</td>
@@ -250,7 +249,7 @@ export default function PeninjauRekapExcel({
         <div className="pr-kaki">
           <p>
             {model.catatanKosong
-              ? "Periode ini belum terisi. Unduhan menghasilkan berkas kerangka yang sama persis dengan pratinjau ini, berpenanda belum ada data."
+              ? "Nama guru dan mata pelajaran sudah tertulis; JP dan honor terisi sesudah presensi Di-ACC. Unduhan sama persis dengan pratinjau ini."
               : "Isi pratinjau ini sama persis dengan berkas Excel yang diunduh."}
           </p>
           <button

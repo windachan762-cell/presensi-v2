@@ -43,8 +43,10 @@ import {
   bacaGuruEdit,
   bacaGuruTambahan,
   bacaGuruTerhapus,
+  bacaMapelGuru,
   gabungGuru,
   type GuruAdmin,
+  type PetaMapelGuru,
 } from "../../../lib/admin-data";
 import {
   hariDalamBulan,
@@ -61,6 +63,7 @@ import {
   bangunRekapDH,
   CATATAN_REKAP_KOSONG,
   eksporExcelRekapDH,
+  PENANDA_MAPEL_KOSONG,
   type GuruDH,
   type TampilanRekap,
 } from "../../../lib/rekap-dh";
@@ -176,6 +179,7 @@ export default function RekapPage() {
   const [guruAdmin, setGuruAdmin] = useState<GuruAdmin[]>([]);
   const [katalogJabatan, setKatalogJabatan] = useState<Jabatan[]>([]);
   const [penugasanJabatan, setPenugasanJabatan] = useState<PetaJabatanGuru>({});
+  const [petaMapel, setPetaMapel] = useState<PetaMapelGuru>({});
   const [petaKalender, setPetaKalender] = useState<Record<string, KalenderRekap>>({});
 
   const [tampilan, setTampilan] = useState<Tampilan>("periode");
@@ -215,6 +219,7 @@ export default function RekapPage() {
     setGuruAdmin(gabungGuru(bacaGuruTambahan(), bacaGuruEdit(), bacaGuruTerhapus()));
     setKatalogJabatan(bacaJabatan());
     setPenugasanJabatan(bacaPenugasanJabatan());
+    setPetaMapel(bacaMapelGuru());
     if (pertama) {
       const berjalan = periodeBerjalan(m, j) ?? periodePertama(j);
       setKunciPeriode(berjalan.kunci);
@@ -327,9 +332,10 @@ export default function RekapPage() {
     [periodeAktif, tampilan, petaKalender],
   );
 
-  /* Bangun data DH dari sesi Di-ACC dalam rentang periode aktif
-     (logika bersama lib/rekap-dh). */
-  const { guruDH, totalJp, persenHadir, totalPiket, grandTotal } =
+  /* Bangun data DH periode aktif (logika bersama lib/rekap-dh):
+     semua guru aktif + mapel penugasannya selalu tertulis, sesi
+     Di-ACC mengisi angkanya. */
+  const { guruDH, totalJp, persenHadir, totalPiket, grandTotal, jumlahAcc } =
     useMemo(() => {
       if (!periodeAktif) {
         return {
@@ -338,6 +344,7 @@ export default function RekapPage() {
           persenHadir: 0,
           totalPiket: 0,
           grandTotal: 0,
+          jumlahAcc: 0,
         };
       }
       return bangunRekapDH(periodeAktif, {
@@ -347,6 +354,7 @@ export default function RekapPage() {
         guruAdmin,
         katalogJabatan,
         penugasanJabatan,
+        petaMapel,
       });
     }, [
       periodeAktif,
@@ -356,6 +364,7 @@ export default function RekapPage() {
       guruAdmin,
       katalogJabatan,
       penugasanJabatan,
+      petaMapel,
     ]);
 
   const tampil = useMemo(() => {
@@ -370,12 +379,15 @@ export default function RekapPage() {
 
   const grandTampil = tampil.reduce((s, g) => s + g.total, 0);
 
-  /* Penanda berkas kosong jujur soal sebabnya: pencarian yang tidak
-     menemukan guru berbeda dari periode yang belum terisi. */
+  /* Penanda berkas jujur soal sebabnya: pencarian kosong berbeda
+     dari periode belum ada sesi Di-ACC (baris guru+mapel tetap
+     tertulis pada keduanya kecuali pencarian memang tak menemukan). */
   const catatanKosong =
-    cari.trim() && guruDH.length > 0
-      ? "Pencarian tidak menemukan guru pada periode ini — berkas kerangka tanpa baris guru."
-      : CATATAN_REKAP_KOSONG;
+    cari.trim() && tampil.length === 0
+      ? "Pencarian tidak menemukan guru — tidak ada baris guru pada berkas ini."
+      : jumlahAcc === 0
+        ? CATATAN_REKAP_KOSONG
+        : null;
 
   const modelTinjau = useMemo(
     () =>
@@ -605,8 +617,9 @@ export default function RekapPage() {
         ) : tampil.length === 0 ? (
           <div className="a-card">
             <p className="a-kosong">
-              Tidak ada sesi Di-ACC pada periode ini. Berkas Excel-nya
-              tetap bisa ditinjau lewat tombol Tinjau di atas.
+              {cari.trim()
+                ? "Pencarian tidak menemukan guru. Kosongkan pencarian untuk melihat semua guru."
+                : "Belum ada data guru aktif. Tambahkan guru di Data Guru, namanya akan tertulis di rekap ini."}
             </p>
           </div>
         ) : (
@@ -617,6 +630,9 @@ export default function RekapPage() {
                   <span className="r-baris-nama">{namaTampil(g.nama)}</span>
                   <span className="r-baris-mapel">
                     {g.totalJp} JP • Honor {formatRp(g.honor)}
+                    {g.adaSesiAcc
+                      ? ""
+                      : " • Belum ada sesi Di-ACC pada periode ini"}
                   </span>
                 </div>
                 <span className="a-pill a-pill-mint">{formatRp(g.total)}</span>
@@ -641,7 +657,20 @@ export default function RekapPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {g.baris.map((b) => (
+                    {(g.baris.length > 0
+                      ? g.baris
+                      : [
+                          {
+                            mapel: PENANDA_MAPEL_KOSONG,
+                            jenjang: "",
+                            perTanggal: new Map<
+                              string,
+                              { jp: number; takSelesai: boolean }
+                            >(),
+                            totalJp: 0,
+                          },
+                        ]
+                    ).map((b) => (
                       <tr key={b.mapel + b.jenjang}>
                         <td className="r-dh-mapel">{b.mapel}</td>
                         <td>{b.jenjang}</td>
